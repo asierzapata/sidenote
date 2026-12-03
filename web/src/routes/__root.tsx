@@ -1,17 +1,49 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from '@ui-sdk/react/dialog'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import { Separator } from '@ui-sdk/react/separator'
+import { createContext, useContext, useEffect, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
-import { AgentsIcon, Calendar, Desk, Hash, Plus, Search, SidebarIcon, Sliders } from '../components/Icons'
+import { AgentsIcon, Calendar, Close, Desk, Hash, Plus, Search, SidebarIcon, Sliders } from '../components/Icons'
 import { PreferencesModal } from '../components/PreferencesModal'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { ownerKey, useOwnerKey } from '../lib/auth'
+import { readBreakMode } from '../lib/breakFixtures'
+import { ago } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { keys, useHome, useLabels } from '../lib/queries'
+
+interface ShellContextValue {
+  collapsed: boolean
+  toggleSidebar: () => void
+  openPalette: () => void
+  openPrefs: () => void
+}
+
+const ShellContext = createContext<ShellContextValue>({
+  collapsed: false,
+  toggleSidebar: () => {},
+  openPalette: () => {},
+  openPrefs: () => {},
+})
+
+export const useShell = () => useContext(ShellContext)
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: ({ location }) => {
@@ -30,17 +62,15 @@ function Layout() {
 
   return (
     <ToastProvider>
-      <div className="app">
-        {key ? <SignedIn /> : <Outlet />}
-      </div>
+      <div className="app">{key ? <SignedIn /> : <Outlet />}</div>
     </ToastProvider>
   )
 }
 
-/** Keeps my timezone on the server in step with the device I'm using. */
 function useTimezoneSync() {
   const client = useQueryClient()
   useEffect(() => {
+    if (readBreakMode()) return
     const local = Intl.DateTimeFormat().resolvedOptions().timeZone
     api<Me>('GET', '/me')
       .then((me) => {
@@ -54,10 +84,15 @@ function useTimezoneSync() {
   }, [client])
 }
 
+function compactAgo(iso: string | null) {
+  return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
+}
+
 function SignedIn() {
   useTimezoneSync()
-  const { data } = useHome()
+  const { data: home } = useHome()
   const { data: labels } = useLabels()
+  const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const label = useRouterState({ select: (s) => (s.location.search as { label?: string }).label })
   const [capturing, setCapturing] = useState(false)
@@ -71,20 +106,7 @@ function SignedIn() {
     }
   })
 
-  const urgentElsewhere = path !== '/' && urgentWaiting(data?.feed)
-
-  useKeys({ '/': () => setPaletteOpen(true) })
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setPaletteOpen((v) => !v)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  const urgentElsewhere = path !== '/' && urgentWaiting(home?.feed)
 
   const toggleSidebar = () => {
     setCollapsed((c) => {
@@ -98,168 +120,242 @@ function SignedIn() {
     })
   }
 
+  useKeys({
+    '/': () => setPaletteOpen(true),
+    '[': () => toggleSidebar(),
+  })
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const navItems = [
-    { to: '/' as const, label: 'Today', dot: urgentElsewhere, icon: <Desk size={16} /> },
-    { to: '/days' as const, label: 'Days', dot: false, icon: <Calendar size={16} /> },
-    { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={16} /> },
-    { to: '/search' as const, label: 'Archive', dot: false, icon: <Search size={16} /> },
+    { to: '/' as const, label: 'Today', dot: urgentElsewhere, icon: <Desk size={15} /> },
+    { to: '/days' as const, label: 'Days', dot: false, icon: <Calendar size={15} /> },
+    { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
   ]
 
-  const mobileTabs = navItems.slice(0, 3)
+  // Today and Days sit on the framed sheet and carry their own expand-sidebar button.
+  const onSheet = path === '/' || path.startsWith('/days')
 
   return (
-    <div className="shell" data-collapsed={collapsed || undefined}>
-      {/* Desktop collapsible warm-paper left rail */}
-      <aside className="sidebar" aria-label="Workspace navigation">
-        <div className="sidebar-head">
-          <Link to="/" className="wordmark">Sidenote</Link>
-          <button
-            type="button"
-            className="icon-btn sidebar-toggle"
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+    <ShellContext.Provider
+      value={{
+        collapsed,
+        toggleSidebar,
+        openPalette: () => setPaletteOpen(true),
+        openPrefs: () => setPrefsOpen(true),
+      }}
+    >
+      <div className="shell" data-collapsed={collapsed || undefined}>
+        <aside className="lg-rail" aria-label="Workspace navigation">
+          <div className="lg-rail-head">
+            <Link to="/" className="lg-wordmark">
+              Sidenote
+            </Link>
+            <Button
+              className="icon-btn"
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar ([)"
+              onClick={toggleSidebar}
+            >
+              <SidebarIcon size={15} />
+            </Button>
+          </div>
+
+          <nav className="lg-nav" aria-label="Sections">
+            {navItems.map((t) => (
+              <Link
+                key={t.to}
+                to={t.to}
+                search={t.to === '/agents' ? {} : { label }}
+                className="lg-nav-item"
+                activeOptions={{ exact: t.to === '/', includeSearch: false }}
+              >
+                <span className="lg-nav-icon">{t.icon}</span>
+                <span className="lg-nav-label">{t.label}</span>
+                {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
+              </Link>
+            ))}
+            <Button
+              className="lg-nav-item"
+              aria-label="Jump or search archive"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <span className="lg-nav-icon">
+                <Search size={15} />
+              </span>
+              <span className="lg-nav-label">Archive</span>
+              <kbd className="lg-kbd">⌘K</kbd>
+            </Button>
+          </nav>
+
+          {labels && labels.length > 0 && (
+            <>
+              <Separator className="lg-sep" />
+              <div className="lg-rail-section">
+                <div className="lg-rail-section-head">
+                  <span className="lg-rail-label">Labels</span>
+                  <Link to="/labels" className="lg-rail-manage">
+                    Manage
+                  </Link>
+                </div>
+                <SegmentedControl
+                  orientation="vertical"
+                  aria-label="Filter by label"
+                  className="lg-rail-seg"
+                  value={label ?? '__all__'}
+                  onValueChange={(val) => {
+                    const next = val === '__all__' || !val ? undefined : val
+                    if (path.startsWith('/days')) navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
+                    else navigate({ to: '/', search: { label: next } })
+                  }}
+                >
+                  <SegmentedControlIndicator className="lg-rail-indicator" />
+                  <SegmentedControlItem value="__all__" className="lg-rail-chip">
+                    <span className="lg-rail-chip-text">All entries</span>
+                  </SegmentedControlItem>
+                  {labels.slice(0, 7).map((l) => (
+                    <SegmentedControlItem key={l.id} value={l.name} className="lg-rail-chip" title={`#${l.name}`}>
+                      <Hash size={12} />
+                      <span className="lg-rail-chip-text">{l.name}</span>
+                    </SegmentedControlItem>
+                  ))}
+                </SegmentedControl>
+              </div>
+            </>
+          )}
+
+          {home && home.agents.length > 0 && (
+            <>
+              <Separator className="lg-sep" />
+              <div className="lg-rail-section">
+                <div className="lg-rail-section-head">
+                  <span className="lg-rail-label">Correspondents</span>
+                  <Link to="/agents" className="lg-rail-manage">
+                    All
+                  </Link>
+                </div>
+                <ul className="lg-rail-list">
+                  {home.agents.map((a) => (
+                    <li key={a.id}>
+                      <Link to="/search" search={{ author: a.name }} className="lg-agent" title={a.name}>
+                        <span className="dot" style={{ background: a.color }} aria-hidden="true" />
+                        <span className="lg-agent-name">{a.name}</span>
+                        <span className="lg-agent-meta" data-quiet={a.quiet || undefined}>
+                          {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+
+          <div className="lg-rail-foot">
+            <Separator className="lg-sep" />
+            <Button
+              className="lg-nav-item"
+              aria-label="Open preferences"
+              onClick={() => setPrefsOpen(true)}
+            >
+              <span className="lg-nav-icon">
+                <Sliders size={15} />
+              </span>
+              <span className="lg-nav-label">Preferences</span>
+            </Button>
+          </div>
+        </aside>
+
+        {collapsed && !onSheet && (
+          <Button
+            className="sidebar-reopen"
+            aria-label="Expand sidebar"
+            title="Expand sidebar ([)"
             onClick={toggleSidebar}
           >
-            <SidebarIcon size={16} />
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="sidebar-search"
-          onClick={() => setPaletteOpen(true)}
-          aria-label="Search or jump (⌘K)"
-        >
-          <Search size={15} />
-          <span className="sidebar-search-label">Jump or search…</span>
-          <kbd className="kbd">⌘K</kbd>
-        </button>
-
-        <nav className="sidebar-nav" aria-label="Sections">
-          {navItems.map((t) => (
-            <Link
-              key={t.to}
-              to={t.to}
-              search={t.to === '/agents' || t.to === '/search' ? {} : { label }}
-              className="sidebar-item"
-              activeOptions={{ exact: t.to === '/', includeSearch: false }}
-            >
-              <span className="sidebar-item-icon">{t.icon}</span>
-              <span className="sidebar-item-label">{t.label}</span>
-              {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
-            </Link>
-          ))}
-        </nav>
-
-        {labels && labels.length > 0 && (
-          <div className="sidebar-section">
-            <div className="sidebar-section-head">
-              <span className="sidebar-section-title">Labels</span>
-              <Link to="/labels" className="sidebar-section-more">Manage</Link>
-            </div>
-            <ul className="sidebar-labels">
-              {labels.slice(0, 7).map((l) => (
-                <li key={l.id}>
-                  <Link
-                    to="/"
-                    search={{ label: label === l.name ? undefined : l.name }}
-                    className="sidebar-label"
-                    data-active={label === l.name || undefined}
-                  >
-                    <Hash size={13} />
-                    <span className="sidebar-label-name">{l.name}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+            <SidebarIcon size={15} />
+          </Button>
         )}
 
-        <div className="sidebar-foot">
-          <button type="button" className="sidebar-item sidebar-prefs" onClick={() => setPrefsOpen(true)}>
-            <span className="sidebar-item-icon"><Sliders size={16} /></span>
-            <span className="sidebar-item-label">Preferences</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Collapsed desktop re-open trigger */}
-      {collapsed && (
-        <button
-          type="button"
-          className="sidebar-reopen"
-          aria-label="Expand sidebar"
-          title="Expand sidebar"
-          onClick={toggleSidebar}
-        >
-          <SidebarIcon size={16} />
-        </button>
-      )}
-
-      {/* Mobile compact paper header */}
-      <header className="mobile-bar">
-        <Link to="/" className="wordmark">Sidenote</Link>
-        <div className="mobile-bar-actions">
-          <button type="button" className="circle-btn" aria-label="Search" onClick={() => setPaletteOpen(true)}>
-            <Search size={16} />
-          </button>
-          <button type="button" className="circle-btn" aria-label="Preferences" onClick={() => setPrefsOpen(true)}>
-            <Sliders size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="shell-main">
-        <Outlet />
-      </div>
-
-      {/* Mobile floating frosted-paper pill tab bar + circular capture button */}
-      <div className="tabbar-wrap">
-        <nav className="tabbar" aria-label="Sections">
-          {mobileTabs.map((t) => (
-            <Link
-              key={t.to}
-              to={t.to}
-              search={t.to === '/agents' ? {} : { label }}
-              className="tabbar-item"
-              activeOptions={{ exact: t.to === '/', includeSearch: false }}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-              {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
-            </Link>
-          ))}
-        </nav>
-        <button
-          type="button"
-          className="tabbar-add"
-          aria-label="Write something down"
-          onClick={() => setCapturing(true)}
-        >
-          <Plus size={22} />
-        </button>
-      </div>
-
-      {capturing && (
-        <>
-          <div className="sheet-backdrop" onClick={() => setCapturing(false)} aria-hidden="true" />
-          <div className="sheet" role="dialog" aria-label="Write something down" onKeyDown={(e) => e.key === 'Escape' && setCapturing(false)}>
-            <div className="sheet-handle" aria-hidden="true" />
-            <CaptureLine autoFocus label={label} onSaved={() => setCapturing(false)} />
+        <header className="mobile-bar">
+          <Link to="/" className="wordmark">
+            Sidenote
+          </Link>
+          <div className="mobile-bar-actions">
+            <Button className="circle-btn" aria-label="Jump or search" onClick={() => setPaletteOpen(true)}>
+              <Search size={16} />
+            </Button>
+            <Button className="circle-btn" aria-label="Preferences" onClick={() => setPrefsOpen(true)}>
+              <Sliders size={16} />
+            </Button>
           </div>
-        </>
-      )}
+        </header>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onCapture={() => setCapturing(true)}
-        onPreferences={() => setPrefsOpen(true)}
-      />
+        <div className="lg-stage">
+          <div className="lg-canvas" data-sheet={onSheet || undefined}>
+            <Outlet />
+          </div>
+        </div>
 
-      <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+        <div className="tabbar-wrap">
+          <nav className="tabbar" aria-label="Sections">
+            {navItems.map((t) => (
+              <Link
+                key={t.to}
+                to={t.to}
+                search={t.to === '/agents' ? {} : { label }}
+                className="tabbar-item"
+                activeOptions={{ exact: t.to === '/', includeSearch: false }}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+                {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
+              </Link>
+            ))}
+          </nav>
+          <Button
+            className="tabbar-add"
+            aria-label="Write something down"
+            onClick={() => setCapturing(true)}
+          >
+            <Plus size={22} />
+          </Button>
+        </div>
 
-      <UrgentModal />
-    </div>
+        <Dialog open={capturing} onOpenChange={setCapturing} presentation="sheet">
+          <DialogBackdrop className="ui-dialog-backdrop" />
+          <DialogContent className="mobile-capture-sheet">
+            <div className="sheet-handle" aria-hidden="true" />
+            <div className="mobile-capture-head">
+              <DialogTitle className="mobile-capture-title">Write something down</DialogTitle>
+              <DialogClose className="icon-btn" aria-label="Close capture">
+                <Close size={15} />
+              </DialogClose>
+            </div>
+            <CaptureLine autoFocus label={label} variant="sheet" onSaved={() => setCapturing(false)} />
+          </DialogContent>
+        </Dialog>
+
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onCapture={() => setCapturing(true)}
+          onPreferences={() => setPrefsOpen(true)}
+        />
+
+        <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+
+        <UrgentModal />
+      </div>
+    </ShellContext.Provider>
   )
 }

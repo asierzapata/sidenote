@@ -1,152 +1,465 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import { Separator } from '@ui-sdk/react/separator'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
-import { EntryCard } from '../components/EntryCard'
-import { ArrowDown, Calendar, Check, Chevron, Clock, Plus } from '../components/Icons'
-import { LabelFilter, labelSearch } from '../components/LabelFilter'
+import { ArrowDown, Calendar, Check, Clock, SidebarIcon } from '../components/Icons'
+import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
+import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
-import type { Agent, Entry } from '../lib/api'
 import { useAttention } from '../lib/actions'
-import { ago, authorName, dayDate, due, longDate, relativeDay } from '../lib/format'
-import { useKeys } from '../lib/keyboard'
+import type { Entry } from '../lib/api'
+import {
+  authorColor,
+  authorName,
+  dayDate,
+  due,
+  formatCount,
+  isUnread,
+  localDay,
+  longDate,
+  relativeDay,
+  shortDate,
+  snippet,
+  time,
+  when,
+} from '../lib/format'
 import { useCapture, useHome } from '../lib/queries'
+import { useShell } from './__root'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
+
+function entryStatus(e: Entry, today: string): string | null {
+  if (e.kind === 'task' && e.done_at) return 'done'
+  if (e.snoozed_until && !e.asking) return `snoozed until ${when(e.snoozed_until)}`
+  if (e.dismissed_at) return 'dismissed'
+  if (localDay(new Date(e.created_at)) !== today) return `from ${relativeDay(new Date(e.created_at))}`
+  return null
+}
+
+function readTime(body: string): string | null {
+  const words = body.trim().split(/\s+/).filter(Boolean).length
+  if (words < 70) return null
+  return `${Math.max(1, Math.round(words / 220))} min read`
+}
+
+function hasOpenOverlay() {
+  return !!document.querySelector('[popover]:popover-open, dialog[open]')
+}
 
 function HomeScreen() {
   const { label } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
   const { data: home, isPending, error } = useHome(label)
-  const capture = useRef<HTMLTextAreaElement>(null)
-  const [jumped, setJumped] = useState(-1)
+  const attention = useAttention()
+  const shell = useShell()
 
-  useKeys({ n: () => capture.current?.focus() })
+  const captureRef = useRef<HTMLTextAreaElement>(null)
+  const [focusedIndex, setFocusedIndex] = useState(0)
+  const [snoozeOpenId, setSnoozeOpenId] = useState<number | null>(null)
+  const [jumpIdx, setJumpIdx] = useState(-1)
+  const [mobileView, setMobileView] = useState<'feed' | 'tasks'>('feed')
 
-  if (isPending) return <main className="page" aria-busy="true" />
-  if (error) return <main className="page"><p className="quiet">{error.message}</p></main>
+  const feed = home?.feed ?? []
+  const tasks = home?.tasks ?? []
+  const upcoming = home?.upcoming ?? []
 
-  const asking = home.feed.filter((e) => e.asking)
-  const urgentCount = asking.filter((e) => e.attention === 'urgent').length
-  const openTasks = home.tasks.filter((t) => !t.done_at)
+  const asking = useMemo(() => feed.filter((e) => e.asking), [feed])
+  const urgentCount = useMemo(() => asking.filter((e) => e.attention === 'urgent').length, [asking])
+  const openTasks = useMemo(() => tasks.filter((t) => !t.done_at), [tasks])
+  const doneTasks = useMemo(() => tasks.filter((t) => !!t.done_at), [tasks])
+  const clampedFocus = feed.length > 0 ? Math.min(focusedIndex, feed.length - 1) : -1
 
-  function jump() {
-    const next = (jumped + 1) % asking.length
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return
+      if (e.metaKey || e.ctrlKey || e.altKey || hasOpenOverlay()) return
+
+      if (e.key === 'n') {
+        e.preventDefault()
+        captureRef.current?.focus()
+      } else if (e.key === 'j' && feed.length > 0) {
+        e.preventDefault()
+        const nextIdx = Math.min(feed.length - 1, Math.max(0, clampedFocus) + 1)
+        setFocusedIndex(nextIdx)
+        const entry = feed[nextIdx]
+        if (entry) {
+          document.getElementById(`entry-${entry.id}`)?.scrollIntoView({ block: 'nearest' })
+        }
+      } else if (e.key === 'k' && feed.length > 0) {
+        e.preventDefault()
+        const nextIdx = Math.max(0, clampedFocus - 1)
+        setFocusedIndex(nextIdx)
+        const entry = feed[nextIdx]
+        if (entry) {
+          document.getElementById(`entry-${entry.id}`)?.scrollIntoView({ block: 'nearest' })
+        }
+      } else if (e.key === 'Enter' && clampedFocus >= 0) {
+        const entry = feed[clampedFocus]
+        if (entry) {
+          e.preventDefault()
+          navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
+        }
+      } else if (e.key === 'd' && clampedFocus >= 0) {
+        const entry = feed[clampedFocus]
+        if (entry?.asking) {
+          e.preventDefault()
+          attention.dismiss(entry)
+        }
+      } else if (e.key === 's' && clampedFocus >= 0) {
+        const entry = feed[clampedFocus]
+        if (entry?.asking) {
+          e.preventDefault()
+          setSnoozeOpenId((id) => (id === entry.id ? null : entry.id))
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [feed, clampedFocus, navigate, attention])
+
+  function jumpToAsking() {
+    if (asking.length === 0) return
+    setMobileView('feed')
+    const next = (jumpIdx + 1) % asking.length
+    setJumpIdx(next)
     const target = asking[next]
     if (!target) return
-    setJumped(next)
-    const el = document.getElementById(`entry-${target.id}`)
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
-    el?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true })
+    const targetIdx = feed.findIndex((e) => e.id === target.id)
+    if (targetIdx >= 0) setFocusedIndex(targetIdx)
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`entry-${target.id}`)
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      el?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      el?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true })
+    })
   }
 
-  // Calm editorial day-rhythm line (prose, never red unread count badges).
-  const rhythmParts: string[] = []
-  if (home.feed.length === 1) rhythmParts.push('1 entry today')
-  else if (home.feed.length > 1) rhythmParts.push(`${home.feed.length} entries today`)
-  if (openTasks.length === 1) rhythmParts.push('1 open task')
-  else if (openTasks.length > 1) rhythmParts.push(`${openTasks.length} open tasks`)
+  if (isPending) return <main className="lg-loading" aria-busy="true" />
+  if (error) {
+    return (
+      <main className="lg-empty">
+        <p className="quiet">{error.message}</p>
+      </main>
+    )
+  }
 
   return (
-    <main className="page home">
-      <section className="home-main" aria-label="Home">
-        <header className="masthead">
-          <div className="masthead-top">
-            <div className="page-heading">
-              <div className="eyebrow">The Desk · Today</div>
-              <h1 className="page-title">{longDate(home.date)}</h1>
-              {rhythmParts.length > 0 && (
-                <p className="masthead-rhythm">{rhythmParts.join(' · ')}</p>
-              )}
-            </div>
-            {asking.length > 0 && (
-              <button
-                type="button"
-                className="jump-pill"
-                data-urgent={urgentCount > 0 || undefined}
-                onClick={jump}
-              >
-                <span className="jump-dot" aria-hidden="true" />
-                <span>{urgentCount > 0 ? 'Jump to urgent' : 'Jump to what needs you'}</span>
-                <ArrowDown size={13} />
-              </button>
-            )}
-          </div>
-          <LabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
-        </header>
-
-        <div className="home-capture">
-          <CaptureLine ref={capture} label={label} />
+    <main className="lg-home" data-mobile-view={mobileView}>
+      <header className="lg-bar">
+        <div className="lg-bar-left">
+          {shell.collapsed && (
+            <Button
+              className="icon-btn lg-bar-expand"
+              aria-label="Expand sidebar"
+              title="Expand sidebar ([)"
+              onClick={shell.toggleSidebar}
+            >
+              <SidebarIcon size={15} />
+            </Button>
+          )}
+          <h1 className="lg-title">
+            <span className="lg-title-long">{longDate(home.date)}</span>
+            <span className="lg-title-short">{shortDate(home.date)}</span>
+          </h1>
+          {label && (
+            <Button
+              className="lg-active-filter"
+              aria-label={`Clear #${label} filter`}
+              title={`#${label}`}
+              onClick={() => navigate({ search: { label: undefined }, replace: true })}
+            >
+              <span className="lg-active-filter-text">#{label}</span>
+              <span aria-hidden="true">×</span>
+            </Button>
+          )}
         </div>
+        <div className="lg-bar-right">
+          {feed.length > 0 && (
+            <span className="lg-keys-hint" aria-hidden="true">
+              <kbd>J</kbd>
+              <kbd>K</kbd> move · <kbd>S</kbd> snooze · <kbd>D</kbd> dismiss
+            </span>
+          )}
+          {asking.length > 0 && (
+            <Button
+              className="lg-status-pill"
+              data-urgent={urgentCount > 0 || undefined}
+              onClick={jumpToAsking}
+            >
+              <span className="lg-status-dot" aria-hidden="true" />
+              <span className="lg-status-long">{urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}</span>
+              <span className="lg-status-short">{urgentCount > 0 ? 'Urgent' : 'Needs you'}</span>
+              <ArrowDown size={11} />
+            </Button>
+          )}
+        </div>
+      </header>
 
-        <TasksRow tasks={home.tasks} label={label} />
+      <MobileLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
 
-        <div className="feed">
-          {home.feed.length === 0 ? (
-            <div className="feed-empty-sheet">
-              <p className="quiet">
-                {label
-                  ? `Nothing filed under #${label} today.`
-                  : 'A quiet desk so far. Your agents write here when they have something for you.'}
-              </p>
+      <div className="lg-mobile-switch-wrap">
+        <SegmentedControl
+          aria-label="Today view"
+          className="lg-mobile-switch"
+          value={mobileView}
+          onValueChange={(val) => {
+            if (val === 'feed' || val === 'tasks') setMobileView(val)
+          }}
+        >
+          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
+          <SegmentedControlItem value="feed" className="lg-mobile-switch-item">
+            Feed
+          </SegmentedControlItem>
+          <SegmentedControlItem value="tasks" className="lg-mobile-switch-item">
+            Tasks{openTasks.length > 0 ? ` · ${formatCount(openTasks.length)}` : ''}
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+
+      <div className="lg-capture-wrap">
+        <CaptureLine ref={captureRef} label={label} variant="bar" />
+      </div>
+
+      <div className="lg-split">
+        <section className="lg-feed-pane" aria-label="Today's timeline">
+          {feed.length === 0 ? (
+            <div className="lg-empty">
+              {label
+                ? `No entries under #${label} today.`
+                : 'A quiet desk so far. Your agents write here when they have something for you.'}
             </div>
           ) : (
-            home.feed.map((e) => <EntryCard key={e.id} entry={e} today={home.date} />)
+            <div className="lg-rows">
+              {feed.map((entry, idx) => (
+                <LedgerRow
+                  key={entry.id}
+                  entry={entry}
+                  today={home.date}
+                  focused={idx === clampedFocus}
+                  snoozeOpen={snoozeOpenId === entry.id}
+                  onFocusRow={() => setFocusedIndex(idx)}
+                  onSnoozeOpenChange={(open) => setSnoozeOpenId(open ? entry.id : null)}
+                />
+              ))}
+              <p className="lg-feed-end">That’s everything since this morning.</p>
+            </div>
           )}
-          {home.feed.length > 0 && (
-            <p className="feed-end">That's everything since this morning.</p>
-          )}
-        </div>
-      </section>
+        </section>
 
-      <aside className="rail" aria-label="Your tasks and agents">
-        <Tasks tasks={home.tasks} label={label} />
-        <Upcoming entries={home.upcoming} />
-        <Agents agents={home.agents} />
-      </aside>
+        <aside className="lg-side-pane" aria-label="Your tasks and upcoming">
+          <section className="lg-side-block" aria-labelledby="tasks-title">
+            <div className="lg-side-head">
+              <h2 id="tasks-title" className="lg-side-title">
+                Your tasks
+              </h2>
+              <span className="lg-side-sub">{formatCount(openTasks.length)} open</span>
+            </div>
+            <QuickTask label={label} />
+            {openTasks.length === 0 ? (
+              <p className="rail-empty">All clear. Add one above or start capture with [].</p>
+            ) : (
+              <TaskList tasks={openTasks} />
+            )}
+            {doneTasks.length > 0 && (
+              <Collapsible className="lg-done-wrap">
+                <CollapsibleTrigger className="lg-done-btn">
+                  {(s) => (s.open ? 'Hide completed' : `${formatCount(doneTasks.length)} completed`)}
+                </CollapsibleTrigger>
+                <CollapsiblePanel className="lg-done-panel">
+                  <TaskList tasks={doneTasks} />
+                </CollapsiblePanel>
+              </Collapsible>
+            )}
+          </section>
+
+          {upcoming.length > 0 && (
+            <>
+              <Separator className="lg-sep" />
+              <section className="lg-side-block" aria-labelledby="upcoming-title">
+                <div className="lg-side-head">
+                  <h2 id="upcoming-title" className="lg-side-title">
+                    Coming up
+                  </h2>
+                </div>
+                <ul className="lg-up-list">
+                  {upcoming.map((e) => {
+                    const isSnooze = !!e.snoozed_until
+                    const at = e.snoozed_until ? new Date(e.snoozed_until) : dayDate(e.due_on!)
+                    return (
+                      <li key={e.id}>
+                        <Link to="/entries/$id" params={{ id: String(e.id) }} className="lg-up-row" title={e.title}>
+                          <span className="lg-up-day">{relativeDay(at)}</span>
+                          <span className="lg-up-title" dir="auto">{e.title}</span>
+                          <span className="lg-up-icon" title={isSnooze ? 'Returning from snooze' : 'Due'}>
+                            {isSnooze ? <Clock size={12} /> : <Calendar size={12} />}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            </>
+          )}
+        </aside>
+      </div>
     </main>
   )
 }
 
-function Tasks({ tasks, label }: { tasks: Entry[]; label?: string }) {
-  const [adding, setAdding] = useState(false)
-  const [showDone, setShowDone] = useState(false)
-  const open = tasks.filter((t) => !t.done_at)
-  const done = tasks.filter((t) => !!t.done_at)
+function LedgerRow({
+  entry,
+  today,
+  focused,
+  snoozeOpen,
+  onFocusRow,
+  onSnoozeOpenChange,
+}: {
+  entry: Entry
+  today: string
+  focused: boolean
+  snoozeOpen: boolean
+  onFocusRow: () => void
+  onSnoozeOpenChange: (open: boolean) => void
+}) {
+  const attention = useAttention()
+  const urgent = entry.asking && entry.attention === 'urgent'
+  const unread = isUnread(entry)
+  const text = snippet(entry.body)
+  const status = entryStatus(entry, today)
+  const minutes = entry.kind === 'report' ? readTime(entry.body) : null
+  const quiet = !entry.asking && !!(entry.dismissed_at || entry.done_at || entry.snoozed_until)
+  const timeText = time(entry.surfaced_at)
 
   return (
-    <section className="rail-section" aria-labelledby="tasks-title">
-      <div className="rail-head">
-        <h2 id="tasks-title" className="rail-title">Your tasks</h2>
-        <button
-          type="button"
-          className="rail-action"
-          aria-label="Add a task"
-          onClick={() => setAdding((v) => !v)}
-        >
-          <Plus size={14} />
-        </button>
+    <article
+      id={`entry-${entry.id}`}
+      className="lg-row"
+      data-focused={focused || undefined}
+      data-kind={entry.kind}
+      data-asking={entry.asking ? (urgent ? 'urgent' : 'normal') : undefined}
+      data-quiet={quiet || undefined}
+      onMouseEnter={onFocusRow}
+    >
+      <div className="lg-gutter" aria-hidden="true">
+        <time className="lg-time">{timeText}</time>
+        {unread && <span className="unread-dot" />}
       </div>
-      {adding && <QuickTask label={label} onClose={() => setAdding(false)} />}
-      {open.length === 0 && !adding ? (
-        <p className="rail-empty">No open tasks. Press + or start a line with [] to add one.</p>
-      ) : (
-        <TaskList tasks={open} />
-      )}
-      {done.length > 0 && (
-        <div className="rail-done-wrap">
-          <button type="button" className="rail-done-toggle" onClick={() => setShowDone((v) => !v)}>
-            {showDone ? 'Hide completed' : `${done.length} completed`}
-          </button>
-          {showDone && <TaskList tasks={done} />}
+
+      <div className="lg-row-content">
+        <div className="lg-row-top">
+          {entry.kind === 'task' && (
+            <Checkbox
+              className="lg-check lg-row-check"
+              checked={!!entry.done_at}
+              aria-label={entry.done_at ? `Reopen ${entry.title}` : `Complete ${entry.title}`}
+              onCheckedChange={() => attention.setDone(entry, !entry.done_at)}
+            >
+              <CheckboxIndicator className="lg-check-ind">
+                <Check size={10} />
+              </CheckboxIndicator>
+            </Checkbox>
+          )}
+
+          <Link to="/entries/$id" params={{ id: String(entry.id) }} className="lg-row-link">
+            <span className="lg-row-meta">
+              <span className="lg-row-meta-lead">
+                <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                <span className="lg-row-author" title={authorName(entry.author)}>
+                  {authorName(entry.author)}
+                </span>
+                {minutes && <span className="meta-quiet">· {minutes}</span>}
+                {entry.asking && (
+                  <span className="lg-row-badge" data-urgent={urgent || undefined}>
+                    {urgent ? 'Urgent' : 'Needs you'}
+                  </span>
+                )}
+                <span className="lg-inline-time">
+                  <time className="lg-time">{timeText}</time>
+                  {unread && <span className="unread-dot" aria-label="Unread" />}
+                </span>
+              </span>
+              {entry.labels.slice(0, 3).map((l) => (
+                <span key={l} className="lg-row-tag" title={`#${l}`}>
+                  #{l}
+                </span>
+              ))}
+              {entry.labels.length > 3 && (
+                <span
+                  className="lg-row-tag-more"
+                  title={entry.labels
+                    .slice(3)
+                    .map((l) => `#${l}`)
+                    .join(', ')}
+                >
+                  +{entry.labels.length - 3}
+                </span>
+              )}
+              {status && <span className="lg-row-stamp">{status}</span>}
+              {entry.edited_since_read && <span className="lg-row-stamp">edited</span>}
+            </span>
+            <span
+              className="lg-row-title"
+              dir="auto"
+              data-unread={unread || undefined}
+              data-done={entry.done_at ? true : undefined}
+            >
+              {entry.title}
+            </span>
+            {text && (
+              <span className="lg-row-snippet" dir="auto">
+                {text}
+              </span>
+            )}
+          </Link>
         </div>
-      )}
-    </section>
+
+        {entry.asking && (
+          <div className="lg-row-actions">
+            {entry.kind === 'task' && (
+              <Button
+                className="pill pill-small lg-action-btn"
+                aria-label={`Mark ${entry.title} done`}
+                onClick={() => attention.setDone(entry, true)}
+              >
+                <Check size={12} />
+                <span>Done</span>
+              </Button>
+            )}
+            <SnoozePopover
+              entryTitle={entry.title}
+              size="sm"
+              open={snoozeOpen}
+              onOpenChange={onSnoozeOpenChange}
+              onPick={(until) => attention.snooze(entry, until)}
+            />
+            <Button
+              className="pill pill-quiet pill-small lg-action-btn"
+              aria-label={`Dismiss ${entry.title}`}
+              onClick={() => attention.dismiss(entry)}
+            >
+              Dismiss
+            </Button>
+          </div>
+        )}
+      </div>
+    </article>
   )
 }
 
-function QuickTask({ label, onClose }: { label?: string; onClose: () => void }) {
+function QuickTask({ label }: { label?: string }) {
   const [text, setText] = useState('')
   const capture = useCapture()
   const toast = useToast()
@@ -169,15 +482,15 @@ function QuickTask({ label, onClose }: { label?: string; onClose: () => void }) 
   }
 
   return (
-    <form className="quick-task" onSubmit={submit}>
-      <input
-        autoFocus
-        type="text"
-        value={text}
-        placeholder="New task… (e.g. call Lena fri)"
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      />
+    <form className="lg-side-add" onSubmit={submit}>
+      <Field>
+        <FieldLabel className="visually-hidden">Add a task</FieldLabel>
+        <Input
+          value={text}
+          onValueChange={setText}
+          placeholder="+ Add task (e.g. call Lena fri)"
+        />
+      </Field>
     </form>
   )
 }
@@ -185,107 +498,34 @@ function QuickTask({ label, onClose }: { label?: string; onClose: () => void }) 
 function TaskList({ tasks }: { tasks: Entry[] }) {
   const attention = useAttention()
   return (
-    <ul className="tasks">
+    <ul className="lg-task-list">
       {tasks.map((t) => {
         const done = !!t.done_at
         const d = t.due_on ? due(t.due_on) : null
         const meta = [d?.label, t.author.kind === 'agent' ? authorName(t.author) : null].filter(Boolean).join(' · ')
         return (
-          <li key={t.id} className="task" data-done={done || undefined}>
-            <button
-              type="button"
-              className="task-box"
+          <li key={t.id} className="lg-task" data-done={done || undefined}>
+            <Checkbox
+              className="lg-check"
+              checked={done}
               aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
-              aria-pressed={done}
-              onClick={() => attention.setDone(t, !done)}
+              onCheckedChange={() => attention.setDone(t, !done)}
             >
-              {done && <Check size={11} />}
-            </button>
-            <Link to="/entries/$id" params={{ id: String(t.id) }} className="task-text">
-              <span className="task-title">{t.title}</span>
-              {meta && !done && <span className="task-meta" data-late={d?.late || undefined}>{meta}</span>}
+              <CheckboxIndicator className="lg-check-ind">
+                <Check size={10} />
+              </CheckboxIndicator>
+            </Checkbox>
+            <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn">
+              <span className="lg-task-title" dir="auto">{t.title}</span>
+              {meta && !done && (
+                <span className="lg-task-due" data-late={d?.late || undefined}>
+                  {meta}
+                </span>
+              )}
             </Link>
           </li>
         )
       })}
     </ul>
-  )
-}
-
-/** On phones the side column is gone; tasks fold into a paper card above the feed. */
-function TasksRow({ tasks, label }: { tasks: Entry[]; label?: string }) {
-  const [open, setOpen] = useState(false)
-  const openTasks = tasks.filter((t) => !t.done_at)
-  const next = openTasks[0]
-  return (
-    <section className="tasks-row" aria-label="Your tasks">
-      <button type="button" className="tasks-row-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="tasks-row-title">Your tasks</span>
-        {!open && <span className="tasks-row-peek">{next ? `Next: ${next.title}` : 'All clear'}</span>}
-        <Chevron open={open} />
-      </button>
-      {open && (
-        <div className="tasks-row-body">
-          <QuickTask label={label} onClose={() => {}} />
-          {tasks.length ? <TaskList tasks={tasks} /> : <p className="rail-empty">No open tasks.</p>}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function Upcoming({ entries }: { entries: Entry[] }) {
-  if (entries.length === 0) return null
-  return (
-    <section className="rail-section" aria-labelledby="upcoming-title">
-      <h2 id="upcoming-title" className="rail-title">Coming up</h2>
-      <ul className="rail-list">
-        {entries.map((e) => {
-          const isSnooze = !!e.snoozed_until
-          const at = e.snoozed_until ? new Date(e.snoozed_until) : dayDate(e.due_on!)
-          return (
-            <li key={e.id}>
-              <Link to="/entries/$id" params={{ id: String(e.id) }} className="rail-row">
-                <span className="rail-row-icon" title={isSnooze ? 'Returning from snooze' : 'Due'}>
-                  {isSnooze ? <Clock size={13} /> : <Calendar size={13} />}
-                </span>
-                <span className="rail-row-day">{relativeDay(at)}</span>
-                <span className="rail-row-title">{e.title}</span>
-              </Link>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
-  )
-}
-
-function Agents({ agents }: { agents: Agent[] }) {
-  return (
-    <section className="rail-section" aria-labelledby="agents-title">
-      <div className="rail-head">
-        <h2 id="agents-title" className="rail-title">Correspondents</h2>
-        <Link to="/agents" className="rail-more-link">All</Link>
-      </div>
-      {agents.length === 0 ? (
-        <p className="rail-empty">
-          No agents yet. <Link to="/agents">Add one</Link>
-        </p>
-      ) : (
-        <ul className="rail-list">
-          {agents.map((a) => (
-            <li key={a.id}>
-              <Link to="/search" search={{ author: a.name }} className="rail-row">
-                <span className="dot" style={{ background: a.color }} aria-hidden="true" />
-                <span className="rail-row-title">{a.name}</span>
-                <span className="rail-row-meta" data-quiet={a.quiet || undefined}>
-                  {a.quiet ? 'missed a run' : ago(a.last_seen_at)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }

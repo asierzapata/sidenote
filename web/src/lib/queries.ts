@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { api, type Agent, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
+import { getBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
   home: ['home'] as const,
@@ -31,19 +32,30 @@ export const useMonth = (month: string, label?: string) =>
     queryFn: () => api<Month>('GET', `/calendar?month=${month}${labelQuery(label, '&')}`),
   })
 
-export const useSearch = (params: SearchParams) =>
-  useQuery({
-    queryKey: keys.search(params),
+export const useSearch = (params: SearchParams) => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.search(params), mode ?? null],
     queryFn: async () => {
+      if (mode && mode !== 'demo') return getBreakFixture(mode).home.feed
       const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
       return (await api<{ entries: Entry[] }>('GET', `/search?${query}`)).entries
     },
     // Keep the last results on screen while the next query loads, so typing doesn't flash.
     placeholderData: (previous) => previous,
   })
+}
 
-export const useLabels = () =>
-  useQuery({ queryKey: keys.labels, queryFn: async () => (await api<{ labels: Label[] }>('GET', '/labels')).labels })
+export const useLabels = () => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.labels, mode ?? null],
+    queryFn: async () => {
+      if (mode && mode !== 'demo') return getBreakFixture(mode).labels
+      return (await api<{ labels: Label[] }>('GET', '/labels')).labels
+    },
+  })
+}
 
 /** Renaming or merging a label changes how entries everywhere read, so everything refetches. */
 export function useLabelAction() {
@@ -61,8 +73,24 @@ export function useLabelAction() {
 const labelQuery = (label?: string, join = '?') => (label ? `${join}label=${encodeURIComponent(label)}` : '')
 
 /** Home, or only what carries `label`. Unfiltered Home also drives the urgent modal. */
-export const useHome = (label?: string) =>
-  useQuery({ queryKey: [...keys.home, label ?? null], queryFn: () => api<Home>('GET', `/home${labelQuery(label)}`) })
+export const useHome = (label?: string) => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.home, label ?? null, mode ?? null],
+    queryFn: async () => {
+      if (mode && mode !== 'demo') {
+        const { home } = getBreakFixture(mode)
+        if (!label) return home
+        return {
+          ...home,
+          feed: home.feed.filter((e) => e.labels.includes(label)),
+          tasks: home.tasks.filter((t) => t.labels.includes(label)),
+        }
+      }
+      return api<Home>('GET', `/home${labelQuery(label)}`)
+    },
+  })
+}
 
 export const useEntry = (id: number) =>
   useQuery({ queryKey: keys.entry(id), queryFn: () => api<EntryDetail>('GET', `/entries/${id}`) })
@@ -73,8 +101,16 @@ export const useHistory = (id: number) =>
     queryFn: async () => (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events,
   })
 
-export const useAgents = () =>
-  useQuery({ queryKey: keys.agents, queryFn: async () => (await api<{ agents: Agent[] }>('GET', '/agents')).agents })
+export const useAgents = () => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.agents, mode ?? null],
+    queryFn: async () => {
+      if (mode && mode !== 'demo') return getBreakFixture(mode).home.agents
+      return (await api<{ agents: Agent[] }>('GET', '/agents')).agents
+    },
+  })
+}
 
 /** Puts a changed entry everywhere it's shown, in place, so nothing moves under you. The
  * next visit or focus refetches and settles the order. */
@@ -91,9 +127,10 @@ export function applyEntry(client: QueryClient, entry: Entry) {
   }
   client.invalidateQueries({ queryKey: keys.home, refetchType: 'none' })
   client.invalidateQueries({ queryKey: keys.history(entry.id) })
-  // Days and the month grid are derived from history and due dates; refetch when next shown.
-  client.invalidateQueries({ queryKey: keys.days, refetchType: 'none' })
-  client.invalidateQueries({ queryKey: keys.months, refetchType: 'none' })
+  // Days and the month grid are derived from history and due dates: refetch the ones on
+  // screen (completing a task on Days must tick it), the rest when next shown.
+  client.invalidateQueries({ queryKey: keys.days })
+  client.invalidateQueries({ queryKey: keys.months })
   client.setQueriesData<Entry[]>({ queryKey: ['search'] }, (old) => (old ? swap(old) : old))
 }
 

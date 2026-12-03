@@ -982,6 +982,11 @@ async fn a_day_lists_what_happened_in_my_timezone_with_bursts_folded() {
     let month = h.ok(Method::GET, "/calendar?month=2026-12", &owner, None).await;
     let marked: Vec<&String> = month["days"].as_object().unwrap().keys().collect();
     assert_eq!(marked, ["2026-12-03", "2026-12-04"], "local days, not UTC ones");
+    let mark = &month["days"]["2026-12-04"];
+    assert_eq!(mark["happened"], day["happened"].as_array().unwrap().len(), "the calendar counts the day's rows, folded the same way");
+    let actors: Vec<&str> = mark["actors"].as_array().unwrap().iter().map(|a| a["kind"].as_str().unwrap()).collect();
+    assert_eq!(actors, ["agent", "owner"], "who changed something, in order of their first change, once each");
+    assert_eq!(mark["actors"][0]["name"], "ci");
 }
 
 #[tokio::test]
@@ -1005,10 +1010,9 @@ async fn a_day_ahead_shows_what_is_due_and_what_comes_back() {
     assert_eq!(day["happened"], json!([]));
 
     let month = h.ok(Method::GET, "/calendar?month=2026-12", &owner, None).await;
-    assert_eq!(month["days"], json!({
-        "2026-12-03": { "happened": true, "ahead": false },
-        "2026-12-05": { "happened": false, "ahead": true },
-    }), "a done task no longer marks its day");
+    let ahead: Vec<(&String, bool)> = month["days"].as_object().unwrap().iter().map(|(d, m)| (d, m["ahead"].as_bool().unwrap())).collect();
+    assert_eq!(ahead, [(&"2026-12-03".to_string(), false), (&"2026-12-05".to_string(), true)], "a done task no longer marks its day");
+    assert_eq!(month["days"]["2026-12-05"]["happened"], 0, "a day ahead has nothing that happened");
 
     // Once the snooze has ended it is in that day's feed, not "coming back".
     h.clock.set(at("2026-12-05T09:00:00Z"));

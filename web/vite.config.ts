@@ -7,7 +7,8 @@ export default defineConfig({
   server: {
     port: 5173,
     // The Rust server owns the API. In development Vite serves the app and forwards /api.
-    proxy: { '/api': 'http://127.0.0.1:3000' },
+    // SIDENOTE_API points it at another server, such as the isolated one scripts/verify-stack.sh runs.
+    proxy: { '/api': process.env.SIDENOTE_API ?? 'http://127.0.0.1:3000' },
   },
   build: {
     // Keep every script external, so the server's CSP needs no exceptions.

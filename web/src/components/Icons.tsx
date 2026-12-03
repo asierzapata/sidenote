@@ -35,7 +35,7 @@ export const Calendar = ({ size = 16 }: { size?: number }) => (
 )
 
 export const Chevron = ({ open }: { open: boolean }) => (
-  <svg {...base} width={16} height={16} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 150ms' }}>
+  <svg {...base} width={16} height={16} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 160ms var(--ease-out)' }}>
     <path d="M6 9l6 6 6-6" />
   </svg>
 )

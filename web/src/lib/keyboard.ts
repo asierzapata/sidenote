@@ -13,7 +13,7 @@ export function useKeys(handlers: Handlers) {
   ref.current = handlers
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
       const handler = ref.current[e.key]
       if (handler) {
         e.preventDefault()

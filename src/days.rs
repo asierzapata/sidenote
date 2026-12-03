@@ -94,7 +94,7 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
     for row in rows {
         let row = row?;
         match happened.last_mut() {
-            Some(last) if folds(last, &row) => {
+            Some(last) if folds(&last.line(), &row.line()) => {
                 last.at = row.at;
                 last.events.extend(row.events);
             }
@@ -125,8 +125,22 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
     Ok(Day { date: day, happened, due, returning })
 }
 
+/// What decides whether two events read as one row: the day and the calendar fold alike.
+struct Line<'a> {
+    entry_id: i64,
+    on_note: bool,
+    actor: &'a Author,
+    action: Action,
+}
+
+impl Happened {
+    fn line(&self) -> Line<'_> {
+        Line { entry_id: self.entry_id, on_note: self.on_note, actor: &self.actor, action: self.action }
+    }
+}
+
 /// Back-to-back edits by the same author to the same entry read as one change.
-fn folds(last: &Happened, next: &Happened) -> bool {
+fn folds(last: &Line, next: &Line) -> bool {
     last.action == Action::Edited
         && next.action == Action::Edited
         && !last.on_note
@@ -137,8 +151,10 @@ fn folds(last: &Happened, next: &Happened) -> bool {
 
 #[derive(Debug, Default, Serialize)]
 pub struct Mark {
-    /// Something was written or changed that day.
-    pub happened: bool,
+    /// How many rows that day's Happened has: events, with edits in a row folded.
+    pub happened: u32,
+    /// Who wrote or changed something that day, in order of their first change.
+    pub actors: Vec<Author>,
     /// An open task is due, or a snooze ends, that day.
     pub ahead: bool,
 }
@@ -159,12 +175,35 @@ pub fn calendar(
     let mut days: BTreeMap<String, Mark> = BTreeMap::new();
 
     let mut stmt = conn.prepare(&format!(
-        "SELECT v.at FROM entry_events v JOIN entries e ON e.id = v.entry_id
-         WHERE v.at >= ?1 AND v.at < ?2 AND {}",
+        "SELECT v.at, COALESCE(e.parent_id, e.id), e.parent_id IS NOT NULL, v.actor_kind, v.agent_id, a.name, a.color, v.action
+         FROM entry_events v
+         JOIN entries e ON e.id = v.entry_id
+         LEFT JOIN agents a ON a.id = v.agent_id
+         WHERE v.at >= ?1 AND v.at < ?2 AND {}
+         ORDER BY v.at, v.id",
         with_label("COALESCE(e.parent_id, e.id)", 3)
     ))?;
-    for at in stmt.query_map(params![start, end, label], |row| row.get::<_, String>(0))? {
-        days.entry(key(settings::local_date(&at?, tz))).or_default().happened = true;
+    let rows = stmt.query_map(params![start, end, label], |row| {
+        let actor = author_from(&row.get::<_, String>(3)?, row.get(4)?, row.get(5)?, row.get(6)?);
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?, actor, Action::parse(&row.get::<_, String>(7)?)?))
+    })?;
+    // The last row of each day so far, to fold edits the way the day itself does.
+    let mut last: BTreeMap<String, (i64, bool, Author, Action)> = BTreeMap::new();
+    for row in rows {
+        let (at, entry_id, on_note, actor, action) = row?;
+        let day = key(settings::local_date(&at, tz));
+        let next = Line { entry_id, on_note, actor: &actor, action };
+        let folded = last.get(&day).is_some_and(|(id, note, who, act)| {
+            folds(&Line { entry_id: *id, on_note: *note, actor: who, action: *act }, &next)
+        });
+        let mark = days.entry(day.clone()).or_default();
+        if !folded {
+            mark.happened += 1;
+        }
+        if !mark.actors.contains(&actor) {
+            mark.actors.push(actor.clone());
+        }
+        last.insert(day, (entry_id, on_note, actor, action));
     }
 
     let mut stmt = conn.prepare(&format!(

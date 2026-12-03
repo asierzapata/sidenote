@@ -24,6 +24,14 @@ export const longDate = (day: string) => {
   return `${LONG_DAYS[d.getDay()]!}, ${d.getDate()} ${LONG_MONTHS[d.getMonth()]!}`
 }
 
+export const shortDate = (day: string) => {
+  const d = dayDate(day)
+  return `${DAYS[d.getDay()]!}, ${d.getDate()} ${MONTHS[d.getMonth()]!}`
+}
+
+const countFormat = new Intl.NumberFormat()
+export const formatCount = (n: number) => countFormat.format(n)
+
 function daysBetween(from: Date, to: Date) {
   return Math.round((dayDate(localDay(to)).getTime() - dayDate(localDay(from)).getTime()) / 86_400_000)
 }
@@ -72,7 +80,9 @@ export function snippet(body: string) {
     .slice(0, 3)
     .map((l) => l.replace(/^\s*(?:[-+*]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, ''))
     .join(' ')
-    .replace(/[*_`>#]|\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+    .replace(/[*`>#]/g, '')
+    .replace(/(^|\s)_([^_]+)_(?=\s|$)/g, '$1$2')
     .trim()
 }
 

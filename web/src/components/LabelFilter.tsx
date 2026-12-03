@@ -1,36 +1,55 @@
-// Inline tactile paper label filter strip for Home and Days.
-// Lives in the URL (?label=work), so it survives reload and carries between Home and Days.
+// The label filter on phones, where the rail is hidden: one scrolling row of segments under
+// the page bar. On desktop the rail's Labels section does the same job.
+// Lives in the URL (?label=work), so it survives reload and carries between Today and Days.
+
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import { useEffect, useRef } from 'react'
 
 import { useLabels } from '../lib/queries'
 
-export function LabelFilter({ label, onChange }: { label?: string; onChange: (label?: string) => void }) {
-  const { data: labels } = useLabels()
-  if (!labels?.length && !label) return null
+const ALL = '__all__'
 
+export function MobileLabelFilter({ label, onChange }: { label?: string; onChange: (label?: string) => void }) {
+  const { data: labels } = useLabels()
+  const row = useRef<HTMLDivElement>(null)
   const names = labels?.map((l) => l.name) ?? []
   if (label && !names.includes(label)) names.unshift(label)
 
+  // A filter chosen elsewhere (the rail, a link) can sit past the edge: scroll it into the
+  // row, without moving the page.
+  useEffect(() => {
+    const el = row.current
+    const chip = el?.querySelector<HTMLElement>('[data-checked]')
+    if (!el || !chip) return
+    const box = el.getBoundingClientRect()
+    const at = chip.getBoundingClientRect()
+    if (at.left < box.left || at.right > box.right) el.scrollLeft += at.left - box.left - 16
+  }, [label, labels])
+
+  if (names.length === 0) return null
+
   return (
-    <div className="label-strip" role="group" aria-label="Filter by label">
-      <button
-        type="button"
-        className="filter-chip"
-        data-active={!label || undefined}
-        onClick={() => onChange(undefined)}
+    <div className="lg-mobile-labels" ref={row}>
+      <SegmentedControl
+        aria-label="Filter by label"
+        className="lg-mobile-label-seg"
+        value={label ?? ALL}
+        onValueChange={(val) => onChange(val === ALL || !val ? undefined : val)}
       >
-        All
-      </button>
-      {names.map((name) => (
-        <button
-          key={name}
-          type="button"
-          className="filter-chip"
-          data-active={label === name || undefined}
-          onClick={() => onChange(label === name ? undefined : name)}
-        >
-          #{name}
-        </button>
-      ))}
+        <SegmentedControlIndicator className="lg-mobile-label-ind" />
+        <SegmentedControlItem value={ALL} className="lg-mobile-label-item">
+          All
+        </SegmentedControlItem>
+        {names.map((name) => (
+          <SegmentedControlItem key={name} value={name} className="lg-mobile-label-item" title={`#${name}`}>
+            <span className="lg-mobile-label-text">#{name}</span>
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
     </div>
   )
 }

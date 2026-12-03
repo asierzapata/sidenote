@@ -97,7 +97,9 @@ export interface Day {
 
 export interface Month {
   month: string
-  days: Record<string, { happened: boolean; ahead: boolean }>
+  /** Days with something on them: how many rows happened (edits folded), who was active, and
+   * whether an open task is due or a snooze ends. */
+  days: Record<string, { happened: number; actors: Author[]; ahead: boolean }>
 }
 
 export interface Label {

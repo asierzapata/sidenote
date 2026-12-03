@@ -1,50 +1,44 @@
-// One toast at a time, bottom right (bottom centre on phones), with an optional Undo.
+import {
+  createToaster,
+  Toast,
+  ToastAction,
+  ToastRegion,
+  ToastTitle,
+} from '@ui-sdk/react/toast'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-
-interface Toast {
+interface ToastMessage {
   message: string
   undo?: () => void
 }
 
-const ToastContext = createContext<(t: Toast) => void>(() => {})
+const ToastContext = createContext<(t: ToastMessage) => void>(() => {})
 
 export const useToast = () => useContext(ToastContext)
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [toast, setToast] = useState<Toast | null>(null)
-  const timer = useRef<number | undefined>(undefined)
+  const [toaster] = useState(() => createToaster({ duration: 5500 }))
 
-  const show = useCallback((t: Toast) => {
-    window.clearTimeout(timer.current)
-    setToast(t)
-    timer.current = window.setTimeout(() => setToast(null), 6000)
-  }, [])
+  useEffect(() => () => { toaster.dismiss() }, [toaster])
 
-  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const show = useCallback(
+    (t: ToastMessage) => {
+      toaster(t.message, t.undo ? { action: { label: 'Undo', onAction: t.undo } } : undefined)
+    },
+    [toaster],
+  )
 
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div className="toast-region" role="status" aria-live="polite">
-        {toast && (
-          <div className="toast">
-            <span>{toast.message}</span>
-            {toast.undo && (
-              <button
-                type="button"
-                className="toast-undo"
-                onClick={() => {
-                  toast.undo?.()
-                  setToast(null)
-                }}
-              >
-                Undo
-              </button>
-            )}
-          </div>
+      <ToastRegion toaster={toaster} side="bottom" align="end" className="toast-region">
+        {(item) => (
+          <Toast className="toast">
+            <ToastTitle className="toast-title" />
+            {item.action && <ToastAction className="toast-undo" />}
+          </Toast>
         )}
-      </div>
+      </ToastRegion>
     </ToastContext.Provider>
   )
 }

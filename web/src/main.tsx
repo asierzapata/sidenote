@@ -6,8 +6,11 @@ import { createRoot } from 'react-dom/client'
 import { ApiError } from './lib/api'
 import { initTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
+import '@ui-sdk/core/web.css'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/ledger.css'
+import './styles/days.css'
 import './styles/prose.css'
 
 initTheme()

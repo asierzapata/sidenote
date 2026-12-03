@@ -1,0 +1,495 @@
+/* Days: a journal spread on the Ledger sheet (see ledger.css for the shell, bar and rows).
+ * The month is the page you browse on; the open day faces it. On phones the month folds
+ * to the open day's week. */
+
+.dy-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dy-eyebrow {
+  font: 500 10.5px/14px var(--font-mono);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+.dy-step {
+  display: flex;
+  align-items: center;
+}
+
+.dy-step .icon-btn,
+.dy-cal-head .icon-btn {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.dy-split {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* ---- The month page ------------------------------------------------------------ */
+
+/* The column runs the sheet's height; the month inside it stays in view as the day scrolls. */
+.dy-cal-col {
+  min-width: 0;
+  border-right: 1px solid var(--color-hairline);
+  background: var(--color-surface-slip);
+}
+
+.dy-cal {
+  position: sticky;
+  top: 0;
+  padding: 18px 18px 20px;
+}
+
+.dy-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 14px;
+}
+
+.dy-cal-title {
+  flex-grow: 1;
+  margin: 0;
+  font: 600 22px/28px var(--font-serif);
+  letter-spacing: -0.35px;
+}
+
+.dy-today {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.dy-today:disabled {
+  color: var(--color-text-tertiary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dy-today:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    color: var(--color-text);
+  }
+}
+
+.dy-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+/* Opening the month from the week (and back) on a phone: the new grid settles in from the
+ * row it replaces. Only when tapped; stepping days and months swaps instantly. */
+.dy-grid[data-reveal] {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.dy-wd {
+  padding: 0 6px 4px;
+  font: 500 10.5px/14px var(--font-mono);
+  letter-spacing: 0.4px;
+  color: var(--color-text-tertiary);
+}
+
+.dy-day {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 7px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  /* The selected ring follows ← → and t, so it switches instantly; only hover and press ease. */
+  transition:
+    background-color 140ms ease,
+    transform 100ms var(--ease-out);
+}
+
+.dy-day:active {
+  transform: scale(0.97);
+}
+
+.dy-day[data-future] {
+  background: transparent;
+  border-style: dashed;
+}
+
+.dy-n {
+  font: 600 14px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.dy-day[data-future] .dy-n {
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.dy-day[data-today] .dy-n,
+.dy-today-tag {
+  color: var(--color-needs);
+}
+
+.dy-today-tag {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  font: 500 9px/12px var(--font-mono);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.dy-count {
+  margin-top: auto;
+  font: 500 11px/14px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dy-ticks {
+  display: flex;
+  gap: 2px;
+  width: calc(100% - 14px);
+  margin-top: 3px;
+}
+
+.dy-ticks span {
+  flex: 0 1 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.dy-ahead {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-needs-mark);
+  border-radius: 50%;
+}
+
+.dy-day[data-selected] {
+  border-color: var(--color-text);
+  box-shadow: 0 0 0 1px var(--color-text), var(--shadow-sheet-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dy-day:not([data-selected]):hover {
+    border-color: var(--color-hairline-strong);
+    background: var(--color-surface-raised);
+  }
+}
+
+.dy-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+
+.dy-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dy-legend-tick {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-danger) 0 33%, var(--color-due-fg) 33% 66%, var(--color-positive) 66%);
+}
+
+.dy-ahead-static {
+  position: static;
+}
+
+/* ---- The day page -------------------------------------------------------------- */
+
+.dy-page {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 0 64px;
+}
+
+.dy-page > .lg-side-block,
+.dy-happened > .lg-side-head {
+  padding: 0 18px;
+}
+
+.dy-happened > .lg-side-head {
+  margin-bottom: 8px;
+}
+
+.dy-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.dy-row {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.dy-row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.dy-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dy-author {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dy-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.dy-revert {
+  flex-shrink: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dy-revert {
+    opacity: 0;
+    transition: opacity 140ms ease-out;
+  }
+
+  .dy-row:hover .dy-revert,
+  .dy-revert:focus-visible {
+    opacity: 1;
+  }
+}
+
+.dy-burst-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition:
+    height 200ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.dy-burst-panel:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+  opacity: 0;
+}
+
+.dy-burst-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 1px solid var(--color-hairline-strong);
+}
+
+.dy-burst-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.dy-burst-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---- Narrower: the month stacks above the day ------------------------------------ */
+
+@media (max-width: 1080px) {
+  .dy-split {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .dy-cal-col {
+    border-right: 0;
+    border-bottom: 1px solid var(--color-hairline);
+  }
+
+  .dy-cal {
+    position: static;
+  }
+
+  .dy-day {
+    aspect-ratio: auto;
+    height: 64px;
+  }
+}
+
+/* ---- Phone: the month folds to a week -------------------------------------------- */
+
+@media (max-width: 820px) {
+  .dy .lg-bar {
+    border-bottom: 0;
+  }
+
+  .dy-cal-col {
+    border-top: 1px solid var(--color-hairline);
+  }
+
+  .dy-cal {
+    padding: 12px 16px;
+  }
+
+  .dy-cal-head {
+    margin-bottom: 8px;
+  }
+
+  .dy-cal-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: 600 18px/24px var(--font-serif);
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .dy-cal-toggle svg {
+    color: var(--color-text-tertiary);
+  }
+
+  .dy-grid {
+    gap: 3px;
+  }
+
+  .dy-wd {
+    padding: 0 0 4px;
+    text-align: center;
+    font-size: 10px;
+  }
+
+  .dy-day {
+    height: 46px;
+    align-items: center;
+    padding: 5px 2px;
+  }
+
+  .dy-cal[data-week] .dy-day {
+    height: 54px;
+  }
+
+  .dy-cal[data-week] .dy-n {
+    font-size: 15px;
+  }
+
+  .dy-count,
+  .dy-today-tag {
+    display: none;
+  }
+
+  .dy-ticks {
+    justify-content: center;
+    width: 100%;
+    margin-top: auto;
+  }
+
+  .dy-ticks span {
+    flex: 0 0 5px;
+    height: 5px;
+    border-radius: 50%;
+  }
+
+  .dy-ticks span:nth-child(n + 3) {
+    display: none;
+  }
+
+  .dy-ahead {
+    top: 4px;
+    right: 4px;
+    bottom: auto;
+    width: 6px;
+    height: 6px;
+  }
+
+  .dy-ahead-static {
+    position: static;
+  }
+
+  .dy-cal[data-week] .dy-legend {
+    display: none;
+  }
+
+  .dy-page {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+
+  .dy-page > .lg-side-block,
+  .dy-happened > .lg-side-head {
+    padding: 0 16px;
+  }
+
+  .dy-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Reduced motion keeps the fades that explain what changed and drops the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .dy-day {
+    transition: background-color 140ms ease;
+  }
+
+  .dy-day:active {
+    transform: none;
+  }
+
+  .dy-grid[data-reveal] {
+    transition: opacity 200ms ease;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+
+  .dy-burst-panel {
+    transition: opacity 200ms ease;
+  }
+}
