@@ -1,26 +1,37 @@
-// The label filter on Home and Days. It lives in the URL (?label=work), so it survives a
-// reload and carries over between the two.
+// Inline tactile paper label filter strip for Home and Days.
+// Lives in the URL (?label=work), so it survives reload and carries between Home and Days.
 
 import { useLabels } from '../lib/queries'
 
 export function LabelFilter({ label, onChange }: { label?: string; onChange: (label?: string) => void }) {
   const { data: labels } = useLabels()
   if (!labels?.length && !label) return null
+
+  const names = labels?.map((l) => l.name) ?? []
+  if (label && !names.includes(label)) names.unshift(label)
+
   return (
-    <>
-      <label className="visually-hidden" htmlFor="label-filter">Show only a label</label>
-      <select
-        id="label-filter"
-        className="filter label-filter"
-        data-active={label ? true : undefined}
-        value={label ?? ''}
-        onChange={(e) => onChange(e.target.value || undefined)}
+    <div className="label-strip" role="group" aria-label="Filter by label">
+      <button
+        type="button"
+        className="filter-chip"
+        data-active={!label || undefined}
+        onClick={() => onChange(undefined)}
       >
-        <option value="">All labels</option>
-        {labels?.map((l) => <option key={l.id} value={l.name}>#{l.name}</option>)}
-        {label && !labels?.some((l) => l.name === label) && <option value={label}>#{label}</option>}
-      </select>
-    </>
+        All
+      </button>
+      {names.map((name) => (
+        <button
+          key={name}
+          type="button"
+          className="filter-chip"
+          data-active={label === name || undefined}
+          onClick={() => onChange(label === name ? undefined : name)}
+        >
+          #{name}
+        </button>
+      ))}
+    </div>
   )
 }
 

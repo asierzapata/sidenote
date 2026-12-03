@@ -4,10 +4,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { ApiError } from './lib/api'
+import { initTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/prose.css'
+
+initTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,57 +1,145 @@
 /*
- * Design tokens, copied from Skyframe's src/constants/theme.ts (Dec 2026).
- * Names and values match Skyframe; sizes are Skyframe's iOS points used as CSS pixels.
- * Skyframe's `field` theme and `sky` colours are left out: they describe the night sky.
+ * Sidenote Design Tokens — Tactile Premium Paper ("Cotton Rag" / "Warm Charcoal")
  *
- * Everything under "Sidenote additions" is new, derived from the scale above it.
+ * Three distinct stationery stocks:
+ *   - desk   (--color-background)     : warm linen desk mat / sidebar backdrop
+ *   - sheet  (--color-surface)        : ivory cotton paper for dispatches, reading folio, capture slip
+ *   - inset  (--color-surface-raised) : recessed stock for quick notes, quiet cards, code blocks
+ *
+ * Uses `color-scheme: light dark` and `light-dark()` with a `@media (prefers-color-scheme: dark)`
+ * fallback so both OS preference and manual Preferences override work cleanly.
  */
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  /* Colour: light (Skyframe "Day") */
-  --color-background: #f6f5f1;
-  --color-surface: #ffffff;
-  --color-surface-raised: #eceae4;
-  --color-hairline: rgba(22, 21, 15, 0.08);
-  --color-hairline-strong: rgba(22, 21, 15, 0.16);
-  --color-text: #16150f;
-  --color-text-secondary: #5e5b53;
-  --color-text-tertiary: #8a867c; /* under 4.5:1: decoration and placeholders only */
-  --color-accent: #a35a00;
-  --color-accent-muted: rgba(163, 90, 0, 0.12);
-  --color-on-accent: #ffffff;
-  --color-danger: #b42d1b;
-  --color-danger-muted: rgba(180, 45, 27, 0.12);
-  --color-positive: #2f7d55;
-  /* Amber means "needs you" and nothing else. Red (danger) is urgent. */
-  --color-needs: #9a5f07;
-  --color-needs-mark: #c27c0e;
-  --color-needs-muted: rgba(194, 124, 14, 0.08);
-  --color-needs-line: rgba(194, 124, 14, 0.35);
-  --color-urgent-line: rgba(180, 45, 27, 0.35);
-  --color-scrim: rgba(22, 21, 15, 0.32);
+  /* Raw light ("Cotton Rag") palette */
+  --l-desk: #efece5;
+  --l-sheet: #faf8f4;
+  --l-inset: #e8e4db;
+  --l-slip: #f5f2eb;
+  --l-hairline: rgba(28, 25, 20, 0.09);
+  --l-hairline-strong: rgba(28, 25, 20, 0.17);
+  --l-ink: #1c1914;
+  --l-ink-secondary: #5c564b;
+  --l-ink-tertiary: #8a8275;
+  --l-accent: #9e5516;
+  --l-accent-muted: rgba(158, 85, 22, 0.11);
+  --l-on-accent: #faf8f4;
+  --l-danger: #b83322;
+  --l-danger-muted: rgba(184, 51, 34, 0.08);
+  --l-positive: #2d7350;
+  --l-needs: #9a5d09;
+  --l-needs-mark: #c47d14;
+  --l-needs-muted: rgba(196, 125, 20, 0.09);
+  --l-needs-line: rgba(196, 125, 20, 0.36);
+  --l-urgent-line: rgba(184, 51, 34, 0.36);
+  --l-scrim: rgba(28, 25, 20, 0.36);
+  --l-due-bg: rgba(47, 95, 163, 0.09);
+  --l-due-fg: #2b5797;
 
-  /* Fonts: Skyframe uses the system font (SF Pro) and SF Mono */
+  /* Raw dark ("Warm Charcoal") palette */
+  --d-desk: #12110f;
+  --d-sheet: #1b1916;
+  --d-inset: #24211d;
+  --d-slip: #171512;
+  --d-hairline: rgba(240, 236, 228, 0.08);
+  --d-hairline-strong: rgba(240, 236, 228, 0.16);
+  --d-ink: #f0ece4;
+  --d-ink-secondary: #a69f93;
+  --d-ink-tertiary: #756e63;
+  --d-accent: #e5a04b;
+  --d-accent-muted: rgba(229, 160, 75, 0.14);
+  --d-on-accent: #1a1206;
+  --d-danger: #f06a5b;
+  --d-danger-muted: rgba(240, 106, 91, 0.13);
+  --d-positive: #74c295;
+  --d-needs: #f0b34c;
+  --d-needs-mark: #e8a53a;
+  --d-needs-muted: rgba(232, 165, 58, 0.11);
+  --d-needs-line: rgba(232, 165, 58, 0.38);
+  --d-urgent-line: rgba(240, 106, 91, 0.4);
+  --d-scrim: rgba(8, 7, 6, 0.65);
+  --d-due-bg: rgba(122, 168, 232, 0.14);
+  --d-due-fg: #8bb5f0;
+
+  /* Fallback defaults (light) for browsers without light-dark() */
+  --color-background: var(--l-desk);
+  --color-surface: var(--l-sheet);
+  --color-surface-raised: var(--l-inset);
+  --color-surface-slip: var(--l-slip);
+  --color-hairline: var(--l-hairline);
+  --color-hairline-strong: var(--l-hairline-strong);
+  --color-text: var(--l-ink);
+  --color-text-secondary: var(--l-ink-secondary);
+  --color-text-tertiary: var(--l-ink-tertiary);
+  --color-accent: var(--l-accent);
+  --color-accent-muted: var(--l-accent-muted);
+  --color-on-accent: var(--l-on-accent);
+  --color-danger: var(--l-danger);
+  --color-danger-muted: var(--l-danger-muted);
+  --color-positive: var(--l-positive);
+  --color-needs: var(--l-needs);
+  --color-needs-mark: var(--l-needs-mark);
+  --color-needs-muted: var(--l-needs-muted);
+  --color-needs-line: var(--l-needs-line);
+  --color-urgent-line: var(--l-urgent-line);
+  --color-scrim: var(--l-scrim);
+  --color-due-bg: var(--l-due-bg);
+  --color-due-fg: var(--l-due-fg);
+
+  /* Paper grain & shadows (light default) */
+  --grain-opacity: 0.04;
+  --grain-blend: multiply;
+  --shadow-sheet:
+    0 1px 0 rgba(28, 25, 20, 0.04),
+    0 2px 6px rgba(28, 25, 20, 0.04),
+    0 10px 24px -10px rgba(28, 25, 20, 0.07);
+  --shadow-sheet-hover:
+    0 1px 0 rgba(28, 25, 20, 0.05),
+    0 4px 12px rgba(28, 25, 20, 0.06),
+    0 14px 28px -10px rgba(28, 25, 20, 0.09);
+  --shadow-slip: 0 1px 2px rgba(28, 25, 20, 0.04);
+  --shadow-raised:
+    0 4px 12px rgba(28, 25, 20, 0.08),
+    0 16px 36px -8px rgba(28, 25, 20, 0.14);
+  --shadow-pill:
+    0 2px 8px rgba(28, 25, 20, 0.08),
+    0 10px 24px -6px rgba(28, 25, 20, 0.14);
+
+  /* Fonts: Apple native editorial pairing (New York + SF Pro + SF Mono) */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Type scale: Skyframe Typography (size / line height / weight / tracking) */
-  --type-large-title: 700 34px/40px var(--font-sans);
+  /* Type scale */
+  --type-large-title: 600 34px/40px var(--font-serif);
   --type-large-title-tracking: -0.6px;
   --type-title: 600 22px/28px var(--font-sans);
   --type-title-tracking: -0.3px;
   --type-headline: 600 17px/22px var(--font-sans);
   --type-headline-tracking: -0.2px;
-  --type-body: 400 17px/24px var(--font-sans);
-  --type-body-tracking: -0.2px;
+  --type-body: 400 16px/23px var(--font-sans);
+  --type-body-tracking: -0.15px;
   --type-callout: 400 15px/21px var(--font-sans);
   --type-callout-tracking: -0.1px;
   --type-footnote: 400 13px/18px var(--font-sans);
   --type-link: 500 15px/21px var(--font-sans);
   --type-label: 500 11px/14px var(--font-mono);
-  --type-label-tracking: 1px;
+  --type-label-tracking: 0.9px;
   --type-data: 500 15px/20px var(--font-mono);
+
+  /* Editorial reader scale */
+  --type-reader-title: 600 34px/41px var(--font-serif);
+  --type-reader-title-compact: 600 27px/33px var(--font-serif);
+  --type-reader-title-tracking: -0.45px;
+  --type-prose-h2: 600 20px/26px var(--font-sans);
+  --type-code: 400 14px/21px var(--font-mono);
+  --code-inline-scale: 0.84em;
+  --type-note: 400 16px/25px var(--font-serif);
+  --prose-size: 18.5px;
+  --prose-line: 30px;
+  --measure-prose: 680px;
 
   /* Spacing */
   --space-half: 2px;
@@ -62,88 +150,145 @@
   --space-five: 32px;
   --space-six: 64px;
 
-  /* Radii */
+  /* Tactile stationery radii */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
   --radius-pill: 999px;
 
-  /* Motion: Skyframe Motion.timing (ms) */
-  --motion-press: 100ms;
+  /* Motion */
+  --motion-press: 90ms;
   --motion-fast: 150ms;
   --motion-base: 220ms;
-  --motion-press-scale: 0.97;
-
-  --max-content-width: 800px;
-
-  /* ---- Sidenote additions ------------------------------------------------------- */
-
-  /* Item and note bodies read in Apple's New York (Safari). Other browsers fall back. */
-  --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
-
-  /* Item titles: largeTitle's size in the serif, one weight lighter. 28/34 on phones. */
-  --type-reader-title: 600 34px/40px var(--font-serif);
-  --type-reader-title-compact: 600 28px/34px var(--font-serif);
-  --type-reader-title-tracking: -0.4px;
-
-  /* A step between title (22) and headline (17) for second-level headings in bodies. */
-  --type-prose-h2: 600 20px/26px var(--font-sans);
-
-  /* Code blocks: mono a step under callout, on the prose's 1.5 rhythm. */
-  --type-code: 400 14px/21px var(--font-mono);
-  --code-inline-scale: 0.82em;
-
-  /* Notes: body size on a reading line height. */
-  --type-note: 400 17px/26px var(--font-serif);
-
-  /* Long-form reading: body size plus space-half, on a 30px line (1.58). */
-  --prose-size: 19px;
-  --prose-line: 30px;
-  --measure-prose: 680px; /* about 70 characters of the serif at 19px */
-
-  /* Skyframe's critically damped springs (dampingRatio 1) as a CSS ease-out. */
+  --motion-press-scale: 0.975;
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* The one shadow Skyframe uses, inline in night/[date].tsx: `text` at 0.12. */
-  --shadow-raised: 0 4px 16px rgba(22, 21, 15, 0.12);
+  --sidebar-width: 232px;
+  --max-content-width: 800px;
+
+  accent-color: var(--color-accent);
+
+  /* Map <meta name="color-scheme"> override back to CSS color-scheme */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Fallback for browsers without light-dark() */
+  @media (prefers-color-scheme: dark) {
+    --color-background: var(--d-desk);
+    --color-surface: var(--d-sheet);
+    --color-surface-raised: var(--d-inset);
+    --color-surface-slip: var(--d-slip);
+    --color-hairline: var(--d-hairline);
+    --color-hairline-strong: var(--d-hairline-strong);
+    --color-text: var(--d-ink);
+    --color-text-secondary: var(--d-ink-secondary);
+    --color-text-tertiary: var(--d-ink-tertiary);
+    --color-accent: var(--d-accent);
+    --color-accent-muted: var(--d-accent-muted);
+    --color-on-accent: var(--d-on-accent);
+    --color-danger: var(--d-danger);
+    --color-danger-muted: var(--d-danger-muted);
+    --color-positive: var(--d-positive);
+    --color-needs: var(--d-needs);
+    --color-needs-mark: var(--d-needs-mark);
+    --color-needs-muted: var(--d-needs-muted);
+    --color-needs-line: var(--d-needs-line);
+    --color-urgent-line: var(--d-urgent-line);
+    --color-scrim: var(--d-scrim);
+    --color-due-bg: var(--d-due-bg);
+    --color-due-fg: var(--d-due-fg);
+    --grain-opacity: 0.03;
+    --grain-blend: overlay;
+    --shadow-sheet:
+      0 1px 0 rgba(255, 255, 255, 0.04) inset,
+      0 2px 8px rgba(0, 0, 0, 0.28);
+    --shadow-sheet-hover:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 6px 18px rgba(0, 0, 0, 0.36);
+    --shadow-slip: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --shadow-raised:
+      0 0 0 1px rgba(240, 236, 228, 0.08),
+      0 16px 40px rgba(0, 0, 0, 0.55);
+    --shadow-pill:
+      0 0 0 1px rgba(240, 236, 228, 0.1),
+      0 10px 28px rgba(0, 0, 0, 0.55);
+  }
+
+  /* Modern light-dark() follows both OS preference and <meta> override automatically */
+  @supports (color: light-dark(white, black)) {
+    --color-background: light-dark(var(--l-desk), var(--d-desk));
+    --color-surface: light-dark(var(--l-sheet), var(--d-sheet));
+    --color-surface-raised: light-dark(var(--l-inset), var(--d-inset));
+    --color-surface-slip: light-dark(var(--l-slip), var(--d-slip));
+    --color-hairline: light-dark(var(--l-hairline), var(--d-hairline));
+    --color-hairline-strong: light-dark(var(--l-hairline-strong), var(--d-hairline-strong));
+    --color-text: light-dark(var(--l-ink), var(--d-ink));
+    --color-text-secondary: light-dark(var(--l-ink-secondary), var(--d-ink-secondary));
+    --color-text-tertiary: light-dark(var(--l-ink-tertiary), var(--d-ink-tertiary));
+    --color-accent: light-dark(var(--l-accent), var(--d-accent));
+    --color-accent-muted: light-dark(var(--l-accent-muted), var(--d-accent-muted));
+    --color-on-accent: light-dark(var(--l-on-accent), var(--d-on-accent));
+    --color-danger: light-dark(var(--l-danger), var(--d-danger));
+    --color-danger-muted: light-dark(var(--l-danger-muted), var(--d-danger-muted));
+    --color-positive: light-dark(var(--l-positive), var(--d-positive));
+    --color-needs: light-dark(var(--l-needs), var(--d-needs));
+    --color-needs-mark: light-dark(var(--l-needs-mark), var(--d-needs-mark));
+    --color-needs-muted: light-dark(var(--l-needs-muted), var(--d-needs-muted));
+    --color-needs-line: light-dark(var(--l-needs-line), var(--d-needs-line));
+    --color-urgent-line: light-dark(var(--l-urgent-line), var(--d-urgent-line));
+    --color-scrim: light-dark(var(--l-scrim), var(--d-scrim));
+    --color-due-bg: light-dark(var(--l-due-bg), var(--d-due-bg));
+    --color-due-fg: light-dark(var(--l-due-fg), var(--d-due-fg));
+  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
+/* Explicit dark/light overrides for non-color shadow & grain tokens */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --grain-opacity: 0.03;
+  --grain-blend: overlay;
+  --shadow-sheet:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-sheet-hover:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 6px 18px rgba(0, 0, 0, 0.36);
+  --shadow-slip: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-raised:
+    0 0 0 1px rgba(240, 236, 228, 0.08),
+    0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-pill:
+    0 0 0 1px rgba(240, 236, 228, 0.1),
+    0 10px 28px rgba(0, 0, 0, 0.55);
+}
 
-    /* Colour: dark (Skyframe "Night") */
-    --color-background: #0a0a0b;
-    --color-surface: #141416;
-    --color-surface-raised: #1e1e21;
-    --color-hairline: rgba(242, 240, 235, 0.08);
-    --color-hairline-strong: rgba(242, 240, 235, 0.16);
-    --color-text: #f2f0eb;
-    --color-text-secondary: #a19e96;
-    --color-text-tertiary: #6b6862;
-    --color-accent: #f2a93b;
-    --color-accent-muted: rgba(242, 169, 59, 0.14);
-    --color-on-accent: #1a1206;
-    --color-danger: #ff6a5c;
-    --color-danger-muted: rgba(255, 106, 92, 0.14);
-    --color-positive: #7ccb9e;
-    --color-needs: #f2b54a;
-    --color-needs-mark: #f2a93b;
-    --color-needs-muted: rgba(242, 169, 59, 0.1);
-    --color-needs-line: rgba(242, 169, 59, 0.4);
-    --color-urgent-line: rgba(255, 106, 92, 0.4);
-    --color-scrim: rgba(0, 0, 0, 0.6);
-
-    /* Skyframe tints the shadow with `text`, so in dark it is a faint light edge. */
-    --shadow-raised: 0 4px 16px rgba(242, 240, 235, 0.12);
-  }
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  --grain-opacity: 0.04;
+  --grain-blend: multiply;
+  --shadow-sheet:
+    0 1px 0 rgba(28, 25, 20, 0.04),
+    0 2px 6px rgba(28, 25, 20, 0.04),
+    0 10px 24px -10px rgba(28, 25, 20, 0.07);
+  --shadow-sheet-hover:
+    0 1px 0 rgba(28, 25, 20, 0.05),
+    0 4px 12px rgba(28, 25, 20, 0.06),
+    0 14px 28px -10px rgba(28, 25, 20, 0.09);
+  --shadow-slip: 0 1px 2px rgba(28, 25, 20, 0.04);
+  --shadow-raised:
+    0 4px 12px rgba(28, 25, 20, 0.08),
+    0 16px 36px -8px rgba(28, 25, 20, 0.14);
+  --shadow-pill:
+    0 2px 8px rgba(28, 25, 20, 0.08),
+    0 10px 24px -6px rgba(28, 25, 20, 0.14);
 }
 
 @media (max-width: 600px) {
   :root {
-    /* On a phone the measure is the screen; drop to Skyframe's body size. */
-    --prose-size: 18px;
+    --prose-size: 17.5px;
     --prose-line: 28px;
   }
 }

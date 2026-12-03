@@ -1,6 +1,5 @@
-// The capture line. The server parses the grammar ([] task, ! attention, #label, a due
-// word at the end); the chips under the line are its preview, so every client agrees.
-// Enter saves, Shift+Enter starts a body on the next line.
+// Tactile Capture Slip: server-parsed grammar ([] task, ! attention, #label, trailing due word)
+// with an embedded chip tray inside the paper slip frame. Enter saves, Shift+Enter starts a body.
 
 import { forwardRef, useEffect, useRef, useState } from 'react'
 
@@ -49,6 +48,7 @@ type Props = {
 export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
   function CaptureLine({ onSaved, autoFocus, label }, ref) {
     const [draft, setDraft] = useState('')
+    const [focused, setFocused] = useState(false)
     const [parsed, setParsed] = useState<Parsed | null>(null)
     const capture = useCapture()
     const toast = useToast()
@@ -63,7 +63,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
       let current = true
       const t = window.setTimeout(() => {
         previewCapture(draft).then((p) => current && setParsed(p), () => {})
-      }, 150)
+      }, 140)
       return () => {
         current = false
         window.clearTimeout(t)
@@ -84,7 +84,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
         onSuccess: (entry) => {
           setDraft('')
           setParsed(null)
-          toast({ message: entry.kind === 'task' ? 'Added to your tasks' : 'Added to the feed' })
+          toast({ message: entry.kind === 'task' ? 'Added to your tasks' : 'Added to the desk' })
           onSaved?.()
         },
         onError: (e) => toast({ message: e.message }),
@@ -92,64 +92,90 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
     }
 
     const tokens = parsed?.tokens ?? []
-    // The filter's label, unless the text already names it.
     const filtered = label && draft.trim() && !parsed?.labels.includes(label) ? label : null
+    const showTray = focused || !!draft.trim() || tokens.length > 0 || !!filtered
 
     return (
       <div className="capture">
-        <div className="capture-box" data-busy={capture.isPending || undefined}>
-          <Plus />
-          <label htmlFor="capture" className="visually-hidden">
-            Write something down
-          </label>
-          <textarea
-            id="capture"
-            ref={(el) => {
-              inner.current = el
-              if (typeof ref === 'function') ref(el)
-              else if (ref) ref.current = el
-            }}
-            rows={1}
-            value={draft}
-            autoFocus={autoFocus}
-            enterKeyHint="done"
-            placeholder="Write it down, or  ! [] task  #label  fri"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                save()
-              }
-              if (e.key === 'Escape') e.currentTarget.blur()
-            }}
-          />
-          {draft ? <span className="capture-hint">Enter ↵</span> : <kbd className="capture-key">N</kbd>}
-        </div>
-        {((parsed && tokens.length > 0) || filtered) && (
-          <div className="chips">
-            {filtered && (
-              <span className="chip" data-kind="filter" title="From the label filter">
-                #{filtered}
-              </span>
-            )}
-            {parsed && tokens.map((t, i) => (
-              <button
-                key={`${t.kind}-${t.text}-${i}`}
-                type="button"
-                className="chip"
-                data-kind={t.kind}
-                aria-label={`Remove ${chipLabel(t, parsed)}`}
-                onClick={() => {
-                  setDraft(remove(draft, t))
-                  inner.current?.focus()
-                }}
-              >
-                {chipLabel(t, parsed)}
-                <span aria-hidden="true">×</span>
-              </button>
-            ))}
+        <div
+          className="capture-box"
+          data-busy={capture.isPending || undefined}
+          data-open={showTray || undefined}
+        >
+          <div className="capture-input-row">
+            <span className="capture-icon" aria-hidden="true"><Plus size={16} /></span>
+            <label htmlFor="capture" className="visually-hidden">
+              Write something down
+            </label>
+            <textarea
+              id="capture"
+              ref={(el) => {
+                inner.current = el
+                if (typeof ref === 'function') ref(el)
+                else if (ref) ref.current = el
+              }}
+              rows={1}
+              value={draft}
+              autoFocus={autoFocus}
+              enterKeyHint="done"
+              placeholder="Jot a thought, or  [] task  ! flag  #label  fri"
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  save()
+                }
+                if (e.key === 'Escape') e.currentTarget.blur()
+              }}
+            />
+            {!draft && !focused && <kbd className="capture-key">N</kbd>}
           </div>
-        )}
+
+          {showTray && (
+            <div className="capture-tray">
+              <div className="chips">
+                {filtered && (
+                  <span className="chip" data-kind="filter" title="From the label filter">
+                    #{filtered}
+                  </span>
+                )}
+                {parsed && tokens.map((t, i) => (
+                  <button
+                    key={`${t.kind}-${t.text}-${i}`}
+                    type="button"
+                    className="chip"
+                    data-kind={t.kind}
+                    aria-label={`Remove ${chipLabel(t, parsed)}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setDraft(remove(draft, t))
+                      inner.current?.focus()
+                    }}
+                  >
+                    {chipLabel(t, parsed)}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+                {!filtered && tokens.length === 0 && (
+                  <span className="capture-syntax">
+                    <code>[]</code> task · <code>!</code> needs you · <code>#tag</code> · <code>Shift↵</code> body
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="pill pill-primary pill-small capture-save"
+                disabled={!draft.trim() || capture.isPending}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={save}
+              >
+                Save ↵
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     )
   },

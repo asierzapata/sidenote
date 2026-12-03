@@ -1,4 +1,4 @@
-// The snooze presets, worked out from the current time on this device.
+// Snooze presets and lightweight natural-language time parsing (e.g. "2h", "6pm", "fri 9am").
 
 import { relativeDay, time, weekday } from './format'
 
@@ -9,10 +9,10 @@ export interface Preset {
   when: string
 }
 
-function at(base: Date, days: number, hour: number) {
+function at(base: Date, days: number, hour: number, minute = 0) {
   const d = new Date(base)
   d.setDate(d.getDate() + days)
-  d.setHours(hour, 0, 0, 0)
+  d.setHours(hour, minute, 0, 0)
   return d
 }
 
@@ -27,4 +27,97 @@ export function presets(now = new Date()): Preset[] {
   list.push({ label: 'Tomorrow morning', until: morning, when: `${weekday(morning)} 08:00` })
   list.push({ label: 'Next Monday', until: monday, when: `${relativeDay(monday, now)} 08:00` })
   return list
+}
+
+const WEEKDAYS: Record<string, number> = {
+  sun: 0, sunday: 0,
+  mon: 1, monday: 1,
+  tue: 2, tues: 2, tuesday: 2,
+  wed: 3, wednesday: 3,
+  thu: 4, thur: 4, thurs: 4, thursday: 4,
+  fri: 5, friday: 5,
+  sat: 6, saturday: 6,
+}
+
+function formatWhen(d: Date, now: Date) {
+  const day = relativeDay(d, now)
+  const t = time(d.toISOString())
+  return day === 'Today' ? t : `${day} ${t}`
+}
+
+function parseClock(raw: string): { h: number; m: number } | null {
+  const m = raw.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i)
+  if (!m) return null
+  let h = Number(m[1])
+  const min = m[2] ? Number(m[2]) : 0
+  const mer = m[3]?.toLowerCase()
+  if (min > 59) return null
+  if (mer === 'pm' && h < 12) h += 12
+  if (mer === 'am' && h === 12) h = 0
+  if (h > 23) return null
+  return { h, m: min }
+}
+
+/** Parses common typed snooze phrases like "30m", "2h", "6pm", "tomorrow 9am", "fri 10:30". */
+export function parseSnooze(input: string, now = new Date()): Preset | null {
+  const s = input.trim().toLowerCase()
+  if (!s) return null
+
+  // Relative durations: "30m", "2h", "3d", "in 45m"
+  const rel = s.match(/^(?:in\s+)?(\d+)\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days)$/)
+  if (rel) {
+    const n = Number(rel[1])
+    const unit = rel[2]![0]
+    if (n <= 0) return null
+    const d = new Date(now)
+    if (unit === 'm') d.setMinutes(d.getMinutes() + n, 0, 0)
+    else if (unit === 'h') d.setHours(d.getHours() + n, d.getMinutes(), 0, 0)
+    else d.setDate(d.getDate() + n)
+    if (d.getTime() <= now.getTime()) return null
+    return { label: `In ${n}${unit}`, until: d, when: formatWhen(d, now) }
+  }
+
+  // Standalone clock time: "6pm", "18:30", "9am"
+  const clockOnly = parseClock(s)
+  if (clockOnly) {
+    let d = at(now, 0, clockOnly.h, clockOnly.m)
+    if (d.getTime() <= now.getTime()) d = at(now, 1, clockOnly.h, clockOnly.m)
+    return { label: formatWhen(d, now), until: d, when: time(d.toISOString()) }
+  }
+
+  // Day + optional time: "tomorrow 9am", "fri", "mon 14:00", "tonight"
+  if (s === 'tonight' || s === 'evening') {
+    const d = at(now, 0, 20)
+    if (d.getTime() > now.getTime()) return { label: 'Tonight', until: d, when: '20:00' }
+  }
+
+  const parts = s.split(/\s+/)
+  const first = parts[0]!
+  const rest = parts.slice(1).join(' ').replace(/^at\s+/, '')
+  const parsedTime = rest ? parseClock(rest) : { h: 9, m: 0 }
+  if (!parsedTime) return null
+
+  if (first === 'today') {
+    const d = at(now, 0, parsedTime.h, parsedTime.m)
+    if (d.getTime() <= now.getTime()) return null
+    return { label: `Today at ${time(d.toISOString())}`, until: d, when: time(d.toISOString()) }
+  }
+
+  if (first === 'tomorrow' || first === 'tmr') {
+    const d = at(now, 1, parsedTime.h, parsedTime.m)
+    return { label: 'Tomorrow', until: d, when: formatWhen(d, now) }
+  }
+
+  if (first in WEEKDAYS) {
+    const targetDay = WEEKDAYS[first]!
+    let delta = (targetDay - now.getDay() + 7) % 7
+    let d = at(now, delta, parsedTime.h, parsedTime.m)
+    if (d.getTime() <= now.getTime()) {
+      delta += 7
+      d = at(now, delta, parsedTime.h, parsedTime.m)
+    }
+    return { label: `${weekday(d)} ${time(d.toISOString())}`, until: d, when: formatWhen(d, now) }
+  }
+
+  return null
 }

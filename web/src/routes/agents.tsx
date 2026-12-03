@@ -1,15 +1,14 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
 
 import { useToast } from '../components/Toast'
-import { api, type Agent, type PushSubscriptionRecord } from '../lib/api'
+import type { Agent } from '../lib/api'
 import { ago } from '../lib/format'
-import { currentBrowserEndpoint, disablePushOnThisDevice, enablePushOnThisDevice, pushSupport } from '../lib/push'
 import { useAgentAction, useAgents, type NewToken } from '../lib/queries'
 
 export const Route = createFileRoute('/agents')({ component: AgentsScreen })
 
-const COLORS = ['#2f5fa3', '#2f7d55', '#6b5ba8', '#a3562f', '#8a6d1f', '#2f7f87', '#a33f6b']
+const COLORS = ['#2f5fa3', '#2d7350', '#6b5ba8', '#9e5516', '#8a6d1f', '#2f7f87', '#a33f6b']
 const INTERVALS: [string, number | null][] = [
   ['Whenever it has something', null],
   ['Every hour', 60],
@@ -35,6 +34,7 @@ function AgentsScreen() {
     <main className="page agents">
       <div className="agents-head">
         <div className="page-heading">
+          <div className="eyebrow">Correspondents</div>
           <h1 className="page-title">Agents</h1>
           <p className="lede">They read everything here and write when they have something for you. Nothing here talks back to them.</p>
         </div>
@@ -66,116 +66,7 @@ function AgentsScreen() {
           ))}
         </ul>
       )}
-
-      <PushSection />
     </main>
-  )
-}
-
-function PushSection() {
-  const toast = useToast()
-  const [support, setSupport] = useState(() => pushSupport())
-  const [subs, setSubs] = useState<PushSubscriptionRecord[] | null>(null)
-  const [endpoint, setEndpoint] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    Promise.all([
-      api<{ subscriptions: PushSubscriptionRecord[] }>('GET', '/push/subscriptions').then((r) => r.subscriptions),
-      currentBrowserEndpoint(),
-    ])
-      .then(([list, ep]) => {
-        if (!active) return
-        setSubs(list)
-        setEndpoint(ep)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [])
-
-  const here = subs?.find((s) => s.endpoint === endpoint) ?? null
-  const others = (subs ?? []).filter((s) => s.endpoint !== endpoint)
-
-  const toggle = async () => {
-    setBusy(true)
-    try {
-      if (here) {
-        await disablePushOnThisDevice(here.id)
-        setSubs((prev) => (prev ?? []).filter((s) => s.id !== here.id))
-        setEndpoint(null)
-        toast({ message: 'Push notifications turned off on this device' })
-      } else {
-        const created = await enablePushOnThisDevice()
-        setSubs((prev) => [...(prev ?? []).filter((s) => s.id !== created.id), created])
-        setEndpoint(created.endpoint)
-        toast({ message: 'Push notifications enabled on this device' })
-      }
-    } catch (e) {
-      setSupport(pushSupport())
-      toast({ message: e instanceof Error ? e.message : 'Could not update push notifications' })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const removeOther = async (sub: PushSubscriptionRecord) => {
-    try {
-      await api<void>('DELETE', `/push/subscriptions/${sub.id}`)
-      setSubs((prev) => (prev ?? []).filter((s) => s.id !== sub.id))
-      toast({ message: `Removed ${sub.user_agent || 'device'}` })
-    } catch (e) {
-      toast({ message: e instanceof Error ? e.message : 'Could not remove device' })
-    }
-  }
-
-  return (
-    <section className="push-section" aria-label="Push notifications">
-      <div className="push-head">
-        <div>
-          <h2 className="push-title">Urgent push notifications</h2>
-          <p className="push-lede">Only urgent entries push — when filed, re-raised, or when a snooze ends.</p>
-        </div>
-        {support.kind === 'ready' && (
-          <button
-            type="button"
-            className={here ? 'pill pill-quiet' : 'pill pill-primary'}
-            disabled={busy || subs === null}
-            onClick={toggle}
-          >
-            {here ? 'Turn off on this device' : 'Enable on this device'}
-          </button>
-        )}
-      </div>
-
-      {support.kind === 'ios-browser' && (
-        <p className="push-note">On iPhone, add Sidenote to your Home Screen first, then open it from there to enable push.</p>
-      )}
-      {support.kind === 'denied' && (
-        <p className="push-note">Notifications are blocked for Sidenote in this browser's settings.</p>
-      )}
-      {support.kind === 'unsupported' && (
-        <p className="push-note">This browser doesn't support web push notifications.</p>
-      )}
-
-      {others.length > 0 && (
-        <ul className="push-devices">
-          {others.map((s) => (
-            <li key={s.id} className="push-device">
-              <span className="meta-strong">{s.user_agent || 'Subscribed device'}</span>
-              <span className="push-device-meta">
-                {s.last_ok_at ? `Last delivered ${ago(s.last_ok_at)}` : `Added ${ago(s.created_at)}`}
-              </span>
-              <button type="button" className="pill pill-quiet" onClick={() => removeOther(s)}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }
 
@@ -200,6 +91,9 @@ function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (t: NewToken) 
       </button>
       {open && (
         <div className="agent-actions">
+          <Link to="/search" search={{ author: a.name }} className="pill">
+            View entries
+          </Link>
           <button
             type="button"
             className="pill"
