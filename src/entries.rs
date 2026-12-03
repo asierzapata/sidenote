@@ -1,0 +1,879 @@
+//! Entries, the one thing Sidenote keeps, and their history.
+//!
+//! Every change to an existing entry goes through `write`: it loads the entry, lets the
+//! caller compute the new state, applies the attention rules, and saves the row, its
+//! labels and one history event in the same transaction. New entries go through `insert`.
+//! Nothing else writes `entries`, `entry_labels` or `entry_events`.
+
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::auth::Actor;
+use crate::error::ApiError;
+
+macro_rules! sql_enum {
+    ($ty:ident { $($variant:ident => $s:literal),* }) => {
+        impl $ty {
+            pub fn as_str(self) -> &'static str {
+                match self { $($ty::$variant => $s),* }
+            }
+            fn parse(s: &str) -> rusqlite::Result<Self> {
+                match s {
+                    $($s => Ok($ty::$variant),)*
+                    other => Err(rusqlite::Error::InvalidColumnType(0, other.to_string(), rusqlite::types::Type::Text)),
+                }
+            }
+        }
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Note,
+    Task,
+    Report,
+}
+sql_enum!(Kind { Note => "note", Task => "task", Report => "report" });
+
+/// How much an entry asks for my attention. The order matters: a write breaks through a
+/// dismiss or a snooze only by asking for more than the level I quieted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    #[default]
+    None,
+    Normal,
+    Urgent,
+}
+sql_enum!(Level { None => "none", Normal => "normal", Urgent => "urgent" });
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    Created,
+    Edited,
+    Completed,
+    Reopened,
+    Raised,
+    Dismissed,
+    Snoozed,
+    Reverted,
+    Deleted,
+    Restored,
+}
+sql_enum!(Action {
+    Created => "created", Edited => "edited", Completed => "completed", Reopened => "reopened",
+    Raised => "raised", Dismissed => "dismissed", Snoozed => "snoozed", Reverted => "reverted",
+    Deleted => "deleted", Restored => "restored"
+});
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Author {
+    Owner,
+    Agent { id: i64, name: String, color: String },
+    System,
+}
+
+/// The fields of an entry that can change. History records every field here except the
+/// two marked `skip`: reading and surfacing are about my feed, not about the entry, and
+/// recording them would bury the history under "you opened it".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct State {
+    kind: Kind,
+    title: String,
+    body: String,
+    labels: Vec<String>,
+    due_on: Option<String>,
+    done_at: Option<String>,
+    /// The level agents set.
+    attention: Level,
+    /// The level I set. Kept apart so an agent's re-post can't undo my flag or reminder.
+    owner_attention: Level,
+    dismissed_at: Option<String>,
+    snoozed_until: Option<String>,
+    quiet_level: Option<Level>,
+    key: Option<String>,
+    deleted_at: Option<String>,
+    #[serde(skip)]
+    read_at: Option<String>,
+    #[serde(skip)]
+    surfaced_at: String,
+}
+
+impl State {
+    fn fresh(content: Content, key: Option<String>, actor: Actor, now: &str) -> State {
+        State {
+            kind: content.kind,
+            title: content.title,
+            body: content.body,
+            labels: content.labels,
+            due_on: content.due_on,
+            done_at: None,
+            attention: if actor == Actor::Owner { Level::None } else { content.attention },
+            owner_attention: if actor == Actor::Owner { content.attention } else { Level::None },
+            dismissed_at: None,
+            snoozed_until: None,
+            quiet_level: None,
+            key,
+            deleted_at: None,
+            // What I write myself I have read.
+            read_at: (actor == Actor::Owner).then(|| now.to_string()),
+            surfaced_at: now.to_string(),
+        }
+    }
+
+    /// The level the entry asks at: the higher of the agents' and mine.
+    fn level(&self) -> Level {
+        self.attention.max(self.owner_attention)
+    }
+
+    /// Derived, never stored.
+    fn asking(&self, now: &str) -> bool {
+        self.level() != Level::None
+            && self.done_at.is_none()
+            && self.dismissed_at.is_none()
+            && self.snoozed_until.as_deref().is_none_or(|until| until <= now)
+            && self.deleted_at.is_none()
+    }
+
+    fn quieted(&self) -> bool {
+        self.dismissed_at.is_some() || self.snoozed_until.is_some()
+    }
+
+    /// A snooze that has ended is no longer a snooze: the entry surfaced when it ended.
+    /// Applied on every read and before every write, so nothing waits for a scheduler.
+    fn settle_snooze(&mut self, now: &str) {
+        if let Some(until) = self.snoozed_until.take_if(|until| until.as_str() <= now) {
+            self.quiet_level = None;
+            if until > self.surfaced_at {
+                self.surfaced_at = until;
+            }
+        }
+    }
+}
+
+/// What a post says an entry is. A keyed re-post replaces all of it.
+pub struct Content {
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    pub labels: Vec<String>,
+    pub due_on: Option<String>,
+    pub attention: Level,
+}
+
+/// An entry as the API shows it, with the derived fields worked out for `now`.
+#[derive(Debug, Serialize)]
+pub struct Entry {
+    pub id: i64,
+    pub kind: Kind,
+    pub title: String,
+    pub body: String,
+    pub author: Author,
+    pub key: Option<String>,
+    pub parent_id: Option<i64>,
+    pub labels: Vec<String>,
+    pub due_on: Option<String>,
+    pub done_at: Option<String>,
+    /// The level the entry asks at: the higher of `agent_attention` and `owner_attention`.
+    pub attention: Level,
+    pub agent_attention: Level,
+    pub owner_attention: Level,
+    pub asking: bool,
+    pub dismissed_at: Option<String>,
+    pub snoozed_until: Option<String>,
+    pub read_at: Option<String>,
+    pub edited_since_read: bool,
+    pub surfaced_at: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+struct Stored {
+    id: i64,
+    author: Author,
+    parent_id: Option<i64>,
+    created_at: String,
+    updated_at: String,
+    edited_since_read: bool,
+    state: State,
+}
+
+impl Stored {
+    fn view(self, now: &str) -> Entry {
+        let mut s = self.state;
+        s.settle_snooze(now);
+        let level = s.level();
+        Entry {
+            id: self.id,
+            asking: s.asking(now),
+            kind: s.kind,
+            title: s.title,
+            body: s.body,
+            author: self.author,
+            key: s.key,
+            parent_id: self.parent_id,
+            labels: s.labels,
+            due_on: s.due_on,
+            done_at: s.done_at,
+            attention: level,
+            agent_attention: s.attention,
+            owner_attention: s.owner_attention,
+            dismissed_at: s.dismissed_at,
+            snoozed_until: s.snoozed_until,
+            read_at: s.read_at,
+            edited_since_read: self.edited_since_read,
+            surfaced_at: s.surfaced_at,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e.parent_id, e.created_at, e.updated_at,
+        EXISTS (SELECT 1 FROM entry_events v WHERE v.entry_id = e.id AND v.actor_kind = 'agent'
+                AND v.action IN ('edited', 'completed', 'reopened') AND v.at > e.read_at),
+        e.kind, e.title, e.body,
+        (SELECT group_concat(l.name, ' ') FROM entry_labels el JOIN labels l ON l.id = el.label_id
+         WHERE el.entry_id = e.id),
+        e.due_on, e.done_at, e.attention, e.dismissed_at, e.snoozed_until, e.quiet_level, e.key,
+        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention
+    FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
+
+fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
+    match (kind, id) {
+        ("agent", Some(id)) => Author::Agent { id, name: name.unwrap_or_default(), color: color.unwrap_or_default() },
+        ("system", _) => Author::System,
+        _ => Author::Owner,
+    }
+}
+
+fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
+    let mut labels: Vec<String> =
+        row.get::<_, Option<String>>(12)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
+    labels.sort();
+    Ok(Stored {
+        id: row.get(0)?,
+        author: author_from(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
+        parent_id: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+        edited_since_read: row.get(8)?,
+        state: State {
+            kind: Kind::parse(&row.get::<_, String>(9)?)?,
+            title: row.get(10)?,
+            body: row.get(11)?,
+            labels,
+            due_on: row.get(13)?,
+            done_at: row.get(14)?,
+            attention: Level::parse(&row.get::<_, String>(15)?)?,
+            dismissed_at: row.get(16)?,
+            snoozed_until: row.get(17)?,
+            quiet_level: row.get::<_, Option<String>>(18)?.map(|l| Level::parse(&l)).transpose()?,
+            key: row.get(19)?,
+            deleted_at: row.get(20)?,
+            read_at: row.get(21)?,
+            surfaced_at: row.get(22)?,
+            owner_attention: Level::parse(&row.get::<_, String>(23)?)?,
+        },
+    })
+}
+
+/// Any entry, deleted or not.
+fn load(conn: &Connection, id: i64) -> Result<Stored, ApiError> {
+    conn.query_row(&format!("{SELECT} WHERE e.id = ?1"), params![id], stored_from_row)
+        .optional()?
+        .ok_or(ApiError::NotFound)
+}
+
+/// An entry that isn't deleted. Deleted entries answer 404 everywhere but restore.
+fn load_live(conn: &Connection, id: i64) -> Result<Stored, ApiError> {
+    let stored = load(conn, id)?;
+    if stored.state.deleted_at.is_some() {
+        return Err(ApiError::NotFound);
+    }
+    Ok(stored)
+}
+
+// ---------------------------------------------------------------------------------------
+// The write path
+// ---------------------------------------------------------------------------------------
+
+/// The only way an existing entry changes. `change` gets the current state, with any ended
+/// snooze already settled, and returns the state it wants. Then the attention rules run:
+///
+/// - A quieted entry (dismissed or snoozed) stays quiet unless the new level is above the
+///   level I quieted, or the write sends `reraise`.
+/// - An entry that starts asking, or asks for more, is raised: it surfaces now and, when
+///   an agent raised it, becomes unread.
+///
+/// A write that changes nothing writes nothing. One that changes only my reading writes
+/// the row without an event or a new `updated_at`.
+fn write(
+    tx: &Transaction,
+    id: i64,
+    actor: Actor,
+    now: &str,
+    reraise: bool,
+    action: Option<Action>,
+    change: impl FnOnce(&State) -> Result<State, ApiError>,
+) -> Result<(), ApiError> {
+    let stored = load(tx, id)?.state;
+    let mut old = stored.clone();
+    old.settle_snooze(now);
+
+    let mut new = change(&old)?;
+    if new.kind != Kind::Task {
+        new.done_at = None;
+    }
+    let quiet_level = new.quiet_level.unwrap_or(Level::None);
+    if new.quieted() && new.level() != Level::None && (reraise || new.level() > quiet_level) {
+        new.dismissed_at = None;
+        new.snoozed_until = None;
+        new.quiet_level = None;
+    }
+    let raised = new.asking(now) && (!old.asking(now) || new.level() > old.level() || reraise);
+    if raised {
+        new.surfaced_at = now.to_string();
+        if actor != Actor::Owner {
+            new.read_at = None;
+        }
+    }
+
+    let (before, after) = diff(&old, &new);
+    if before.is_empty() {
+        if new != stored {
+            save_row(tx, id, &new, None)?;
+        }
+        return Ok(());
+    }
+    save_row(tx, id, &new, Some(now))?;
+    if old.labels != new.labels {
+        save_labels(tx, id, &new.labels)?;
+    }
+    let action = action.unwrap_or_else(|| classify(&old, &new, raised));
+    record(tx, id, actor, action, Some(before), Some(after), now)
+}
+
+fn insert(tx: &Transaction, actor: Actor, now: &str, state: State, parent_id: Option<i64>) -> Result<i64, ApiError> {
+    let (author_kind, agent_id) = match actor {
+        Actor::Owner => ("owner", None),
+        Actor::Agent(id) => ("agent", Some(id)),
+    };
+    let id: i64 = tx.query_row(
+        "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
+                              owner_attention, read_at, surfaced_at, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?13, ?10, ?11, ?12, ?12)
+         RETURNING id",
+        params![
+            state.kind.as_str(),
+            state.title,
+            state.body,
+            author_kind,
+            agent_id,
+            state.key,
+            parent_id,
+            state.due_on,
+            state.attention.as_str(),
+            state.read_at,
+            state.surfaced_at,
+            now,
+            state.owner_attention.as_str()
+        ],
+        |row| row.get(0),
+    )?;
+    save_labels(tx, id, &state.labels)?;
+    let Value::Object(after) = serde_json::to_value(&state).expect("State serializes") else {
+        unreachable!("State is a struct")
+    };
+    record(tx, id, actor, Action::Created, None, Some(after), now)?;
+    Ok(id)
+}
+
+/// The fields that differ, as `before` and `after` objects.
+fn diff(old: &State, new: &State) -> (Map<String, Value>, Map<String, Value>) {
+    let (Value::Object(old), Value::Object(new)) =
+        (serde_json::to_value(old).expect("State serializes"), serde_json::to_value(new).expect("State serializes"))
+    else {
+        unreachable!("State is a struct")
+    };
+    let mut before = Map::new();
+    let mut after = Map::new();
+    for (field, was) in old {
+        let is = &new[&field];
+        if &was != is {
+            after.insert(field.clone(), is.clone());
+            before.insert(field, was);
+        }
+    }
+    (before, after)
+}
+
+/// One write can change several things; the event is named after the one that matters most.
+fn classify(old: &State, new: &State, raised: bool) -> Action {
+    if old.deleted_at.is_none() && new.deleted_at.is_some() {
+        Action::Deleted
+    } else if old.deleted_at.is_some() && new.deleted_at.is_none() {
+        Action::Restored
+    } else if old.done_at.is_none() && new.done_at.is_some() {
+        Action::Completed
+    } else if old.done_at.is_some() && new.done_at.is_none() && new.kind == Kind::Task {
+        Action::Reopened
+    } else if raised {
+        Action::Raised
+    } else if old.dismissed_at.is_none() && new.dismissed_at.is_some() {
+        Action::Dismissed
+    } else if new.snoozed_until.is_some() && old.snoozed_until != new.snoozed_until {
+        Action::Snoozed
+    } else {
+        Action::Edited
+    }
+}
+
+fn save_row(tx: &Transaction, id: i64, s: &State, updated_at: Option<&str>) -> Result<(), ApiError> {
+    tx.execute(
+        "UPDATE entries SET kind = ?2, title = ?3, body = ?4, due_on = ?5, done_at = ?6, attention = ?7,
+                dismissed_at = ?8, snoozed_until = ?9, quiet_level = ?10, key = ?11, deleted_at = ?12,
+                read_at = ?13, surfaced_at = ?14, updated_at = COALESCE(?15, updated_at),
+                owner_attention = ?16
+         WHERE id = ?1",
+        params![
+            id,
+            s.kind.as_str(),
+            s.title,
+            s.body,
+            s.due_on,
+            s.done_at,
+            s.attention.as_str(),
+            s.dismissed_at,
+            s.snoozed_until,
+            s.quiet_level.map(Level::as_str),
+            s.key,
+            s.deleted_at,
+            s.read_at,
+            s.surfaced_at,
+            updated_at,
+            s.owner_attention.as_str()
+        ],
+    )?;
+    Ok(())
+}
+
+fn save_labels(tx: &Transaction, id: i64, labels: &[String]) -> Result<(), ApiError> {
+    tx.execute("DELETE FROM entry_labels WHERE entry_id = ?1", params![id])?;
+    for name in labels {
+        tx.execute("INSERT OR IGNORE INTO labels (name) VALUES (?1)", params![name])?;
+        tx.execute(
+            "INSERT INTO entry_labels (entry_id, label_id) SELECT ?1, id FROM labels WHERE name = ?2",
+            params![id, name],
+        )?;
+    }
+    Ok(())
+}
+
+fn record(
+    tx: &Transaction,
+    entry_id: i64,
+    actor: Actor,
+    action: Action,
+    before: Option<Map<String, Value>>,
+    after: Option<Map<String, Value>>,
+    now: &str,
+) -> Result<(), ApiError> {
+    let (actor_kind, agent_id) = match actor {
+        Actor::Owner => ("owner", None),
+        Actor::Agent(id) => ("agent", Some(id)),
+    };
+    tx.execute(
+        "INSERT INTO entry_events (entry_id, actor_kind, agent_id, action, before, after, at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            entry_id,
+            actor_kind,
+            agent_id,
+            action.as_str(),
+            before.map(|b| Value::Object(b).to_string()),
+            after.map(|a| Value::Object(a).to_string()),
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+fn immediate(conn: &mut Connection) -> Result<Transaction<'_>, ApiError> {
+    Ok(conn.transaction_with_behavior(TransactionBehavior::Immediate)?)
+}
+
+fn finish(tx: Transaction, id: i64, now: &str) -> Result<Entry, ApiError> {
+    let entry = load(&tx, id)?.view(now);
+    tx.commit()?;
+    Ok(entry)
+}
+
+// ---------------------------------------------------------------------------------------
+// Operations
+// ---------------------------------------------------------------------------------------
+
+/// Creates an entry. With a key (agents only), updates the agent's live entry with that key
+/// instead, replacing its content. Returns the entry and whether it was created.
+pub fn create(
+    conn: &mut Connection,
+    actor: Actor,
+    now: &str,
+    content: Content,
+    key: Option<String>,
+    reraise: bool,
+) -> Result<(Entry, bool), ApiError> {
+    let tx = immediate(conn)?;
+    let existing: Option<i64> = match (&key, actor) {
+        (None, _) => None,
+        (Some(_), Actor::Owner) => {
+            return Err(ApiError::BadRequest("key is for agents; your own entries don't need one".into()));
+        }
+        (Some(key), Actor::Agent(agent_id)) => tx
+            .query_row(
+                "SELECT id FROM entries WHERE agent_id = ?1 AND key = ?2 AND deleted_at IS NULL",
+                params![agent_id, key],
+                |row| row.get(0),
+            )
+            .optional()?,
+    };
+    let (id, created) = match existing {
+        Some(id) => {
+            write(&tx, id, actor, now, reraise, None, |old| {
+                Ok(State {
+                    kind: content.kind,
+                    title: content.title,
+                    body: content.body,
+                    labels: content.labels,
+                    due_on: content.due_on,
+                    attention: content.attention,
+                    ..old.clone()
+                })
+            })?;
+            (id, false)
+        }
+        None => (insert(&tx, actor, now, State::fresh(content, key, actor, now), None)?, true),
+    };
+    Ok((finish(tx, id, now)?, created))
+}
+
+/// A partial edit. `due_on: Some(None)` clears the due date.
+#[derive(Default)]
+pub struct Patch {
+    pub kind: Option<Kind>,
+    pub title: Option<String>,
+    pub body: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub due_on: Option<Option<String>>,
+    pub attention: Option<Level>,
+    pub done: Option<bool>,
+    pub reraise: bool,
+}
+
+pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    let current = load_live(&tx, id)?;
+    if current.parent_id.is_some() {
+        if actor != Actor::Owner {
+            return Err(ApiError::Forbidden);
+        }
+        let only_body = p.kind.is_none()
+            && p.title.is_none()
+            && p.labels.is_none()
+            && p.due_on.is_none()
+            && p.attention.is_none()
+            && p.done.is_none();
+        if !only_body {
+            return Err(ApiError::BadRequest("a margin note only has a body".into()));
+        }
+    }
+    // When I flag something myself, I mean it, even if I dismissed it earlier.
+    let i_raise = actor == Actor::Owner && p.attention.is_some_and(|level| level > current.state.level());
+    write(&tx, id, actor, now, p.reraise || i_raise, None, |old| {
+        let mut s = old.clone();
+        if let Some(kind) = p.kind {
+            s.kind = kind;
+        }
+        if let Some(title) = p.title {
+            s.title = title;
+        }
+        if let Some(body) = p.body {
+            s.body = body;
+        }
+        if let Some(labels) = p.labels {
+            s.labels = labels;
+        }
+        if let Some(due_on) = p.due_on {
+            s.due_on = due_on;
+        }
+        match (p.attention, actor) {
+            (Some(level), Actor::Owner) => s.owner_attention = level,
+            (Some(level), Actor::Agent(_)) => s.attention = level,
+            (None, _) => {}
+        }
+        if let Some(done) = p.done {
+            if s.kind != Kind::Task {
+                return Err(ApiError::BadRequest("only tasks can be done".into()));
+            }
+            s.done_at = match (done, s.done_at.take()) {
+                (true, Some(at)) => Some(at),
+                (true, None) => Some(now.to_string()),
+                (false, _) => None,
+            };
+        }
+        Ok(s)
+    })?;
+    finish(tx, id, now)
+}
+
+/// A margin note: my note on an entry, which agents can read but never write.
+pub fn add_note(conn: &mut Connection, now: &str, parent_id: i64, body: String) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    if load_live(&tx, parent_id)?.parent_id.is_some() {
+        return Err(ApiError::BadRequest("margin notes go on entries, not on other margin notes".into()));
+    }
+    let content =
+        Content { kind: Kind::Note, title: String::new(), body, labels: vec![], due_on: None, attention: Level::None };
+    let id = insert(&tx, Actor::Owner, now, State::fresh(content, None, Actor::Owner, now), Some(parent_id))?;
+    finish(tx, id, now)
+}
+
+pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    let current = load_live(&tx, id)?;
+    if !read && matches!(current.author, Author::Owner) {
+        return Err(ApiError::BadRequest("your own entries are always read".into()));
+    }
+    write(&tx, id, Actor::Owner, now, false, None, |old| {
+        Ok(State { read_at: read.then(|| now.to_string()), ..old.clone() })
+    })?;
+    finish(tx, id, now)
+}
+
+/// Stops an entry asking until something asks for more. Safe to repeat; always marks it read.
+pub fn dismiss(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    load_live(&tx, id)?;
+    write(&tx, id, Actor::Owner, now, false, None, |old| {
+        let mut s = State { read_at: Some(now.to_string()), ..old.clone() };
+        if s.level() != Level::None && s.dismissed_at.is_none() {
+            s.dismissed_at = Some(now.to_string());
+            s.snoozed_until = None;
+            s.quiet_level = Some(s.level());
+        }
+        Ok(s)
+    })?;
+    finish(tx, id, now)
+}
+
+/// Silences an entry until `until`. An entry that wasn't asking becomes a reminder: it
+/// asks at `until`.
+pub fn snooze(conn: &mut Connection, now: &str, id: i64, until: String) -> Result<Entry, ApiError> {
+    if until.as_str() <= now {
+        return Err(ApiError::BadRequest("until must be in the future".into()));
+    }
+    let tx = immediate(conn)?;
+    load_live(&tx, id)?;
+    write(&tx, id, Actor::Owner, now, false, None, |old| {
+        // Snoozing something that wasn't asking sets my own level, so it asks at `until`.
+        let owner_attention = if old.level() == Level::None { Level::Normal } else { old.owner_attention };
+        let quiet_level = old.level().max(owner_attention);
+        Ok(State {
+            owner_attention,
+            dismissed_at: None,
+            snoozed_until: Some(until),
+            quiet_level: Some(quiet_level),
+            ..old.clone()
+        })
+    })?;
+    finish(tx, id, now)
+}
+
+pub fn delete(conn: &mut Connection, now: &str, id: i64) -> Result<(), ApiError> {
+    let tx = immediate(conn)?;
+    load_live(&tx, id)?;
+    write(&tx, id, Actor::Owner, now, false, None, |old| {
+        Ok(State { deleted_at: Some(now.to_string()), ..old.clone() })
+    })?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Brings a deleted entry back. If the agent has since used its key for a live entry, the
+/// restored one comes back without it.
+pub fn restore(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    let current = load(&tx, id)?;
+    let key_taken = match (&current.state.key, &current.author) {
+        (Some(key), Author::Agent { id: agent_id, .. }) => tx
+            .query_row(
+                "SELECT 1 FROM entries WHERE agent_id = ?1 AND key = ?2 AND deleted_at IS NULL AND id != ?3",
+                params![agent_id, key, id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some(),
+        _ => false,
+    };
+    write(&tx, id, Actor::Owner, now, false, None, |old| {
+        let key = if key_taken { None } else { old.key.clone() };
+        Ok(State { deleted_at: None, key, ..old.clone() })
+    })?;
+    finish(tx, id, now)
+}
+
+/// Writes back the fields an event changed, as they were before it, as a new change by me.
+/// Fields the event didn't touch stay as they are now.
+pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    let (entry_id, action, before): (i64, String, Option<String>) = tx
+        .query_row(
+            "SELECT entry_id, action, before FROM entry_events WHERE id = ?1",
+            params![event_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()?
+        .ok_or(ApiError::NotFound)?;
+    match action.as_str() {
+        "created" => return Err(ApiError::BadRequest("a creation can't be reverted; delete the entry instead".into())),
+        "deleted" | "restored" => return Err(ApiError::BadRequest("use delete or restore instead".into())),
+        _ => {}
+    }
+    load_live(&tx, entry_id)?;
+    let before: Map<String, Value> = serde_json::from_str(before.as_deref().unwrap_or("{}"))
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    write(&tx, entry_id, Actor::Owner, now, false, Some(Action::Reverted), |old| {
+        let Value::Object(mut fields) = serde_json::to_value(old).expect("State serializes") else {
+            unreachable!("State is a struct")
+        };
+        for (field, value) in before {
+            if field != "key" && field != "deleted_at" {
+                fields.insert(field, value);
+            }
+        }
+        let reverted: State =
+            serde_json::from_value(Value::Object(fields)).map_err(|e| ApiError::Internal(e.into()))?;
+        Ok(State { read_at: old.read_at.clone(), surfaced_at: old.surfaced_at.clone(), ..reverted })
+    })?;
+    finish(tx, entry_id, now)
+}
+
+// ---------------------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------------------
+
+pub fn get(conn: &Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
+    Ok(load_live(conn, id)?.view(now))
+}
+
+pub fn notes(conn: &Connection, now: &str, parent_id: i64) -> Result<Vec<Entry>, ApiError> {
+    let mut stmt = conn.prepare(&format!("{SELECT} WHERE e.parent_id = ?1 AND e.deleted_at IS NULL ORDER BY e.id"))?;
+    let rows = stmt.query_map(params![parent_id], stored_from_row)?;
+    Ok(rows.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filter {
+    pub kind: Option<Kind>,
+    pub label: Option<String>,
+    /// `owner`, `system`, or an agent's name.
+    pub author: Option<String>,
+    /// Tasks only: open (true) or done (false).
+    pub open: Option<bool>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<i64>,
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Page {
+    pub entries: Vec<Entry>,
+    pub next_cursor: Option<i64>,
+}
+
+/// Entries newest first, without margin notes.
+pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiError> {
+    let limit = filter.limit.unwrap_or(50).clamp(1, 200);
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT}
+         WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
+           AND (?1 IS NULL OR e.kind = ?1)
+           AND (?2 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                      WHERE el.entry_id = e.id AND l.name = ?2))
+           AND (?3 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?3)
+           AND (?4 IS NULL OR (e.kind = 'task' AND (e.done_at IS NULL) = ?4))
+           AND (?5 IS NULL OR e.id < ?5)
+         ORDER BY e.id DESC
+         LIMIT ?6"
+    ))?;
+    let rows = stmt.query_map(
+        params![filter.kind.map(Kind::as_str), filter.label, filter.author, filter.open, filter.cursor, limit + 1],
+        stored_from_row,
+    )?;
+    let mut entries: Vec<Entry> = rows.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?;
+    let next_cursor = if entries.len() > limit as usize {
+        entries.truncate(limit as usize);
+        entries.last().map(|e| e.id)
+    } else {
+        None
+    };
+    Ok(Page { entries, next_cursor })
+}
+
+#[derive(Debug, Serialize)]
+pub struct Event {
+    pub id: i64,
+    pub entry_id: i64,
+    pub actor: Author,
+    pub action: Action,
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+    pub at: String,
+}
+
+/// An entry's history, oldest first.
+pub fn history(conn: &Connection, id: i64) -> Result<Vec<Event>, ApiError> {
+    load_live(conn, id)?;
+    let mut stmt = conn.prepare(
+        "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at
+         FROM entry_events v LEFT JOIN agents a ON a.id = v.agent_id
+         WHERE v.entry_id = ?1 ORDER BY v.id",
+    )?;
+    let json = |text: Option<String>| text.and_then(|t| serde_json::from_str(&t).ok());
+    let rows = stmt.query_map(params![id], |row| {
+        Ok(Event {
+            id: row.get(0)?,
+            entry_id: row.get(1)?,
+            actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
+            action: Action::parse(&row.get::<_, String>(6)?)?,
+            before: json(row.get(7)?),
+            after: json(row.get(8)?),
+            at: row.get(9)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Label {
+    pub id: i64,
+    pub name: String,
+    /// Live entries carrying it.
+    pub count: i64,
+}
+
+pub fn labels(conn: &Connection) -> Result<Vec<Label>, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT l.id, l.name, COUNT(e.id) FROM labels l
+         LEFT JOIN entry_labels el ON el.label_id = l.id
+         LEFT JOIN entries e ON e.id = el.entry_id AND e.deleted_at IS NULL
+         GROUP BY l.id ORDER BY l.name",
+    )?;
+    let rows = stmt.query_map([], |row| Ok(Label { id: row.get(0)?, name: row.get(1)?, count: row.get(2)? }))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}

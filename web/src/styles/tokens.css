@@ -1,0 +1,136 @@
+/*
+ * Design tokens, copied from Skyframe's src/constants/theme.ts (Dec 2026).
+ * Names and values match Skyframe; sizes are Skyframe's iOS points used as CSS pixels.
+ * Skyframe's `field` theme and `sky` colours are left out: they describe the night sky.
+ *
+ * Everything under "Sidenote additions" is new, derived from the scale above it.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Colour: light (Skyframe "Day") */
+  --color-background: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-surface-raised: #eceae4;
+  --color-hairline: rgba(22, 21, 15, 0.08);
+  --color-hairline-strong: rgba(22, 21, 15, 0.16);
+  --color-text: #16150f;
+  --color-text-secondary: #5e5b53;
+  --color-text-tertiary: #8a867c; /* under 4.5:1: decoration and placeholders only */
+  --color-accent: #a35a00;
+  --color-accent-muted: rgba(163, 90, 0, 0.12);
+  --color-on-accent: #ffffff;
+  --color-danger: #b42d1b;
+  --color-danger-muted: rgba(180, 45, 27, 0.12);
+  --color-positive: #2f7d55;
+
+  /* Fonts: Skyframe uses the system font (SF Pro) and SF Mono */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Type scale: Skyframe Typography (size / line height / weight / tracking) */
+  --type-large-title: 700 34px/40px var(--font-sans);
+  --type-large-title-tracking: -0.6px;
+  --type-title: 600 22px/28px var(--font-sans);
+  --type-title-tracking: -0.3px;
+  --type-headline: 600 17px/22px var(--font-sans);
+  --type-headline-tracking: -0.2px;
+  --type-body: 400 17px/24px var(--font-sans);
+  --type-body-tracking: -0.2px;
+  --type-callout: 400 15px/21px var(--font-sans);
+  --type-callout-tracking: -0.1px;
+  --type-footnote: 400 13px/18px var(--font-sans);
+  --type-link: 500 15px/21px var(--font-sans);
+  --type-label: 500 11px/14px var(--font-mono);
+  --type-label-tracking: 1px;
+  --type-data: 500 15px/20px var(--font-mono);
+
+  /* Spacing */
+  --space-half: 2px;
+  --space-one: 4px;
+  --space-two: 8px;
+  --space-three: 16px;
+  --space-four: 24px;
+  --space-five: 32px;
+  --space-six: 64px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Motion: Skyframe Motion.timing (ms) */
+  --motion-press: 100ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-press-scale: 0.97;
+
+  --max-content-width: 800px;
+
+  /* ---- Sidenote additions ------------------------------------------------------- */
+
+  /* Item and note bodies read in Apple's New York (Safari). Other browsers fall back. */
+  --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
+
+  /* Item titles: largeTitle's size in the serif, one weight lighter. 28/34 on phones. */
+  --type-reader-title: 600 34px/40px var(--font-serif);
+  --type-reader-title-compact: 600 28px/34px var(--font-serif);
+  --type-reader-title-tracking: -0.4px;
+
+  /* A step between title (22) and headline (17) for second-level headings in bodies. */
+  --type-prose-h2: 600 20px/26px var(--font-sans);
+
+  /* Code blocks: mono a step under callout, on the prose's 1.5 rhythm. */
+  --type-code: 400 14px/21px var(--font-mono);
+  --code-inline-scale: 0.82em;
+
+  /* Notes: body size on a reading line height. */
+  --type-note: 400 17px/26px var(--font-serif);
+
+  /* Long-form reading: body size plus space-half, on a 30px line (1.58). */
+  --prose-size: 19px;
+  --prose-line: 30px;
+  --measure-prose: 680px; /* about 70 characters of the serif at 19px */
+
+  /* Skyframe's critically damped springs (dampingRatio 1) as a CSS ease-out. */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* The one shadow Skyframe uses, inline in night/[date].tsx: `text` at 0.12. */
+  --shadow-raised: 0 4px 16px rgba(22, 21, 15, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    /* Colour: dark (Skyframe "Night") */
+    --color-background: #0a0a0b;
+    --color-surface: #141416;
+    --color-surface-raised: #1e1e21;
+    --color-hairline: rgba(242, 240, 235, 0.08);
+    --color-hairline-strong: rgba(242, 240, 235, 0.16);
+    --color-text: #f2f0eb;
+    --color-text-secondary: #a19e96;
+    --color-text-tertiary: #6b6862;
+    --color-accent: #f2a93b;
+    --color-accent-muted: rgba(242, 169, 59, 0.14);
+    --color-on-accent: #1a1206;
+    --color-danger: #ff6a5c;
+    --color-danger-muted: rgba(255, 106, 92, 0.14);
+    --color-positive: #7ccb9e;
+
+    /* Skyframe tints the shadow with `text`, so in dark it is a faint light edge. */
+    --shadow-raised: 0 4px 16px rgba(242, 240, 235, 0.12);
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    /* On a phone the measure is the screen; drop to Skyframe's body size. */
+    --prose-size: 18px;
+    --prose-line: 28px;
+  }
+}

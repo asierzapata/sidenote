@@ -1,0 +1,32 @@
+[package]
+name = "sidenote"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ammonia = "4.2"
+anyhow = "1"
+axum = "0.8"
+base64 = "0.23"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+getrandom = "0.4"
+mime_guess = "2"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
+rusqlite_migration = "2.9"
+rust-embed = "8.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.7", features = ["set-header", "limit", "trace", "compression-gzip"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

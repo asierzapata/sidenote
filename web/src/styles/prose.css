@@ -1,0 +1,261 @@
+/*
+ * Rendered markdown. The body reads in the serif; structure (headings, tables, labels)
+ * stays in Skyframe's sans so it reads as the interface's voice.
+ */
+
+.prose {
+  font-family: var(--font-serif);
+  font-size: var(--prose-size);
+  line-height: var(--prose-line);
+  letter-spacing: 0;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  hanging-punctuation: first;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose > :last-child {
+  margin-bottom: 0;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose blockquote,
+.prose pre,
+.prose table {
+  margin: 0 0 var(--space-four);
+}
+
+/* Headings: Skyframe's sans scale, with more space above than below so each heading
+   belongs to the text that follows it. */
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-family: var(--font-sans);
+  margin: var(--space-five) 0 var(--space-two);
+  text-wrap: balance;
+}
+
+.prose h1 {
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
+}
+
+.prose h2 {
+  font: var(--type-prose-h2);
+  letter-spacing: var(--type-title-tracking);
+}
+
+.prose h3 {
+  font: var(--type-headline);
+  letter-spacing: var(--type-headline-tracking);
+}
+
+.prose h4,
+.prose h5,
+.prose h6 {
+  font: var(--type-callout);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.prose strong {
+  font-weight: 600;
+}
+
+.prose a {
+  color: var(--color-accent);
+  text-decoration-line: underline;
+  text-decoration-color: var(--color-accent-muted);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--motion-fast) var(--ease-spring);
+}
+
+.prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 1.4em;
+}
+
+.prose li {
+  margin: var(--space-one) 0;
+}
+
+.prose li::marker {
+  color: var(--color-text-secondary);
+}
+
+.prose li > p {
+  margin-bottom: var(--space-two);
+}
+
+/* Task lists */
+.prose li:has(> input[type='checkbox']) {
+  list-style: none;
+  margin-left: -1.4em;
+}
+
+.prose input[type='checkbox'] {
+  margin: 0 var(--space-two) 0 0;
+  accent-color: var(--color-accent);
+  vertical-align: -1px;
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  margin: var(--space-five) 0;
+}
+
+/* Inline code and code blocks: mono at callout size on the raised surface. */
+.prose code {
+  font-size: var(--code-inline-scale);
+  background: var(--color-surface-raised);
+  padding: 1px var(--space-one);
+  border-radius: var(--radius-sm);
+}
+
+.prose pre {
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-md);
+  padding: var(--space-three);
+  overflow-x: auto;
+  font: var(--type-code);
+  tab-size: 2;
+}
+
+.prose pre code {
+  font-size: inherit;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Quotes */
+.prose blockquote {
+  margin-left: 0;
+  padding-left: var(--space-three);
+  border-left: 2px solid var(--color-hairline-strong);
+  color: var(--color-text-secondary);
+}
+
+/* GitHub callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] */
+.prose blockquote[class^='markdown-alert-'] {
+  color: var(--color-text);
+  background: var(--color-accent-muted);
+  border-left-color: var(--color-accent);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  padding: var(--space-three) var(--space-three) var(--space-three) var(--space-three);
+  font-size: calc(var(--prose-size) - 2px);
+  line-height: calc(var(--prose-line) - 4px);
+}
+
+.prose blockquote[class^='markdown-alert-']::before {
+  display: block;
+  margin-bottom: var(--space-one);
+  font: var(--type-footnote);
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.prose blockquote.markdown-alert-note::before { content: 'Note'; }
+.prose blockquote.markdown-alert-tip::before { content: 'Tip'; }
+.prose blockquote.markdown-alert-important::before { content: 'Important'; }
+.prose blockquote.markdown-alert-warning::before { content: 'Warning'; }
+.prose blockquote.markdown-alert-caution::before { content: 'Caution'; }
+
+.prose blockquote.markdown-alert-warning,
+.prose blockquote.markdown-alert-caution {
+  background: var(--color-danger-muted);
+  border-left-color: var(--color-danger);
+}
+
+.prose blockquote.markdown-alert-warning::before,
+.prose blockquote.markdown-alert-caution::before {
+  color: var(--color-danger);
+}
+
+.prose blockquote[class^='markdown-alert-'] > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tables: sans at callout size with tabular figures, so numbers line up. Wide tables
+   scroll sideways instead of widening the page. */
+.prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font: var(--type-callout);
+  letter-spacing: var(--type-callout-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.prose th,
+.prose td {
+  padding: var(--space-two) var(--space-three) var(--space-two) 0;
+  border-bottom: 1px solid var(--color-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  font-weight: 600;
+  border-bottom-color: var(--color-hairline-strong);
+  white-space: nowrap;
+}
+
+.prose .align-right {
+  text-align: right;
+}
+
+.prose .align-center {
+  text-align: center;
+}
+
+.prose tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Footnotes */
+.prose sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.prose .footnote-definition {
+  font-size: calc(var(--prose-size) - 3px);
+  line-height: calc(var(--prose-line) - 6px);
+  color: var(--color-text-secondary);
+  display: flex;
+  gap: var(--space-two);
+  margin-top: var(--space-two);
+}
+
+.prose .footnote-definition:first-of-type {
+  margin-top: var(--space-five);
+  padding-top: var(--space-three);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.prose .footnote-definition p {
+  margin: 0;
+}
+
+/* Notes are shorter: a step down from the reading size. */
+.prose-note {
+  font: var(--type-note);
+}

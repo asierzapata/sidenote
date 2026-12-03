@@ -1,0 +1,141 @@
+// Fills a local Sidenote with agents and realistic entries, through the API.
+//
+//   SIDENOTE_URL=http://127.0.0.1:3000 SIDENOTE_OWNER_KEY=sn_... node scripts/seed.mjs
+//
+// Safe to run again: existing agents are reused (their tokens are rotated, since tokens
+// are only shown once), agent entries have keys, and my own entries are skipped when one
+// with the same title exists.
+
+const base = `${process.env.SIDENOTE_URL ?? 'http://127.0.0.1:3000'}/api/v1`
+const owner = process.env.SIDENOTE_OWNER_KEY
+if (!owner) {
+  console.error('Set SIDENOTE_OWNER_KEY to the key `sidenote init` printed.')
+  process.exit(1)
+}
+
+async function api(token, method, path, body) {
+  const res = await fetch(base + path, {
+    method,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  const json = res.status === 204 ? null : await res.json()
+  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${JSON.stringify(json)}`)
+  return json
+}
+
+const today = new Date().toISOString().slice(0, 10)
+const inDays = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+
+const agents = {
+  'daily-brief': { expected_interval_minutes: 24 * 60 },
+  'prod-monitor': { expected_interval_minutes: 60 },
+  'skyframe-ci': {},
+  'inbox-triage': { expected_interval_minutes: 24 * 60 },
+}
+
+const { agents: existing } = await api(owner, 'GET', '/agents')
+const tokens = {}
+for (const [name, settings] of Object.entries(agents)) {
+  const found = existing.find((a) => a.name === name)
+  tokens[name] = found
+    ? (await api(owner, 'POST', `/agents/${found.id}/rotate`)).token
+    : (await api(owner, 'POST', '/agents', { name, ...settings })).token
+}
+
+const posts = [
+  ['daily-brief', {
+    kind: 'report',
+    key: today,
+    labels: ['brief'],
+    title: 'Quiet morning; prepare the 15:00 with Lena and review two PRs',
+    body: `Nothing urgent came in overnight. Your 15:00 with Lena is about the caching RFC, so section 3 is worth reading before then.
+
+## Calendar
+
+| Time | What | Notes |
+|---|---|---|
+| 10:00 | Design review | Bring the onboarding numbers |
+| 15:00 | Lena | Caching RFC, section 3 |
+| 17:00 | Dentist | Leave by 16:30 |
+
+## Waiting on you
+
+- [ ] Lena's PR on the export flow
+- [ ] The Q4 numbers, due today
+
+> [!NOTE]
+> The hosting plan renews on Friday at the new price.`,
+  }],
+  ['prod-monitor', {
+    kind: 'report',
+    key: 'deploy-77c1e0-health',
+    labels: ['deploys'],
+    title: 'Deploy 77c1e0 looks healthy after 30 minutes',
+    body: 'p95 310ms, errors 0.02%, no new Sentry issues.',
+  }],
+  ['prod-monitor', {
+    kind: 'report',
+    key: 'deploy-8f3a2c-latency',
+    labels: ['deploys', 'checkout'],
+    attention: 'urgent',
+    title: 'Checkout p95 up 40% since the 14:02 deploy',
+    body: `Latency on \`POST /checkout\` rose from 310ms to 440ms right after 8f3a2c went out. Error rate is flat.
+
+Rolling back is the fast fix; the likely cause is the new tax lookup, which now runs once per line item.
+
+| | Before | After |
+|---|---|---|
+| p50 | 120ms | 180ms |
+| p95 | 310ms | 440ms |
+| Errors | 0.02% | 0.02% |`,
+  }],
+  ['skyframe-ci', {
+    kind: 'report',
+    key: `build-${today}`,
+    labels: ['skyframe'],
+    title: 'Skyframe build is green; two flaky tests left',
+    body: '`planner/reorder.test.ts` and `planner/drag.test.ts` failed once each in 20 runs.',
+  }],
+  ['skyframe-ci', {
+    kind: 'task',
+    key: 'flaky-planner-tests',
+    labels: ['skyframe'],
+    due_on: inDays(2),
+    title: 'Decide whether to quarantine the two flaky planner tests',
+  }],
+  ['inbox-triage', {
+    kind: 'note',
+    key: `podcast-${today}`,
+    attention: 'normal',
+    title: 'The podcast invitation for 14 January needs an answer by Friday',
+    body: 'They want 45 minutes on the editor. The email is starred in your inbox.',
+  }],
+]
+
+for (const [agent, entry] of posts) {
+  const saved = await api(tokens[agent], 'POST', '/entries', entry)
+  console.log(`#${saved.id} ${agent}: ${saved.title}`)
+}
+
+const mine = [
+  { kind: 'task', title: 'Send Q4 numbers to Lena before the 15:00', due_on: today, attention: 'normal', labels: ['work'] },
+  { kind: 'task', title: "Review Lena's PR on the export flow", due_on: today, labels: ['work'] },
+  { kind: 'task', title: 'Read section 3 of the caching RFC', due_on: today },
+  { kind: 'task', title: 'Book the passport appointment', due_on: inDays(-2) },
+  { kind: 'note', title: 'Idea: the brief could link straight to the PRs it mentions' },
+]
+
+const { entries: ownEntries } = await api(owner, 'GET', '/entries?author=owner&limit=200')
+for (const entry of mine) {
+  if (ownEntries.some((e) => e.title === entry.title)) continue
+  const saved = await api(owner, 'POST', '/entries', entry)
+  console.log(`#${saved.id} you: ${saved.title}`)
+}
+
+// A margin note on the brief, once.
+const { entries: briefs } = await api(owner, 'GET', '/entries?author=daily-brief&limit=1')
+const brief = await api(owner, 'GET', `/entries/${briefs[0].id}`)
+if (brief.notes.length === 0) {
+  await api(owner, 'POST', `/entries/${brief.id}/notes`, { body: 'Ask Lena whether section 3 still applies after the CDN change.' })
+}

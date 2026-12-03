@@ -1,0 +1,703 @@
+//! Integration tests: real router, real SQLite (in memory), real HTTP requests. Only the
+//! clock is controlled, so a snooze can end.
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode};
+use chrono::{DateTime, Duration, Utc};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sidenote::db::{Clock, Db};
+use sidenote::{AppState, admin, app};
+use tower::ServiceExt;
+
+const T0: &str = "2026-12-03T09:00:00Z";
+
+struct Harness {
+    app: Router,
+    db: Db,
+    clock: Clock,
+    owner: String,
+}
+
+impl Harness {
+    fn new() -> Harness {
+        let db = Db::open_in_memory().unwrap();
+        let owner = admin::init(&db).unwrap();
+        let state = AppState::new(db.clone(), false);
+        let clock = state.clock.clone();
+        clock.set(at(T0));
+        Harness { app: app(state), db, clock, owner }
+    }
+
+    fn advance(&self, minutes: i64) {
+        self.clock.set(self.clock.now() + Duration::minutes(minutes));
+    }
+
+    async fn call(&self, method: Method, path: &str, token: Option<&str>, body: Option<Value>) -> (StatusCode, Value) {
+        let mut req = Request::builder().method(method).uri(format!("/api/v1{path}"));
+        if let Some(token) = token {
+            req = req.header("authorization", format!("Bearer {token}"));
+        }
+        let req = match body {
+            Some(body) => req.header("content-type", "application/json").body(Body::from(body.to_string())),
+            None => req.body(Body::empty()),
+        }
+        .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    /// Calls that must succeed; returns the body.
+    async fn ok(&self, method: Method, path: &str, token: &str, body: Option<Value>) -> Value {
+        let (status, value) = self.call(method.clone(), path, Some(token), body).await;
+        assert!(status.is_success(), "{method} {path} answered {status}: {value}");
+        value
+    }
+
+    async fn agent(&self, name: &str) -> String {
+        let created = self.ok(Method::POST, "/agents", &self.owner, Some(json!({ "name": name }))).await;
+        created["token"].as_str().unwrap().to_string()
+    }
+
+    async fn post(&self, token: &str, entry: Value) -> (StatusCode, Value) {
+        self.call(Method::POST, "/entries", Some(token), Some(entry)).await
+    }
+
+    async fn get(&self, id: i64) -> Value {
+        self.ok(Method::GET, &format!("/entries/{id}"), &self.owner, None).await
+    }
+
+    async fn events(&self, id: i64) -> Vec<Value> {
+        let history = self.ok(Method::GET, &format!("/entries/{id}/history"), &self.owner, None).await;
+        history["events"].as_array().unwrap().clone()
+    }
+
+    async fn actions(&self, id: i64) -> Vec<String> {
+        self.events(id).await.iter().map(|e| e["action"].as_str().unwrap().to_string()).collect()
+    }
+}
+
+fn at(s: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(s).unwrap().to_utc()
+}
+
+fn id(entry: &Value) -> i64 {
+    entry["id"].as_i64().unwrap()
+}
+
+fn report(key: &str, title: &str, attention: &str) -> Value {
+    json!({ "kind": "report", "key": key, "title": title, "attention": attention })
+}
+
+// ---------------------------------------------------------------------------------------
+// Who can do what
+// ---------------------------------------------------------------------------------------
+
+/// Every owner-only route, called with an agent token. Add each new owner-only route here.
+fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String, Option<Value>)> {
+    vec![
+        (Method::DELETE, format!("/entries/{entry}"), None),
+        (Method::POST, format!("/entries/{entry}/restore"), None),
+        (Method::POST, format!("/entries/{entry}/notes"), Some(json!({ "body": "x" }))),
+        (Method::POST, format!("/entries/{entry}/read"), None),
+        (Method::POST, format!("/entries/{entry}/unread"), None),
+        (Method::POST, format!("/entries/{entry}/dismiss"), None),
+        (Method::POST, format!("/entries/{entry}/snooze"), Some(json!({ "until": "2027-01-01T08:00:00Z" }))),
+        (Method::POST, format!("/events/{event}/revert"), None),
+        (Method::GET, "/agents".into(), None),
+        (Method::POST, "/agents".into(), Some(json!({ "name": "sneaky" }))),
+        (Method::PATCH, format!("/agents/{agent}"), Some(json!({ "name": "renamed" }))),
+        (Method::POST, format!("/agents/{agent}/rotate"), None),
+        (Method::DELETE, format!("/agents/{agent}"), None),
+    ]
+}
+
+#[tokio::test]
+async fn agents_get_403_on_every_owner_only_route() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, entry) = h.post(&token, report("k", "Deploy healthy", "normal")).await;
+    let event = h.events(id(&entry)).await[0]["id"].as_i64().unwrap();
+    let agent = h.ok(Method::GET, "/me", &token, None).await["id"].as_i64().unwrap();
+
+    for (method, path, body) in owner_only_routes(id(&entry), event, agent) {
+        let (status, _) = h.call(method.clone(), &path, Some(&token), body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+    // Nothing those calls touched changed.
+    let after = h.get(id(&entry)).await;
+    assert_eq!((after["asking"].clone(), after["read_at"].clone()), (json!(true), Value::Null));
+    assert_eq!(h.actions(id(&entry)).await, ["created"]);
+}
+
+#[tokio::test]
+async fn missing_wrong_and_revoked_tokens_get_the_same_401() {
+    let h = Harness::new();
+    let token = h.agent("daily-brief").await;
+    let agent = h.ok(Method::GET, "/me", &token, None).await["id"].as_i64().unwrap();
+    h.ok(Method::DELETE, &format!("/agents/{agent}"), &h.owner, None).await;
+
+    let missing = h.call(Method::GET, "/me", None, None).await;
+    let wrong = h.call(Method::GET, "/me", Some("sn_not-a-real-token"), None).await;
+    let revoked = h.call(Method::GET, "/me", Some(&token), None).await;
+    assert_eq!(missing.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(missing, wrong);
+    assert_eq!(missing, revoked);
+}
+
+#[tokio::test]
+async fn repeated_wrong_tokens_are_rate_limited() {
+    let h = Harness::new();
+    for _ in 0..10 {
+        assert_eq!(h.call(Method::GET, "/me", Some("sn_wrong"), None).await.0, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(h.call(Method::GET, "/me", Some("sn_wrong"), None).await.0, StatusCode::TOO_MANY_REQUESTS);
+    // While blocked, even the right key from the same address waits.
+    assert_eq!(h.call(Method::GET, "/me", Some(&h.owner.clone()), None).await.0, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn init_runs_once_and_rekey_replaces_the_owner_key() {
+    let h = Harness::new();
+    assert!(admin::init(&h.db).is_err(), "a second init must not replace the key");
+    let new_key = admin::rekey_owner(&h.db).unwrap();
+    assert_eq!(h.call(Method::GET, "/me", Some(&h.owner.clone()), None).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(h.ok(Method::GET, "/me", &new_key, None).await, json!({ "kind": "owner" }));
+}
+
+#[tokio::test]
+async fn agents_can_read_edit_and_complete_my_tasks() {
+    let h = Harness::new();
+    let token = h.agent("inbox-triage").await;
+    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Send Q4 numbers" })).await;
+    let path = format!("/entries/{}", id(&task));
+
+    h.ok(Method::GET, &path, &token, None).await;
+    let edited = h.ok(Method::PATCH, &path, &token, Some(json!({ "labels": ["#Finance"] }))).await;
+    assert_eq!(edited["labels"], json!(["finance"]));
+    let done = h.ok(Method::PATCH, &path, &token, Some(json!({ "done": true }))).await;
+    assert!(done["done_at"].is_string());
+    assert_eq!(h.actions(id(&task)).await, ["created", "edited", "completed"]);
+    let completed = &h.events(id(&task)).await[2];
+    assert_eq!(completed["actor"]["name"], "inbox-triage");
+}
+
+#[tokio::test]
+async fn margin_notes_are_mine_and_agents_can_read_them() {
+    let h = Harness::new();
+    let token = h.agent("daily-brief").await;
+    let (_, brief) = h.post(&token, report("2026-12-03", "Quiet morning", "none")).await;
+    let notes = format!("/entries/{}/notes", id(&brief));
+    let note = h.ok(Method::POST, &notes, &h.owner, Some(json!({ "body": "Ask Lena about the RFC" }))).await;
+
+    let (status, _) = h.call(Method::PATCH, &format!("/entries/{}", id(&note)), Some(&token), Some(json!({ "body": "x" }))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let seen = h.ok(Method::GET, &format!("/entries/{}", id(&brief)), &token, None).await;
+    assert_eq!(seen["notes"][0]["body"], "Ask Lena about the RFC");
+    // Notes are not entries of their own in lists.
+    let list = h.ok(Method::GET, "/entries", &h.owner, None).await;
+    assert_eq!(list["entries"].as_array().unwrap().len(), 1);
+}
+
+// ---------------------------------------------------------------------------------------
+// Keyed posts
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_same_key_from_the_same_agent_updates_one_entry() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    let brief = h.agent("daily-brief").await;
+    let (first, a) = h.post(&monitor, report("deploy-1", "Watching", "none")).await;
+    let (second, b) = h.post(&monitor, report("deploy-1", "Healthy", "none")).await;
+    let (third, c) = h.post(&brief, report("deploy-1", "Other agent", "none")).await;
+    assert_eq!((first, second, third), (StatusCode::CREATED, StatusCode::OK, StatusCode::CREATED));
+    assert_eq!(a["id"], b["id"]);
+    assert_ne!(a["id"], c["id"]);
+    assert_eq!(b["title"], "Healthy");
+}
+
+#[tokio::test]
+async fn concurrent_posts_with_one_key_make_one_entry() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let calls = (0..8).map(|i| h.post(&token, report("deploy-1", &format!("Attempt {i}"), "none")));
+    let results = join_all(calls).await;
+    assert_eq!(results.iter().filter(|(s, _)| *s == StatusCode::CREATED).count(), 1, "{results:?}");
+    assert!(results.iter().all(|(s, _)| s.is_success()));
+    let list = h.ok(Method::GET, "/entries", &h.owner, None).await;
+    assert_eq!(list["entries"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_keyed_post_replaces_content_but_never_my_state() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let full = json!({ "kind": "task", "key": "flaky", "title": "Fix flaky tests", "body": "Two left",
+                       "labels": ["ci"], "due_on": "2026-12-05" });
+    let (_, task) = h.post(&token, full).await;
+    let path = format!("/entries/{}", id(&task));
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "done": true }))).await;
+    h.ok(Method::POST, &format!("{path}/read"), &h.owner, None).await;
+
+    let (_, reposted) = h.post(&token, json!({ "kind": "task", "key": "flaky", "title": "Fix flaky tests" })).await;
+    // Fields left out go back to their defaults...
+    assert_eq!(reposted["body"], "");
+    assert_eq!(reposted["labels"], json!([]));
+    assert_eq!(reposted["due_on"], Value::Null);
+    // ...but done and read are mine.
+    assert!(reposted["done_at"].is_string(), "{reposted}");
+    assert!(reposted["read_at"].is_string(), "{reposted}");
+}
+
+#[tokio::test]
+async fn a_repost_that_changes_nothing_leaves_no_trace() {
+    let h = Harness::new();
+    let token = h.agent("daily-brief").await;
+    let (_, a) = h.post(&token, report("2026-12-03", "Quiet morning", "none")).await;
+    h.advance(10);
+    let (status, b) = h.post(&token, report("2026-12-03", "Quiet morning", "none")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(a["updated_at"], b["updated_at"]);
+    assert_eq!(h.actions(id(&a)).await, ["created"]);
+}
+
+#[tokio::test]
+async fn my_posts_cannot_carry_a_key() {
+    let h = Harness::new();
+    let (status, body) = h.post(&h.owner.clone(), report("mine", "x", "none")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"]["message"].as_str().unwrap().contains("key"), "{body}");
+}
+
+#[tokio::test]
+async fn deleting_frees_the_key_and_restoring_gives_up_a_taken_one() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, old) = h.post(&token, report("incident", "Old incident", "none")).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&old)), &h.owner, None).await;
+    assert_eq!(h.call(Method::GET, &format!("/entries/{}", id(&old)), Some(&h.owner.clone()), None).await.0, StatusCode::NOT_FOUND);
+
+    let (status, new) = h.post(&token, report("incident", "New incident", "none")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_ne!(old["id"], new["id"]);
+
+    let restored = h.ok(Method::POST, &format!("/entries/{}/restore", id(&old)), &h.owner, None).await;
+    assert_eq!(restored["key"], Value::Null);
+    let (_, again) = h.post(&token, report("incident", "Still the new one", "none")).await;
+    assert_eq!(again["id"], new["id"]);
+    assert_eq!(h.actions(id(&old)).await, ["created", "deleted", "restored"]);
+}
+
+// ---------------------------------------------------------------------------------------
+// Attention
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_dismiss_holds_until_the_level_goes_above_it() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    let dismissed = h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&e)), &h.owner, None).await;
+    assert_eq!(dismissed["asking"], false);
+    assert!(dismissed["read_at"].is_string(), "dismissing marks it read");
+
+    // The same level again, and a flap through none, don't bring it back.
+    for level in ["normal", "none", "normal"] {
+        h.advance(5);
+        let (_, same) = h.post(&token, report("latency", "p95 up", level)).await;
+        assert_eq!(same["asking"], false, "after {level}: {same}");
+    }
+
+    h.advance(5);
+    let (_, urgent) = h.post(&token, report("latency", "p95 up", "urgent")).await;
+    assert_eq!(urgent["asking"], true);
+    assert_eq!(urgent["read_at"], Value::Null, "an agent raising it makes it unread");
+    assert_eq!(urgent["surfaced_at"], json!("2026-12-03T09:20:00.000Z"));
+    assert_eq!(h.actions(id(&e)).await.last().unwrap(), "raised");
+}
+
+#[tokio::test]
+async fn reraise_brings_back_a_dismissed_entry_at_the_same_level() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&e)), &h.owner, None).await;
+    let mut again = report("latency", "p95 up again", "normal");
+    again["reraise"] = json!(true);
+    let (_, back) = h.post(&token, again).await;
+    assert_eq!(back["asking"], true);
+}
+
+#[tokio::test]
+async fn dismissing_twice_is_one_dismiss() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    let path = format!("/entries/{}/dismiss", id(&e));
+    h.ok(Method::POST, &path, &h.owner, None).await;
+    h.advance(1);
+    h.ok(Method::POST, &path, &h.owner, None).await;
+    assert_eq!(h.actions(id(&e)).await, ["created", "dismissed"]);
+}
+
+#[tokio::test]
+async fn a_snooze_keeps_the_entry_quiet_until_it_ends_then_it_surfaces_then() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    let snoozed = h
+        .ok(Method::POST, &format!("/entries/{}/snooze", id(&e)), &h.owner, Some(json!({ "until": "2026-12-03T11:00:00+01:00" })))
+        .await;
+    assert_eq!(snoozed["asking"], false);
+
+    // A same-level update while snoozed stays quiet.
+    h.advance(30);
+    let (_, same) = h.post(&token, report("latency", "p95 still up", "normal")).await;
+    assert_eq!(same["asking"], false);
+
+    h.advance(60);
+    let ended = h.get(id(&e)).await;
+    assert_eq!(ended["asking"], true);
+    assert_eq!(ended["surfaced_at"], "2026-12-03T10:00:00.000Z", "it surfaces when the snooze ends");
+    assert_eq!(ended["snoozed_until"], Value::Null);
+}
+
+#[tokio::test]
+async fn urgent_breaks_through_a_snooze() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&e)), &h.owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+    let (_, urgent) = h.post(&token, report("latency", "Checkout down", "urgent")).await;
+    assert_eq!(urgent["asking"], true);
+    assert_eq!(urgent["snoozed_until"], Value::Null);
+}
+
+#[tokio::test]
+async fn snoozing_a_quiet_entry_makes_it_a_reminder() {
+    let h = Harness::new();
+    let (_, note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Call the bank" })).await;
+    assert_eq!(note["asking"], false);
+    let snoozed = h
+        .ok(Method::POST, &format!("/entries/{}/snooze", id(&note)), &h.owner, Some(json!({ "until": "2026-12-03T18:00:00Z" })))
+        .await;
+    assert_eq!((snoozed["attention"].clone(), snoozed["asking"].clone()), (json!("normal"), json!(false)));
+    h.advance(9 * 60);
+    assert_eq!(h.get(id(&note)).await["asking"], true);
+}
+
+#[tokio::test]
+async fn a_snooze_must_end_in_the_future() {
+    let h = Harness::new();
+    let (_, note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "x" })).await;
+    let path = format!("/entries/{}/snooze", id(&note));
+    for until in [T0, "2026-12-03T08:00:00Z", "tomorrow"] {
+        let (status, _) = h.call(Method::POST, &path, Some(&h.owner.clone()), Some(json!({ "until": until }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{until}");
+    }
+}
+
+#[tokio::test]
+async fn completing_a_task_stops_it_asking() {
+    let h = Harness::new();
+    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Book flights", "attention": "normal" })).await;
+    assert_eq!(task["asking"], true);
+    let done = h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &h.owner, Some(json!({ "done": true }))).await;
+    assert_eq!(done["asking"], false);
+}
+
+#[tokio::test]
+async fn the_same_rules_hold_for_patch() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "normal")).await;
+    let path = format!("/entries/{}", id(&e));
+
+    h.ok(Method::POST, &format!("{path}/dismiss"), &h.owner, None).await;
+    let same = h.ok(Method::PATCH, &path, &token, Some(json!({ "attention": "normal", "body": "still up" }))).await;
+    assert_eq!(same["asking"], false);
+    let urgent = h.ok(Method::PATCH, &path, &token, Some(json!({ "attention": "urgent" }))).await;
+    assert_eq!(urgent["asking"], true);
+
+    h.ok(Method::POST, &format!("{path}/dismiss"), &h.owner, None).await;
+    let back = h.ok(Method::PATCH, &path, &token, Some(json!({ "reraise": true }))).await;
+    assert_eq!(back["asking"], true);
+}
+
+#[tokio::test]
+async fn reopening_a_task_that_asks_raises_it_again() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let (_, task) = h.post(&token, json!({ "kind": "task", "title": "Fix the build", "attention": "normal" })).await;
+    let path = format!("/entries/{}", id(&task));
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "done": true }))).await;
+    h.advance(5);
+    let reopened = h.ok(Method::PATCH, &path, &token, Some(json!({ "done": false }))).await;
+    assert_eq!(reopened["asking"], true);
+    assert_eq!(reopened["surfaced_at"], "2026-12-03T09:05:00.000Z");
+    assert_eq!(h.actions(id(&task)).await, ["created", "completed", "reopened"]);
+}
+
+#[tokio::test]
+async fn a_keyed_post_that_stops_being_a_task_drops_done() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let (_, task) = h.post(&token, json!({ "kind": "task", "key": "k", "title": "Fix" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &h.owner, Some(json!({ "done": true }))).await;
+    let (_, note) = h.post(&token, json!({ "kind": "note", "key": "k", "title": "Fixed" })).await;
+    assert_eq!(note["done_at"], Value::Null);
+}
+
+/// My level and the agents' are stored apart, so a routine re-post can't undo my reminder.
+#[tokio::test]
+async fn a_keyed_post_keeps_the_level_i_set() {
+    let h = Harness::new();
+    let token = h.agent("daily-brief").await;
+    let (_, brief) = h.post(&token, report("2026-12-03", "Brief", "none")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&brief)), &h.owner, Some(json!({ "until": "2026-12-03T18:00:00Z" }))).await;
+    let (_, reposted) = h.post(&token, report("2026-12-03", "Brief, updated", "none")).await;
+    assert_eq!(reposted["owner_attention"], "normal");
+    assert_eq!(reposted["asking"], false, "still snoozed");
+    h.advance(10 * 60);
+    assert_eq!(h.get(id(&brief)).await["asking"], true, "the reminder fires");
+}
+
+#[tokio::test]
+async fn the_entry_asks_at_the_higher_of_my_level_and_the_agents() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "urgent")).await;
+    let path = format!("/entries/{}", id(&e));
+    let flagged = h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "attention": "normal" }))).await;
+    assert_eq!(flagged["attention"], "urgent");
+    let (_, resolved) = h.post(&token, report("latency", "p95 back to normal", "none")).await;
+    assert_eq!((resolved["attention"].clone(), resolved["agent_attention"].clone()), (json!("normal"), json!("none")));
+    let unflagged = h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "attention": "none" }))).await;
+    assert_eq!(unflagged["asking"], false);
+}
+
+// ---------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn what_i_write_is_read_and_cannot_be_marked_unread() {
+    let h = Harness::new();
+    let (_, note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Idea" })).await;
+    assert!(note["read_at"].is_string());
+    let (status, _) = h.call(Method::POST, &format!("/entries/{}/unread", id(&note)), Some(&h.owner.clone()), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn an_agent_edit_after_i_read_shows_and_reading_again_clears_it() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let (_, e) = h.post(&token, report("build", "Build green", "none")).await;
+    assert_eq!(e["read_at"], Value::Null);
+    let read = h.ok(Method::POST, &format!("/entries/{}/read", id(&e)), &h.owner, None).await;
+    assert_eq!(read["edited_since_read"], false);
+
+    h.advance(1);
+    let (_, edited) = h.post(&token, report("build", "Build green; two flaky", "none")).await;
+    assert_eq!(edited["edited_since_read"], true);
+    assert!(edited["read_at"].is_string(), "a quiet edit doesn't make it unread");
+
+    h.advance(1);
+    let reread = h.ok(Method::POST, &format!("/entries/{}/read", id(&e)), &h.owner, None).await;
+    assert_eq!(reread["edited_since_read"], false);
+    let unread = h.ok(Method::POST, &format!("/entries/{}/unread", id(&e)), &h.owner, None).await;
+    assert_eq!(unread["read_at"], Value::Null);
+    // Reading is not history.
+    assert_eq!(h.actions(id(&e)).await, ["created", "edited"]);
+}
+
+// ---------------------------------------------------------------------------------------
+// History and revert
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn every_change_is_one_event_with_what_changed() {
+    let h = Harness::new();
+    let token = h.agent("daily-brief").await;
+    let (_, e) = h.post(&token, report("2026-12-03", "Draft", "none")).await;
+    let path = format!("/entries/{}", id(&e));
+    h.post(&token, report("2026-12-03", "Final", "none")).await;
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "attention": "normal" }))).await;
+    h.ok(Method::POST, &format!("{path}/dismiss"), &h.owner, None).await;
+    h.ok(Method::POST, &format!("{path}/snooze"), &h.owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+
+    let events = h.events(id(&e)).await;
+    let actions: Vec<&str> = events.iter().map(|e| e["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["created", "edited", "raised", "dismissed", "snoozed"]);
+    assert_eq!(events[1]["before"], json!({ "title": "Draft" }));
+    assert_eq!(events[1]["after"], json!({ "title": "Final" }));
+    assert_eq!(events[1]["actor"]["kind"], "agent");
+    assert_eq!(events[2]["actor"], json!({ "kind": "owner" }));
+}
+
+#[tokio::test]
+async fn revert_writes_back_only_the_fields_that_event_changed() {
+    let h = Harness::new();
+    let token = h.agent("inbox-triage").await;
+    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Send Q4 numbers", "body": "By 15:00" })).await;
+    let path = format!("/entries/{}", id(&task));
+    h.ok(Method::PATCH, &path, &token, Some(json!({ "title": "Send numbers" }))).await;
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "body": "By 16:00" }))).await;
+
+    let agent_edit = h.events(id(&task)).await[1]["id"].as_i64().unwrap();
+    let reverted = h.ok(Method::POST, &format!("/events/{agent_edit}/revert"), &h.owner, None).await;
+    assert_eq!(reverted["title"], "Send Q4 numbers");
+    assert_eq!(reverted["body"], "By 16:00", "a later change to another field stays");
+    assert_eq!(h.actions(id(&task)).await, ["created", "edited", "edited", "reverted"]);
+
+    let created = h.events(id(&task)).await[0]["id"].as_i64().unwrap();
+    let (status, _) = h.call(Method::POST, &format!("/events/{created}/revert"), Some(&h.owner.clone()), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------------------
+// Agents
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn an_agent_token_is_shown_once_and_rotating_replaces_it() {
+    let h = Harness::new();
+    let created = h.ok(Method::POST, "/agents", &h.owner, Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 }))).await;
+    let old = created["token"].as_str().unwrap().to_string();
+    let agent = created["agent"]["id"].as_i64().unwrap();
+
+    let list = h.ok(Method::GET, "/agents", &h.owner, None).await;
+    assert!(!list.to_string().contains(&old), "the list never shows tokens");
+    assert_eq!(list["agents"][0]["last_seen_at"], Value::Null);
+
+    h.ok(Method::GET, "/me", &old, None).await;
+    let list = h.ok(Method::GET, "/agents", &h.owner, None).await;
+    assert_eq!(list["agents"][0]["last_seen_at"], "2026-12-03T09:00:00.000Z");
+
+    let rotated = h.ok(Method::POST, &format!("/agents/{agent}/rotate"), &h.owner, None).await;
+    assert_eq!(h.call(Method::GET, "/me", Some(&old), None).await.0, StatusCode::UNAUTHORIZED);
+    let me = h.ok(Method::GET, "/me", rotated["token"].as_str().unwrap(), None).await;
+    assert_eq!(me["name"], "prod-monitor");
+}
+
+#[tokio::test]
+async fn an_agent_that_misses_its_interval_is_quiet() {
+    let h = Harness::new();
+    let created = h.ok(Method::POST, "/agents", &h.owner, Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 }))).await;
+    h.ok(Method::GET, "/me", created["token"].as_str().unwrap(), None).await;
+    h.advance(59);
+    assert_eq!(h.ok(Method::GET, "/agents", &h.owner, None).await["agents"][0]["quiet"], false);
+    h.advance(2);
+    assert_eq!(h.ok(Method::GET, "/agents", &h.owner, None).await["agents"][0]["quiet"], true);
+}
+
+#[tokio::test]
+async fn agent_names_are_unique_among_live_agents() {
+    let h = Harness::new();
+    h.agent("ci").await;
+    let (status, _) = h.call(Method::POST, "/agents", Some(&h.owner.clone()), Some(json!({ "name": "ci" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn invalid_entries_are_rejected_with_a_reason() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let cases = [
+        json!({ "kind": "memo", "title": "x" }),
+        json!({ "kind": "note", "title": "  " }),
+        json!({ "kind": "note", "title": "x", "labels": ["two words"] }),
+        json!({ "kind": "note", "title": "x", "due_on": "friday" }),
+        json!({ "kind": "note", "title": "x", "attention": "high" }),
+        json!({ "kind": "note", "title": "x", "status": "done" }),
+        json!({ "kind": "note", "title": "x", "key": "has space" }),
+    ];
+    for case in cases {
+        let (status, body) = h.post(&token, case.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{case}");
+        assert_eq!(body["error"]["code"], "bad_request");
+    }
+    let (_, note) = h.post(&token, json!({ "kind": "note", "title": "x" })).await;
+    let (status, _) = h.call(Method::PATCH, &format!("/entries/{}", id(&note)), Some(&token), Some(json!({ "done": true }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "only tasks can be done");
+}
+
+#[tokio::test]
+async fn lists_filter_by_kind_label_author_and_page_newest_first() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Mine", "labels": ["home"] })).await;
+    h.post(&token, json!({ "kind": "report", "title": "Build", "labels": ["work"] })).await;
+    h.post(&token, json!({ "kind": "task", "title": "Fix test", "labels": ["work"] })).await;
+
+    let titles = |v: Value| -> Vec<String> {
+        v["entries"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(titles(h.ok(Method::GET, "/entries?kind=task", &h.owner, None).await), ["Fix test", "Mine"]);
+    assert_eq!(titles(h.ok(Method::GET, "/entries?label=work", &h.owner, None).await), ["Fix test", "Build"]);
+    assert_eq!(titles(h.ok(Method::GET, "/entries?author=owner", &h.owner, None).await), ["Mine"]);
+    assert_eq!(titles(h.ok(Method::GET, "/entries?author=ci", &h.owner, None).await), ["Fix test", "Build"]);
+
+    let page = h.ok(Method::GET, "/entries?limit=2", &h.owner, None).await;
+    assert_eq!(titles(page.clone()), ["Fix test", "Build"]);
+    let next = h.ok(Method::GET, &format!("/entries?limit=2&cursor={}", page["next_cursor"]), &h.owner, None).await;
+    assert_eq!(titles(next.clone()), ["Mine"]);
+    assert_eq!(next["next_cursor"], Value::Null);
+
+    let labels = h.ok(Method::GET, "/labels", &token, None).await;
+    assert_eq!(labels["labels"], json!([{ "id": 1, "name": "home", "count": 1 }, { "id": 2, "name": "work", "count": 2 }]));
+}
+
+// ---------------------------------------------------------------------------------------
+// Web
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn every_response_carries_a_strict_csp() {
+    let h = Harness::new();
+    for path in ["/", "/api/v1/me", "/entries/3"] {
+        let res = h.app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        let csp = res.headers().get("content-security-policy").unwrap().to_str().unwrap();
+        assert!(csp.contains("script-src 'self';"), "{path}: {csp}");
+        assert!(!csp.contains("unsafe-inline"));
+        assert_eq!(res.headers().get("x-content-type-options").unwrap(), "nosniff");
+    }
+}
+
+#[tokio::test]
+async fn the_agent_guides_are_public() {
+    let h = Harness::new();
+    for path in ["/api/v1/docs/filing.md", "/api/v1/docs/api.md"] {
+        let res = h.app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{path}");
+    }
+}
+
+/// Polls all futures together so the requests overlap on the blocking pool.
+async fn join_all<F: std::future::Future>(futures: impl Iterator<Item = F>) -> Vec<F::Output> {
+    let mut pinned: Vec<_> = futures.map(Box::pin).collect();
+    let mut results: Vec<Option<F::Output>> = (0..pinned.len()).map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut pending = false;
+        for (i, f) in pinned.iter_mut().enumerate() {
+            if results[i].is_none() {
+                match f.as_mut().poll(cx) {
+                    std::task::Poll::Ready(v) => results[i] = Some(v),
+                    std::task::Poll::Pending => pending = true,
+                }
+            }
+        }
+        if pending { std::task::Poll::Pending } else { std::task::Poll::Ready(()) }
+    })
+    .await;
+    results.into_iter().map(Option::unwrap).collect()
+}

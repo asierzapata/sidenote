@@ -1,0 +1,387 @@
+//! `/api/v1`. Request bodies are checked here and become store types; nothing below this
+//! layer checks them again.
+
+use axum::extract::{FromRequest, Path, Query, Request};
+use axum::http::{StatusCode, header};
+use axum::response::IntoResponse;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::json;
+
+use crate::AppState;
+use crate::agents::{self, AgentPatch};
+use crate::auth::{Actor, Caller, Owner};
+use crate::db::stamp;
+use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
+use crate::error::ApiError;
+use crate::markdown;
+
+pub fn router() -> Router<AppState> {
+    Router::new()
+        .route("/me", get(me))
+        .route("/entries", get(list_entries).post(create_entry))
+        .route("/entries/{id}", get(get_entry).patch(patch_entry).delete(delete_entry))
+        .route("/entries/{id}/restore", post(restore_entry))
+        .route("/entries/{id}/history", get(history))
+        .route("/entries/{id}/notes", post(add_note))
+        .route("/entries/{id}/read", post(read))
+        .route("/entries/{id}/unread", post(unread))
+        .route("/entries/{id}/dismiss", post(dismiss))
+        .route("/entries/{id}/snooze", post(snooze))
+        .route("/events/{id}/revert", post(revert))
+        .route("/labels", get(list_labels))
+        .route("/agents", get(list_agents).post(create_agent))
+        .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
+        .route("/agents/{id}/rotate", post(rotate_agent))
+        .route("/docs/filing.md", get(|| markdown_doc(include_str!("../docs/agents/filing.md"))))
+        .route("/docs/api.md", get(|| markdown_doc(include_str!("../docs/agents/api.md"))))
+        .fallback(|| async { ApiError::NotFound })
+}
+
+async fn markdown_doc(text: &'static str) -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], text)
+}
+
+/// JSON body whose errors come back in the API's error shape.
+pub struct Body<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(value)) => Ok(Body(value)),
+            Err(rejection) => Err(ApiError::BadRequest(rejection.body_text())),
+        }
+    }
+}
+
+/// Tells a field that was sent as `null` apart from one that wasn't sent.
+fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
+}
+
+fn bad<T>(message: &str) -> Result<T, ApiError> {
+    Err(ApiError::BadRequest(message.to_string()))
+}
+
+// ---------------------------------------------------------------------------------------
+// Validation: raw input in, store types out
+// ---------------------------------------------------------------------------------------
+
+const MAX_BODY_BYTES: usize = 1_000_000;
+
+fn title(raw: String) -> Result<String, ApiError> {
+    let title = raw.trim().to_string();
+    if title.is_empty() || title.chars().count() > 300 {
+        return bad("title must be 1 to 300 characters");
+    }
+    Ok(title)
+}
+
+fn body(raw: String) -> Result<String, ApiError> {
+    if raw.len() > MAX_BODY_BYTES {
+        return bad("body must be under 1 MB");
+    }
+    Ok(raw)
+}
+
+fn is_slug(s: &str, max: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max
+        && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+}
+
+/// `#Work` and `work` are the same label. Duplicates collapse; order doesn't matter.
+fn labels(raw: Vec<String>) -> Result<Vec<String>, ApiError> {
+    let mut out = Vec::with_capacity(raw.len());
+    for label in raw {
+        let label = label.trim().trim_start_matches('#').to_lowercase();
+        if !is_slug(&label, 32) {
+            return bad("labels must be 1 to 32 characters of a-z, 0-9, - and _");
+        }
+        out.push(label);
+    }
+    out.sort();
+    out.dedup();
+    if out.len() > 20 {
+        return bad("an entry can have at most 20 labels");
+    }
+    Ok(out)
+}
+
+fn due_on(raw: String) -> Result<String, ApiError> {
+    let raw = raw.trim();
+    match chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d") {
+        Ok(day) => Ok(day.format("%Y-%m-%d").to_string()),
+        Err(_) => bad("due_on must be a day like 2026-12-05"),
+    }
+}
+
+fn key(raw: String) -> Result<String, ApiError> {
+    let key = raw.trim().to_string();
+    if key.is_empty() || key.len() > 128 || !key.chars().all(|c| c.is_ascii_graphic()) {
+        return bad("key must be 1 to 128 printable characters without spaces");
+    }
+    Ok(key)
+}
+
+// ---------------------------------------------------------------------------------------
+// Entries
+// ---------------------------------------------------------------------------------------
+
+async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+    match caller.actor {
+        Actor::Owner => Ok(Json(json!({ "kind": "owner" }))),
+        Actor::Agent(id) => {
+            let agent = caller
+                .call(move |conn, _, now| {
+                    agents::list(conn, now)?.into_iter().find(|a| a.id == id).ok_or(ApiError::NotFound)
+                })
+                .await?;
+            Ok(Json(json!({ "kind": "agent", "id": agent.id, "name": agent.name, "color": agent.color })))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EntryInput {
+    kind: Kind,
+    title: String,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    labels: Vec<String>,
+    due_on: Option<String>,
+    #[serde(default)]
+    attention: Level,
+    key: Option<String>,
+    #[serde(default)]
+    reraise: bool,
+}
+
+async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<impl IntoResponse, ApiError> {
+    let content = Content {
+        kind: input.kind,
+        title: title(input.title)?,
+        body: body(input.body)?,
+        labels: labels(input.labels)?,
+        due_on: input.due_on.map(due_on).transpose()?,
+        attention: input.attention,
+    };
+    let key = input.key.map(key).transpose()?;
+    let reraise = input.reraise;
+    let (entry, created) =
+        caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, key, reraise)).await?;
+    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(entry)))
+}
+
+async fn list_entries(caller: Caller, Query(filter): Query<Filter>) -> Result<Json<entries::Page>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::list(conn, now, &filter)).await?))
+}
+
+#[derive(Serialize)]
+struct Rendered {
+    #[serde(flatten)]
+    entry: Entry,
+    body_html: String,
+}
+
+impl From<Entry> for Rendered {
+    fn from(entry: Entry) -> Rendered {
+        Rendered { body_html: markdown::render(&entry.body), entry }
+    }
+}
+
+#[derive(Serialize)]
+struct Detail {
+    #[serde(flatten)]
+    entry: Rendered,
+    notes: Vec<Rendered>,
+}
+
+async fn get_entry(caller: Caller, Path(id): Path<i64>) -> Result<Json<Detail>, ApiError> {
+    let (entry, notes) = caller
+        .call(move |conn, _, now| Ok((entries::get(conn, now, id)?, entries::notes(conn, now, id)?)))
+        .await?;
+    Ok(Json(Detail { entry: entry.into(), notes: notes.into_iter().map(Rendered::from).collect() }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatchInput {
+    kind: Option<Kind>,
+    title: Option<String>,
+    body: Option<String>,
+    labels: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    due_on: Option<Option<String>>,
+    attention: Option<Level>,
+    done: Option<bool>,
+    #[serde(default)]
+    reraise: bool,
+}
+
+async fn patch_entry(caller: Caller, Path(id): Path<i64>, Body(input): Body<PatchInput>) -> Result<Json<Entry>, ApiError> {
+    let patch = Patch {
+        kind: input.kind,
+        title: input.title.map(title).transpose()?,
+        body: input.body.map(body).transpose()?,
+        labels: input.labels.map(labels).transpose()?,
+        due_on: input.due_on.map(|d| d.map(due_on).transpose()).transpose()?,
+        attention: input.attention,
+        done: input.done,
+        reraise: input.reraise,
+    };
+    Ok(Json(caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?))
+}
+
+async fn delete_entry(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, now| entries::delete(conn, now, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restore_entry(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::restore(conn, now, id)).await?))
+}
+
+async fn history(caller: Caller, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let events = caller.call(move |conn, _, _| entries::history(conn, id)).await?;
+    Ok(Json(json!({ "events": events })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoteInput {
+    body: String,
+}
+
+async fn add_note(Owner(caller): Owner, Path(id): Path<i64>, Body(input): Body<NoteInput>) -> Result<impl IntoResponse, ApiError> {
+    let text = body(input.body.trim().to_string())?;
+    if text.is_empty() {
+        return bad("body can't be empty");
+    }
+    let note = caller.call(move |conn, _, now| entries::add_note(conn, now, id, text)).await?;
+    Ok((StatusCode::CREATED, Json(Rendered::from(note))))
+}
+
+async fn read(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::set_read(conn, now, id, true)).await?))
+}
+
+async fn unread(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::set_read(conn, now, id, false)).await?))
+}
+
+async fn dismiss(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::dismiss(conn, now, id)).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SnoozeInput {
+    until: String,
+}
+
+async fn snooze(Owner(caller): Owner, Path(id): Path<i64>, Body(input): Body<SnoozeInput>) -> Result<Json<Entry>, ApiError> {
+    let Ok(until) = chrono::DateTime::parse_from_rfc3339(input.until.trim()) else {
+        return bad("until must be an RFC 3339 time like 2026-12-04T08:00:00+01:00");
+    };
+    let until = stamp(until.to_utc());
+    Ok(Json(caller.call(move |conn, _, now| entries::snooze(conn, now, id, until)).await?))
+}
+
+async fn revert(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::revert(conn, now, id)).await?))
+}
+
+async fn list_labels(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+    let labels = caller.call(|conn, _, _| entries::labels(conn)).await?;
+    Ok(Json(json!({ "labels": labels })))
+}
+
+// ---------------------------------------------------------------------------------------
+// Agents
+// ---------------------------------------------------------------------------------------
+
+const RESERVED_NAMES: [&str; 4] = ["owner", "system", "sidenote", "you"];
+
+fn agent_name(raw: String) -> Result<String, ApiError> {
+    let name = raw.trim().to_string();
+    if !is_slug(&name, 32) || RESERVED_NAMES.contains(&name.as_str()) {
+        return bad("an agent name must be 1 to 32 characters of a-z, 0-9, - and _, and not owner, system, sidenote or you");
+    }
+    Ok(name)
+}
+
+fn color(raw: String) -> Result<String, ApiError> {
+    let color = raw.trim().to_lowercase();
+    let hex = color.strip_prefix('#').unwrap_or("");
+    if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return bad("color must look like #2f5fa3");
+    }
+    Ok(color)
+}
+
+fn interval(minutes: i64) -> Result<i64, ApiError> {
+    if !(1..=43_200).contains(&minutes) {
+        return bad("expected_interval_minutes must be between 1 and 43200 (30 days)");
+    }
+    Ok(minutes)
+}
+
+async fn list_agents(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let agents = caller.call(|conn, _, now| agents::list(conn, now)).await?;
+    Ok(Json(json!({ "agents": agents })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentInput {
+    name: String,
+    color: Option<String>,
+    expected_interval_minutes: Option<i64>,
+}
+
+async fn create_agent(Owner(caller): Owner, Body(input): Body<AgentInput>) -> Result<impl IntoResponse, ApiError> {
+    let name = agent_name(input.name)?;
+    let color = input.color.map(color).transpose()?;
+    let minutes = input.expected_interval_minutes.map(interval).transpose()?;
+    let (agent, token) = caller.call(move |conn, _, now| agents::create(conn, now, name, color, minutes)).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token }))))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgentPatchInput {
+    name: Option<String>,
+    color: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    expected_interval_minutes: Option<Option<i64>>,
+}
+
+async fn patch_agent(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<AgentPatchInput>,
+) -> Result<Json<agents::Agent>, ApiError> {
+    let patch = AgentPatch {
+        name: input.name.map(agent_name).transpose()?,
+        color: input.color.map(color).transpose()?,
+        expected_interval_minutes: input.expected_interval_minutes.map(|m| m.map(interval).transpose()).transpose()?,
+    };
+    Ok(Json(caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?))
+}
+
+async fn rotate_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let token = caller.call(move |conn, _, _| agents::rotate(conn, id)).await?;
+    Ok(Json(json!({ "token": token })))
+}
+
+async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, now| agents::revoke(conn, now, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

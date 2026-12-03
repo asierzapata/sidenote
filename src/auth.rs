@@ -1,0 +1,154 @@
+//! Turns `Authorization: Bearer <token>` into the actor making the request: me (the owner
+//! key) or one of my agents (its own token). Wrong, missing and revoked tokens all get the
+//! same 401. Failed attempts are rate-limited per client IP.
+
+use std::collections::HashMap;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::http::header::AUTHORIZATION;
+use axum::http::request::Parts;
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::AppState;
+use crate::db::{Db, stamp};
+use crate::error::ApiError;
+use crate::keys;
+
+const MAX_FAILURES: u32 = 10;
+const WINDOW: Duration = Duration::from_secs(60);
+
+#[derive(Default)]
+pub struct FailureLimiter {
+    failures: Mutex<HashMap<IpAddr, (Instant, u32)>>,
+}
+
+impl FailureLimiter {
+    fn is_blocked(&self, ip: IpAddr) -> bool {
+        let map = self.failures.lock().unwrap_or_else(|p| p.into_inner());
+        matches!(map.get(&ip), Some((start, count)) if start.elapsed() < WINDOW && *count >= MAX_FAILURES)
+    }
+
+    fn record_failure(&self, ip: IpAddr) {
+        let mut map = self.failures.lock().unwrap_or_else(|p| p.into_inner());
+        if map.len() > 10_000 {
+            map.retain(|_, (start, _)| start.elapsed() < WINDOW);
+        }
+        let entry = map.entry(ip).or_insert((Instant::now(), 0));
+        if entry.0.elapsed() >= WINDOW {
+            *entry = (Instant::now(), 0);
+        }
+        entry.1 += 1;
+    }
+}
+
+/// Behind the tunnel every connection comes from cloudflared, so the real client is in
+/// `CF-Connecting-IP`. That header is trusted only when the server is configured to sit
+/// behind the tunnel, where nothing else can reach it.
+fn client_ip(parts: &Parts, state: &AppState) -> IpAddr {
+    if state.trust_forwarded {
+        if let Some(ip) = parts
+            .headers
+            .get("cf-connecting-ip")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse().ok())
+        {
+            return ip;
+        }
+    }
+    parts
+        .extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| addr.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+}
+
+fn bearer(parts: &Parts) -> Option<&str> {
+    let value = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
+    let key = value.strip_prefix("Bearer ")?.trim();
+    (!key.is_empty()).then_some(key)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Actor {
+    Owner,
+    Agent(i64),
+}
+
+/// Resolves a token hash. An agent's `last_seen_at` moves on every request it makes.
+fn resolve(conn: &Connection, token_hash: &str, now: &str) -> Result<Option<Actor>, ApiError> {
+    let owner: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'owner_key_hash'", [], |row| row.get(0))
+        .optional()?;
+    if owner.as_deref() == Some(token_hash) {
+        return Ok(Some(Actor::Owner));
+    }
+    let agent = conn
+        .query_row(
+            "UPDATE agents SET last_seen_at = ?2 WHERE token_hash = ?1 AND revoked_at IS NULL RETURNING id",
+            params![token_hash, now],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(agent.map(Actor::Agent))
+}
+
+/// An authenticated request: who is asking, and the time it arrived. Every store function
+/// gets both from here, never from the request body.
+pub struct Caller {
+    db: Db,
+    pub actor: Actor,
+    now: String,
+}
+
+impl Caller {
+    pub async fn call<R, F>(&self, f: F) -> Result<R, ApiError>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut Connection, Actor, &str) -> Result<R, ApiError> + Send + 'static,
+    {
+        let (actor, now) = (self.actor, self.now.clone());
+        self.db.call(move |conn| f(conn, actor, &now)).await
+    }
+}
+
+impl FromRequestParts<AppState> for Caller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let ip = client_ip(parts, state);
+        if state.limiter.is_blocked(ip) {
+            return Err(ApiError::TooManyRequests);
+        }
+        let Some(token) = bearer(parts) else {
+            return Err(ApiError::Unauthorized);
+        };
+        let token_hash = keys::hash(token);
+        let now = stamp(state.clock.now());
+        let lookup_now = now.clone();
+        match state.db.call(move |conn| resolve(conn, &token_hash, &lookup_now)).await? {
+            Some(actor) => Ok(Caller { db: state.db.clone(), actor, now }),
+            None => {
+                state.limiter.record_failure(ip);
+                Err(ApiError::Unauthorized)
+            }
+        }
+    }
+}
+
+/// A request made with the owner key. Agent tokens get 403.
+pub struct Owner(pub Caller);
+
+impl FromRequestParts<AppState> for Owner {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let caller = Caller::from_request_parts(parts, state).await?;
+        match caller.actor {
+            Actor::Owner => Ok(Owner(caller)),
+            Actor::Agent(_) => Err(ApiError::Forbidden),
+        }
+    }
+}
