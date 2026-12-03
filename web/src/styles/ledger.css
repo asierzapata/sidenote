@@ -299,6 +299,13 @@ body::before {
   padding-left: 10px;
 }
 
+html:has(.lg-home:not(.dy)),
+body:has(.lg-home:not(.dy)) {
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 .shell:has(.lg-home:not(.dy)) {
   height: 100dvh;
   overflow: hidden;
