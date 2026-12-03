@@ -43,7 +43,7 @@ The clickable mock is the reference for all of this: https://claude.ai/artifact/
 
 **Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history at the bottom with Revert on each change. If an agent edited it since I read it, a bar says so and "Show changes" opens the history with each edit's before and after. (Highlighting the diff inside the body is a later improvement.)
 
-**Agents.** One list: monogram in the agent's colour, name, what it does and when it runs, last seen. A missed run shows in amber ("Missed 07:00 · last seen yesterday"). Create an agent (name, colour, optional expected interval), see its token once, rotate or revoke it.
+**Agents.** One list: monogram in the agent's colour, name, what it does and when it runs, last seen. A missed run shows in amber ("Missed 07:00 · last seen yesterday"). Create an agent (name, colour, optional expected interval), see its token once with a "Copy agent instructions" prompt that sets the agent up (the server writes it, so every client hands out the same one), rotate or revoke it.
 
 **Search.** Full text over entries and margin notes, filterable by label, kind and author.
 

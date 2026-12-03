@@ -124,17 +124,18 @@ pub fn patch(conn: &mut Connection, now: &str, id: i64, p: AgentPatch) -> Result
     Ok(agent)
 }
 
-/// A new token; the old one stops working on its next request.
-pub fn rotate(conn: &Connection, id: i64) -> Result<String, ApiError> {
+/// A new token, returned with the agent's name; the old one stops working on its next request.
+pub fn rotate(conn: &Connection, id: i64) -> Result<(String, String), ApiError> {
     let token = keys::generate();
-    let changed = conn.execute(
-        "UPDATE agents SET token_hash = ?2 WHERE id = ?1 AND revoked_at IS NULL",
-        params![id, keys::hash(&token)],
-    )?;
-    if changed == 0 {
-        return Err(ApiError::NotFound);
-    }
-    Ok(token)
+    let name = conn
+        .query_row(
+            "UPDATE agents SET token_hash = ?2 WHERE id = ?1 AND revoked_at IS NULL RETURNING name",
+            params![id, keys::hash(&token)],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(ApiError::NotFound)?;
+    Ok((name, token))
 }
 
 pub fn revoke(conn: &Connection, now: &str, id: i64) -> Result<(), ApiError> {

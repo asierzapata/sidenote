@@ -2,7 +2,7 @@
 //! layer checks them again.
 
 use axum::extract::{FromRequest, Path, Query, Request};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -418,12 +418,28 @@ struct AgentInput {
     expected_interval_minutes: Option<i64>,
 }
 
-async fn create_agent(Owner(caller): Owner, Body(input): Body<AgentInput>) -> Result<impl IntoResponse, ApiError> {
+/// The prompt I paste into an agent to set it up: where Sidenote is, its token, the filing
+/// guide and the API reference, all in one message. Built here so every client hands out the same text.
+fn setup_instructions(headers: &HeaderMap, name: &str, token: &str) -> String {
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    // Behind the tunnel the request carries the public host and scheme.
+    let url = format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("host").unwrap_or("localhost"));
+    let setup = include_str!("../docs/agents/setup.md").replace("{{url}}", &url).replace("{{token}}", token).replace("{{name}}", name);
+    // Self-contained: the agent never has to fetch the guides to follow them.
+    [setup.as_str(), include_str!("../docs/agents/filing.md"), "\n---\n\n", include_str!("../docs/agents/api.md")].concat()
+}
+
+async fn create_agent(
+    Owner(caller): Owner,
+    headers: HeaderMap,
+    Body(input): Body<AgentInput>,
+) -> Result<impl IntoResponse, ApiError> {
     let name = agent_name(input.name)?;
     let color = input.color.map(color).transpose()?;
     let minutes = input.expected_interval_minutes.map(interval).transpose()?;
     let (agent, token) = caller.call(move |conn, _, now| agents::create(conn, now, name, color, minutes)).await?;
-    Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token }))))
+    let instructions = setup_instructions(&headers, &agent.name, &token);
+    Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token, "instructions": instructions }))))
 }
 
 #[derive(Deserialize)]
@@ -448,9 +464,14 @@ async fn patch_agent(
     Ok(Json(caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?))
 }
 
-async fn rotate_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
-    let token = caller.call(move |conn, _, _| agents::rotate(conn, id)).await?;
-    Ok(Json(json!({ "token": token })))
+async fn rotate_agent(
+    Owner(caller): Owner,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let (name, token) = caller.call(move |conn, _, _| agents::rotate(conn, id)).await?;
+    let instructions = setup_instructions(&headers, &name, &token);
+    Ok(Json(json!({ "token": token, "instructions": instructions })))
 }
 
 async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {

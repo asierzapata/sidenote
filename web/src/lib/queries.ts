@@ -99,6 +99,12 @@ export function useAddNote(parentId: number) {
   })
 }
 
+/** A token is shown once, with the prompt that sets an agent up with it. */
+export interface NewToken {
+  token: string
+  instructions: string
+}
+
 export function useAgentAction() {
   const client = useQueryClient()
   return useMutation({
@@ -106,12 +112,12 @@ export function useAgentAction() {
       a:
         | { kind: 'create'; name: string; color?: string; expected_interval_minutes?: number }
         | { kind: 'rotate' | 'revoke'; id: number },
-    ): Promise<string | null> => {
+    ): Promise<NewToken | null> => {
       if (a.kind === 'create') {
         const { kind: _, ...body } = a
-        return (await api<{ token: string }>('POST', '/agents', body)).token
+        return api<NewToken>('POST', '/agents', body)
       }
-      if (a.kind === 'rotate') return (await api<{ token: string }>('POST', `/agents/${a.id}/rotate`)).token
+      if (a.kind === 'rotate') return api<NewToken>('POST', `/agents/${a.id}/rotate`)
       await api<void>('DELETE', `/agents/${a.id}`)
       return null
     },

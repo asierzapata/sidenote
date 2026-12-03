@@ -589,6 +589,42 @@ async fn an_agent_token_is_shown_once_and_rotating_replaces_it() {
 }
 
 #[tokio::test]
+async fn creating_or_rotating_an_agent_returns_its_setup_instructions() {
+    let h = Harness::new();
+    // As the tunnel forwards it: the public host and scheme.
+    let send = |method: Method, path: &str, body: Option<Value>| {
+        let req = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1{path}"))
+            .header("authorization", format!("Bearer {}", h.owner))
+            .header("host", "notes.example.com")
+            .header("x-forwarded-proto", "https")
+            .header("content-type", "application/json")
+            .body(Body::from(body.map(|b| b.to_string()).unwrap_or_default()))
+            .unwrap();
+        let app = h.app.clone();
+        async move {
+            let res = app.oneshot(req).await.unwrap();
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        }
+    };
+    let created = send(Method::POST, "/agents", Some(json!({ "name": "prod-monitor" }))).await;
+    let text = created["instructions"].as_str().unwrap();
+    assert!(text.contains(&format!("SIDENOTE_TOKEN={}", created["token"].as_str().unwrap())), "{text}");
+    assert!(text.contains("SIDENOTE_URL=https://notes.example.com\n"), "{text}");
+    assert!(!text.contains("{{"), "every placeholder is filled");
+    assert!(text.contains("## Asking for attention"), "carries the filing guide");
+    assert!(text.contains("### `POST /entries`"), "carries the API reference");
+    assert!(text.contains("\"prod-monitor\""));
+
+    let rotated = send(Method::POST, &format!("/agents/{}/rotate", created["agent"]["id"]), None).await;
+    let text = rotated["instructions"].as_str().unwrap();
+    assert!(text.contains(&format!("SIDENOTE_TOKEN={}", rotated["token"].as_str().unwrap())));
+    assert!(text.contains("\"prod-monitor\""), "rotating knows the agent's name");
+}
+
+#[tokio::test]
 async fn an_agent_that_misses_its_interval_is_quiet() {
     let h = Harness::new();
     let created = h.ok(Method::POST, "/agents", &h.owner, Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 }))).await;

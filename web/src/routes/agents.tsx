@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useToast } from '../components/Toast'
 import type { Agent } from '../lib/api'
 import { ago } from '../lib/format'
-import { useAgentAction, useAgents } from '../lib/queries'
+import { useAgentAction, useAgents, type NewToken } from '../lib/queries'
 
 export const Route = createFileRoute('/agents')({ component: AgentsScreen })
 
@@ -25,7 +25,7 @@ function cadence(a: Agent) {
 function AgentsScreen() {
   const { data: agents, isPending, error } = useAgents()
   const [creating, setCreating] = useState(false)
-  const [token, setToken] = useState<{ name: string; token: string } | null>(null)
+  const [token, setToken] = useState<(NewToken & { name: string }) | null>(null)
 
   if (isPending) return <main className="page" aria-busy="true" />
   if (error) return <main className="page"><p className="quiet">{error.message}</p></main>
@@ -51,7 +51,7 @@ function AgentsScreen() {
           onCancel={() => setCreating(false)}
           onCreated={(name, t) => {
             setCreating(false)
-            setToken({ name, token: t })
+            setToken({ name, ...t })
           }}
         />
       )}
@@ -61,7 +61,7 @@ function AgentsScreen() {
       ) : (
         <ul className="agent-list">
           {agents.map((a) => (
-            <AgentRow key={a.id} agent={a} onToken={(t) => setToken({ name: a.name, token: t })} />
+            <AgentRow key={a.id} agent={a} onToken={(t) => setToken({ name: a.name, ...t })} />
           ))}
         </ul>
       )}
@@ -69,7 +69,7 @@ function AgentsScreen() {
   )
 }
 
-function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (token: string) => void }) {
+function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (t: NewToken) => void }) {
   const [open, setOpen] = useState(false)
   const action = useAgentAction()
   const toast = useToast()
@@ -116,7 +116,7 @@ function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (token: string
   )
 }
 
-function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () => void; onCreated: (name: string, token: string) => void }) {
+function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () => void; onCreated: (name: string, t: NewToken) => void }) {
   const [name, setName] = useState('')
   const [color, setColor] = useState(COLORS[used % COLORS.length])
   const [interval, setInterval] = useState<number | null>(null)
@@ -129,7 +129,7 @@ function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () =>
         e.preventDefault()
         action.mutate(
           { kind: 'create', name: name.trim(), color, ...(interval ? { expected_interval_minutes: interval } : {}) },
-          { onSuccess: (token) => token && onCreated(name.trim(), token) },
+          { onSuccess: (t) => t && onCreated(name.trim(), t) },
         )
       }}
     >
@@ -177,22 +177,23 @@ function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () =>
   )
 }
 
-function TokenPanel({ name, token, onDone }: { name: string; token: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false)
+function TokenPanel({ name, token, instructions, onDone }: NewToken & { name: string; onDone: () => void }) {
+  const [copied, setCopied] = useState<'token' | 'prompt' | null>(null)
+  const copy = (what: 'token' | 'prompt', text: string) =>
+    navigator.clipboard.writeText(text).then(() => setCopied(what), () => {})
   return (
     <div className="panel token-panel" role="status">
       <p>
-        <span className="meta-strong">{name}</span>'s token. It's shown once: give it to the agent now, as{' '}
-        <code>SIDENOTE_TOKEN</code>, with the guide at <code>/api/v1/docs/filing.md</code>.
+        <span className="meta-strong">{name}</span>'s token. It's shown once. Copy the instructions and paste them into
+        the agent: they include the token, where Sidenote is, and the guide it has to follow.
       </p>
       <code className="token">{token}</code>
       <div className="form-actions">
-        <button
-          type="button"
-          className="pill"
-          onClick={() => navigator.clipboard.writeText(token).then(() => setCopied(true), () => {})}
-        >
-          {copied ? 'Copied' : 'Copy'}
+        <button type="button" className="pill" onClick={() => copy('token', token)}>
+          {copied === 'token' ? 'Copied' : 'Copy token'}
+        </button>
+        <button type="button" className="pill" onClick={() => copy('prompt', instructions)}>
+          {copied === 'prompt' ? 'Copied' : 'Copy agent instructions'}
         </button>
         <button type="button" className="pill pill-primary" onClick={onDone}>Done</button>
       </div>

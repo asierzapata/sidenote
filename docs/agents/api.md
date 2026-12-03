@@ -101,4 +101,4 @@ Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`
 
 - `GET /me`: `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3"}`, or `{"kind": "owner", "timezone": "Europe/Madrid"}`. Use it to check a token.
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
-- `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once.
+- `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.
