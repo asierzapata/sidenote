@@ -6,9 +6,9 @@ import { Back, Check, Clock, Pencil } from '../components/Icons'
 import { Prose } from '../components/Prose'
 import { SnoozeMenu } from '../components/SnoozeMenu'
 import { useToast } from '../components/Toast'
-import { api, type Entry, type EntryDetail, type EntryEvent } from '../lib/api'
+import { api, type Entry, type EntryDetail } from '../lib/api'
 import { useAttention } from '../lib/actions'
-import { authorColor, authorName, due, time, when } from '../lib/format'
+import { authorColor, authorName, describe, due, revertable, time, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { applyEntry, keys, useAddNote, useDelete, useEntry, useEntryAction, useHistory } from '../lib/queries'
 
@@ -67,7 +67,7 @@ function Reader({ entry, onBack }: { entry: EntryDetail; onBack: () => void }) {
             {entry.kind !== 'report' && <span className="meta-quiet">· {entry.kind}</span>}
             {entry.due_on && <span className="meta-quiet">· due {due(entry.due_on).label.toLowerCase()}</span>}
             {entry.labels.map((l) => (
-              <span key={l} className="meta-quiet">#{l}</span>
+              <Link key={l} to="/search" search={{ label: l }} className="meta-quiet meta-link">#{l}</Link>
             ))}
           </p>
           <h1 className="entry-title" data-done={entry.done_at ? true : undefined}>{entry.title}</h1>
@@ -173,47 +173,6 @@ function Actions({ entry }: { entry: EntryDetail }) {
   )
 }
 
-const FIELD_NAMES: Record<string, string> = {
-  title: 'the title',
-  body: 'the body',
-  labels: 'the labels',
-  due_on: 'the due date',
-  kind: 'the kind',
-  attention: 'its attention',
-  owner_attention: 'your flag',
-}
-
-function describe(e: EntryEvent): string {
-  const after = e.after ?? {}
-  switch (e.action) {
-    case 'created':
-      return 'wrote this'
-    case 'edited': {
-      const fields = Object.keys(after).map((f) => FIELD_NAMES[f]).filter(Boolean)
-      return fields.length ? `changed ${fields.join(', ')}` : 'edited this'
-    }
-    case 'completed':
-      return 'completed it'
-    case 'reopened':
-      return 'reopened it'
-    case 'raised': {
-      const level = (after.attention ?? after.owner_attention) as string | undefined
-      return level === 'urgent' ? 'raised it to urgent' : 'asked for your attention'
-    }
-    case 'dismissed':
-      return 'dismissed it'
-    case 'snoozed':
-      return typeof after.snoozed_until === 'string' ? `snoozed it until ${when(after.snoozed_until)}` : 'snoozed it'
-    case 'reverted':
-      return 'reverted a change'
-    case 'deleted':
-      return 'deleted it'
-    case 'restored':
-      return 'restored it'
-  }
-}
-
-const revertable = (e: EntryEvent) => !['created', 'deleted', 'restored'].includes(e.action)
 
 function History({ entry, since }: { entry: EntryDetail; since: string | null }) {
   const { data: events } = useHistory(entry.id)

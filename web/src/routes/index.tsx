@@ -1,7 +1,8 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
+import { LabelFilter, labelSearch } from '../components/LabelFilter'
 import { EntryCard } from '../components/EntryCard'
 import { Check, Chevron } from '../components/Icons'
 import type { Agent, Entry } from '../lib/api'
@@ -10,10 +11,12 @@ import { ago, authorName, due, longDate, relativeDay, dayDate } from '../lib/for
 import { useKeys } from '../lib/keyboard'
 import { useHome } from '../lib/queries'
 
-export const Route = createFileRoute('/')({ component: HomeScreen })
+export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
 function HomeScreen() {
-  const { data: home, isPending, error } = useHome()
+  const { label } = Route.useSearch()
+  const navigate = useNavigate({ from: '/' })
+  const { data: home, isPending, error } = useHome(label)
   const capture = useRef<HTMLTextAreaElement>(null)
   const [jumped, setJumped] = useState(-1)
 
@@ -37,13 +40,16 @@ function HomeScreen() {
   return (
     <main className="page home">
       <section className="home-main" aria-label="Home">
-        <div className="page-heading">
-          <div className="eyebrow">Today</div>
-          <h1 className="page-title">{longDate(home.date)}</h1>
+        <div className="page-head">
+          <div className="page-heading">
+            <div className="eyebrow">Today</div>
+            <h1 className="page-title">{longDate(home.date)}</h1>
+          </div>
+          <LabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
         </div>
 
         <div className="home-capture">
-          <CaptureLine ref={capture} />
+          <CaptureLine ref={capture} label={label} />
         </div>
 
         <TasksRow tasks={home.tasks} />
@@ -57,7 +63,9 @@ function HomeScreen() {
             </div>
           )}
           {home.feed.length === 0 ? (
-            <p className="quiet feed-empty">Nothing yet today. Your agents write here when they have something for you.</p>
+            <p className="quiet feed-empty">
+              {label ? `Nothing with #${label} today.` : 'Nothing yet today. Your agents write here when they have something for you.'}
+            </p>
           ) : (
             home.feed.map((e) => <EntryCard key={e.id} entry={e} today={home.date} />)
           )}

@@ -18,7 +18,7 @@ macro_rules! sql_enum {
             pub fn as_str(self) -> &'static str {
                 match self { $($ty::$variant => $s),* }
             }
-            fn parse(s: &str) -> rusqlite::Result<Self> {
+            pub(crate) fn parse(s: &str) -> rusqlite::Result<Self> {
                 match s {
                     $($s => Ok($ty::$variant),)*
                     other => Err(rusqlite::Error::InvalidColumnType(0, other.to_string(), rusqlite::types::Type::Text)),
@@ -69,7 +69,7 @@ sql_enum!(Action {
     Deleted => "deleted", Restored => "restored"
 });
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Author {
     Owner,
@@ -192,7 +192,7 @@ pub struct Entry {
     pub updated_at: String,
 }
 
-struct Stored {
+pub(crate) struct Stored {
     id: i64,
     author: Author,
     parent_id: Option<i64>,
@@ -203,7 +203,11 @@ struct Stored {
 }
 
 impl Stored {
-    fn view(self, now: &str) -> Entry {
+    pub(crate) fn snoozed_until(&self) -> Option<&str> {
+        self.state.snoozed_until.as_deref()
+    }
+
+    pub(crate) fn view(self, now: &str) -> Entry {
         let mut s = self.state;
         s.settle_snooze(now);
         let level = s.level();
@@ -233,7 +237,16 @@ impl Stored {
     }
 }
 
-const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e.parent_id, e.created_at, e.updated_at,
+/// SQL that holds when the entry in `column` carries the label in parameter `param`, or
+/// when that parameter is null (no filter).
+pub(crate) fn with_label(column: &str, param: u8) -> String {
+    format!(
+        "(?{param} IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                     WHERE el.entry_id = {column} AND l.name = ?{param}))"
+    )
+}
+
+pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e.parent_id, e.created_at, e.updated_at,
         EXISTS (SELECT 1 FROM entry_events v WHERE v.entry_id = e.id AND v.actor_kind = 'agent'
                 AND v.action IN ('edited', 'completed', 'reopened') AND v.at > e.read_at),
         e.kind, e.title, e.body,
@@ -243,7 +256,7 @@ const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e
         e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
-fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
+pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
     match (kind, id) {
         ("agent", Some(id)) => Author::Agent { id, name: name.unwrap_or_default(), color: color.unwrap_or_default() },
         ("system", _) => Author::System,
@@ -251,7 +264,7 @@ fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<
     }
 }
 
-fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
+pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
     let mut labels: Vec<String> =
         row.get::<_, Option<String>>(12)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
     labels.sort();
@@ -825,6 +838,67 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
     Ok(Page { entries, next_cursor })
 }
 
+/// What to look for: words matched as prefixes of whole words, every one required.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchQuery {
+    pub q: Option<String>,
+    pub kind: Option<Kind>,
+    pub label: Option<String>,
+    /// `owner`, `system`, or an agent's name.
+    pub author: Option<String>,
+    pub limit: Option<u32>,
+}
+
+/// Turns what I typed into an FTS5 query that can't be a syntax error: each word quoted,
+/// the last one also matching as a prefix so results follow the typing.
+fn fts_query(q: &str) -> Option<String> {
+    let words: Vec<String> = q
+        .split_whitespace()
+        .map(|w| w.replace('"', ""))
+        .filter(|w| !w.is_empty())
+        .map(|w| format!("\"{w}\""))
+        .collect();
+    let last = words.len().checked_sub(1)?;
+    Some(words.iter().enumerate().map(|(i, w)| if i == last { format!("{w}*") } else { w.clone() }).collect::<Vec<_>>().join(" "))
+}
+
+/// Entries whose title or body, or one of whose margin notes, matches; best match first.
+/// Without words, the newest entries that pass the filters.
+pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<Entry>, ApiError> {
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let Some(fts) = query.q.as_deref().and_then(fts_query) else {
+        let filter = Filter {
+            kind: query.kind,
+            label: query.label.clone(),
+            author: query.author.clone(),
+            limit: Some(limit),
+            ..Filter::default()
+        };
+        return Ok(list(conn, now, &filter)?.entries);
+    };
+    let mut stmt = conn.prepare(&format!(
+        "WITH hits AS (
+             SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
+             FROM search JOIN entries h ON h.id = search.rowid
+             WHERE search MATCH ?1 AND h.deleted_at IS NULL
+             GROUP BY top)
+         {SELECT} JOIN hits ON hits.top = e.id
+         WHERE e.deleted_at IS NULL
+           AND (?2 IS NULL OR e.kind = ?2)
+           AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                      WHERE el.entry_id = e.id AND l.name = ?3))
+           AND (?4 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?4)
+         ORDER BY hits.rank, e.id DESC
+         LIMIT ?5"
+    ))?;
+    let rows = stmt.query_map(
+        params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit],
+        stored_from_row,
+    )?;
+    Ok(rows.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?)
+}
+
 #[derive(Debug, Serialize)]
 pub struct Event {
     pub id: i64,
@@ -878,6 +952,55 @@ pub fn labels(conn: &Connection) -> Result<Vec<Label>, ApiError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn label(conn: &Connection, id: i64) -> Result<Label, ApiError> {
+    conn.query_row(
+        "SELECT l.id, l.name, COUNT(e.id) FROM labels l
+         LEFT JOIN entry_labels el ON el.label_id = l.id
+         LEFT JOIN entries e ON e.id = el.entry_id AND e.deleted_at IS NULL
+         WHERE l.id = ?1 GROUP BY l.id",
+        params![id],
+        |row| Ok(Label { id: row.get(0)?, name: row.get(1)?, count: row.get(2)? }),
+    )
+    .optional()?
+    .ok_or(ApiError::NotFound)
+}
+
+/// Renames a label on every entry that carries it. Entry history doesn't record it: the
+/// entries didn't change, the word for them did.
+pub fn rename_label(conn: &mut Connection, id: i64, name: &str) -> Result<Label, ApiError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    label(&tx, id)?;
+    let taken: Option<i64> =
+        tx.query_row("SELECT id FROM labels WHERE name = ?1 AND id != ?2", params![name, id], |row| row.get(0)).optional()?;
+    if taken.is_some() {
+        return Err(ApiError::BadRequest(format!("a label called {name:?} already exists; merge into it instead")));
+    }
+    tx.execute("UPDATE labels SET name = ?2 WHERE id = ?1", params![id, name])?;
+    let renamed = label(&tx, id)?;
+    tx.commit()?;
+    Ok(renamed)
+}
+
+/// Moves every entry from one label to another and removes the first. An entry that had
+/// both keeps one.
+pub fn merge_label(conn: &mut Connection, id: i64, into: i64) -> Result<Label, ApiError> {
+    if id == into {
+        return Err(ApiError::BadRequest("a label can't be merged into itself".into()));
+    }
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    label(&tx, id)?;
+    label(&tx, into)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO entry_labels (entry_id, label_id) SELECT entry_id, ?2 FROM entry_labels WHERE label_id = ?1",
+        params![id, into],
+    )?;
+    tx.execute("DELETE FROM entry_labels WHERE label_id = ?1", params![id])?;
+    tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
+    let merged = label(&tx, into)?;
+    tx.commit()?;
+    Ok(merged)
+}
+
 // ---------------------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------------------
@@ -902,17 +1025,20 @@ pub struct Home {
     pub upcoming: Vec<Entry>,
 }
 
-pub fn home(conn: &Connection, now: &str, today: &Today) -> Result<Home, ApiError> {
+/// Everything on Home, or only what carries `label`.
+pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) -> Result<Home, ApiError> {
     // A loose filter in SQL; the rules themselves are State::asking, applied in Rust.
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
          WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
            AND (e.surfaced_at >= ?1 OR e.snoozed_until >= ?1 OR e.due_on IS NOT NULL
                 OR (e.kind = 'task' AND (e.done_at IS NULL OR e.done_at >= ?1))
-                OR (e.dismissed_at IS NULL AND (e.attention != 'none' OR e.owner_attention != 'none')))"
+                OR (e.dismissed_at IS NULL AND (e.attention != 'none' OR e.owner_attention != 'none')))
+           AND {}",
+        with_label("e.id", 2)
     ))?;
     let entries: Vec<Entry> =
-        stmt.query_map(params![today.start], stored_from_row)?.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?;
+        stmt.query_map(params![today.start, label], stored_from_row)?.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?;
 
     let surfaced_today = |e: &Entry| e.surfaced_at.as_str() >= today.start.as_str();
     let mut feed: Vec<Entry> = entries

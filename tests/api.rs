@@ -115,6 +115,8 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::PATCH, format!("/agents/{agent}"), Some(json!({ "name": "renamed" }))),
         (Method::POST, format!("/agents/{agent}/rotate"), None),
         (Method::DELETE, format!("/agents/{agent}"), None),
+        (Method::PATCH, "/labels/1".into(), Some(json!({ "name": "renamed" }))),
+        (Method::POST, "/labels/1/merge".into(), Some(json!({ "into": 2 }))),
     ]
 }
 
@@ -718,6 +720,12 @@ async fn capture_reads_the_grammar_in_my_timezone() {
     assert_eq!((entry["kind"].clone(), entry["title"].clone(), entry["body"].clone()), (json!("task"), json!("call Lena"), json!("about the RFC")));
     assert_eq!((entry["labels"].clone(), entry["due_on"].clone(), entry["owner_attention"].clone()), (json!(["work"]), json!("2026-12-04"), json!("normal")));
 
+    // Writing while Home is filtered by a label: the label joins whatever the text names.
+    let entry = h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "ping Lena #work", "labels": ["#Skyframe", "work"] }))).await;
+    assert_eq!(entry["labels"], json!(["skyframe", "work"]));
+    let (status, _) = h.call(Method::POST, "/capture", Some(&h.owner.clone()), Some(json!({ "text": "x", "labels": ["not a label"] }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     let (status, _) = h.call(Method::POST, "/capture", Some(&h.owner.clone()), Some(json!({ "text": "[] #work" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "nothing left for a title");
     let (status, _) = h.call(Method::PATCH, "/settings", Some(&h.owner.clone()), Some(json!({ "timezone": "Mars/Olympus" }))).await;
@@ -772,6 +780,261 @@ async fn home_starts_my_day_at_my_midnight() {
     assert_eq!(home["date"], "2026-12-04");
     let feed: Vec<&str> = home["feed"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap()).collect();
     assert_eq!(feed, ["After my midnight"]);
+}
+
+// ---------------------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------------------
+
+fn encode(q: &str) -> String {
+    q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+async fn search(h: &Harness, token: &str, query: &str) -> Vec<String> {
+    let found = h.ok(Method::GET, &format!("/search?{query}"), token, None).await;
+    found["entries"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test]
+async fn search_finds_words_in_titles_bodies_and_my_margin_notes() {
+    let h = Harness::new();
+    let ci = h.agent("prod-monitor").await;
+    let owner = h.owner.clone();
+    let (_, checkout) = h.post(&ci, json!({ "kind": "report", "key": "a", "title": "Checkout latency is up",
+        "body": "The tax lookup now runs once per line item.", "labels": ["deploys"] })).await;
+    h.post(&owner, json!({ "kind": "task", "title": "Book the passport appointment" })).await;
+    let (_, gone) = h.post(&owner, json!({ "kind": "note", "title": "Checkout idea I deleted" })).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&gone)), &owner, None).await;
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&checkout)), &owner, Some(json!({ "body": "Ask about cache invalidation" }))).await;
+
+    assert_eq!(search(&h, &owner, "q=tax").await, ["Checkout latency is up"], "a word in the body");
+    assert_eq!(search(&h, &owner, "q=invalid").await, ["Checkout latency is up"], "the last word is a prefix, and a note finds its entry");
+    assert_eq!(search(&h, &owner, "q=checkout").await, ["Checkout latency is up"], "deleted entries stay out");
+    assert_eq!(search(&h, &owner, "q=checkout%20tax").await.len(), 1, "every word is required");
+    assert!(search(&h, &owner, "q=checkout%20passport").await.is_empty());
+    assert!(search(&h, &owner, "q=checkout&author=owner").await.is_empty(), "filters apply to the entry found");
+    assert_eq!(search(&h, &owner, "q=checkout&label=deploys&kind=report").await.len(), 1);
+    assert_eq!(search(&h, &owner, "author=owner").await, ["Book the passport appointment"], "no words: just the filters");
+
+    for junk in ["\"", "foo:bar", "-x", "AND", "(", "*", "checkout\" OR \"x"] {
+        let (status, _) = h.call(Method::GET, &format!("/search?q={}", encode(junk)), Some(&owner), None).await;
+        assert_eq!(status, StatusCode::OK, "{junk}");
+    }
+    assert_eq!(search(&h, &ci, "q=passport").await, ["Book the passport appointment"], "agents can search");
+
+    // A note on a deleted entry, and a deleted note, find nothing.
+    let (_, doomed) = h.post(&owner, json!({ "kind": "note", "title": "Short-lived" })).await;
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&doomed)), &owner, Some(json!({ "body": "zebra" }))).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&doomed)), &owner, None).await;
+    assert!(search(&h, &owner, "q=zebra").await.is_empty(), "a note on a deleted entry");
+    let note = h.ok(Method::POST, &format!("/entries/{}/notes", id(&checkout)), &owner, Some(json!({ "body": "giraffe" }))).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&note)), &owner, None).await;
+    assert!(search(&h, &owner, "q=giraffe").await.is_empty(), "a deleted note");
+}
+
+#[tokio::test]
+async fn search_follows_edits_and_restores() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    let (_, e) = h.post(&owner, json!({ "kind": "note", "title": "Old wording" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&e)), &owner, Some(json!({ "title": "New wording" }))).await;
+    assert!(search(&h, &owner, "q=old").await.is_empty());
+    assert_eq!(search(&h, &owner, "q=new").await, ["New wording"]);
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&e)), &owner, None).await;
+    assert!(search(&h, &owner, "q=new").await.is_empty());
+    h.ok(Method::POST, &format!("/entries/{}/restore", id(&e)), &owner, None).await;
+    assert_eq!(search(&h, &owner, "q=new").await, ["New wording"]);
+}
+
+// ---------------------------------------------------------------------------------------
+// Days
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_day_lists_what_happened_in_my_timezone_with_bursts_folded() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    // Auckland is UTC+13 in December: 4 December there runs from 11:00Z on the 3rd.
+    h.ok(Method::PATCH, "/settings", &owner, Some(json!({ "timezone": "Pacific/Auckland" }))).await;
+    let at_ = |t: &str| at(&format!("2026-12-03T{t}:00Z"));
+    h.clock.set(at_("10:30"));
+    h.post(&ci, report("before", "The day before", "none")).await;
+    h.clock.set(at_("11:30"));
+    let (_, rep) = h.post(&ci, report("a", "Report v0", "none")).await;
+    for (t, v) in [("11:40", 1), ("11:45", 2), ("11:50", 3)] {
+        h.clock.set(at_(t));
+        h.post(&ci, report("a", &format!("Report v{v}"), "none")).await;
+    }
+    h.clock.set(at_("12:00"));
+    let note = h.ok(Method::POST, &format!("/entries/{}/notes", id(&rep)), &owner, Some(json!({ "body": "Ask why" }))).await;
+    h.clock.set(at_("12:10"));
+    h.post(&ci, report("a", "Report v4", "none")).await;
+    h.clock.set(at_("12:12"));
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&rep)), &owner, Some(json!({ "title": "Mine" }))).await;
+    h.clock.set(at_("12:14"));
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&note)), &owner, Some(json!({ "body": "Ask why, again" }))).await;
+    h.clock.set(at_("12:20"));
+    let (_, gone) = h.post(&owner, json!({ "kind": "note", "title": "Gone" })).await;
+    h.clock.set(at_("12:30"));
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&gone)), &owner, None).await;
+
+    let day = h.ok(Method::GET, "/days/2026-12-04", &owner, None).await;
+    let rows: Vec<(String, String, usize, bool, bool)> = day["happened"].as_array().unwrap().iter().map(|r| (
+        r["action"].as_str().unwrap().to_string(),
+        r["title"].as_str().unwrap().to_string(),
+        r["events"].as_array().unwrap().len(),
+        r["on_note"].as_bool().unwrap(),
+        r["deleted"].as_bool().unwrap(),
+    )).collect();
+    let row = |a: &str, t: &str, n, note, del| (a.to_string(), t.to_string(), n, note, del);
+    assert_eq!(rows, [
+        row("created", "Mine", 1, false, false),
+        row("edited", "Mine", 3, false, false),
+        row("created", "Mine", 1, true, false),
+        row("edited", "Mine", 1, false, false),
+        row("edited", "Mine", 1, false, false),
+        row("edited", "Mine", 1, true, false),
+        row("created", "Gone", 1, false, true),
+        row("deleted", "Gone", 1, false, true),
+    ], "edits in a row by one author fold; another author, or an edit to my note, starts a new row; rows name the entry as it is now");
+    assert_eq!(day["happened"][2]["entry_id"], id(&rep), "a note's row opens the entry it is on");
+    assert_eq!(day["happened"][2]["events"][0]["entry_id"], id(&note));
+    assert_eq!(day["happened"][1]["at"], "2026-12-03T11:50:00.000Z", "a folded row is at its last edit");
+
+    let before = h.ok(Method::GET, "/days/2026-12-03", &ci, None).await;
+    let titles: Vec<&str> = before["happened"].as_array().unwrap().iter().map(|r| r["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["The day before"], "agents can read days too");
+
+    let month = h.ok(Method::GET, "/calendar?month=2026-12", &owner, None).await;
+    let marked: Vec<&String> = month["days"].as_object().unwrap().keys().collect();
+    assert_eq!(marked, ["2026-12-03", "2026-12-04"], "local days, not UTC ones");
+}
+
+#[tokio::test]
+async fn a_day_ahead_shows_what_is_due_and_what_comes_back() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    h.post(&owner, json!({ "kind": "task", "title": "Open due", "due_on": "2026-12-05" })).await;
+    let (_, done) = h.post(&owner, json!({ "kind": "task", "title": "Done due", "due_on": "2026-12-05" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done)), &owner, Some(json!({ "done": true }))).await;
+    let (_, done_later) = h.post(&owner, json!({ "kind": "task", "title": "Done early", "due_on": "2026-12-06" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done_later)), &owner, Some(json!({ "done": true }))).await;
+    let (_, rep) = h.post(&ci, report("r", "Comes back", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&rep)), &owner, Some(json!({ "until": "2026-12-05T08:00:00Z" }))).await;
+
+    let day = h.ok(Method::GET, "/days/2026-12-05", &owner, None).await;
+    let due: Vec<&str> = day["due"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap()).collect();
+    assert_eq!(due, ["Open due", "Done due"], "open first");
+    assert_eq!(day["returning"][0]["entry"]["title"], "Comes back");
+    assert_eq!(day["returning"][0]["at"], "2026-12-05T08:00:00.000Z");
+    assert_eq!(day["happened"], json!([]));
+
+    let month = h.ok(Method::GET, "/calendar?month=2026-12", &owner, None).await;
+    assert_eq!(month["days"], json!({
+        "2026-12-03": { "happened": true, "ahead": false },
+        "2026-12-05": { "happened": false, "ahead": true },
+    }), "a done task no longer marks its day");
+
+    // Once the snooze has ended it is in that day's feed, not "coming back".
+    h.clock.set(at("2026-12-05T09:00:00Z"));
+    let day = h.ok(Method::GET, "/days/2026-12-05", &owner, None).await;
+    assert_eq!(day["returning"], json!([]));
+
+    for bad in ["/days/2026-13-01", "/days/today", "/calendar?month=2026-13", "/calendar?month=dec"] {
+        assert_eq!(h.call(Method::GET, bad, Some(&owner), None).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_label_narrows_home_days_and_the_calendar() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let (_, work) = h.post(&ci, json!({ "kind": "report", "key": "w", "title": "Work report", "labels": ["work"], "attention": "normal" })).await;
+    h.post(&ci, json!({ "kind": "report", "key": "o", "title": "Other report", "attention": "normal" })).await;
+    let (_, later) = h.post(&ci, json!({ "kind": "report", "key": "l", "title": "Snoozed, unlabelled", "attention": "normal" })).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&later)), &owner, Some(json!({ "until": "2026-12-07T08:00:00Z" }))).await;
+    h.post(&owner, json!({ "kind": "task", "title": "Work task", "labels": ["work"], "due_on": "2026-12-05" })).await;
+    h.post(&owner, json!({ "kind": "task", "title": "Home task", "due_on": "2026-12-06" })).await;
+    // A note of mine on the work report counts as the report's.
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&work)), &owner, Some(json!({ "body": "Margin" }))).await;
+
+    let titles = |list: &Value| -> Vec<String> { list.as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_string()).collect() };
+    let home = h.ok(Method::GET, "/home?label=work", &owner, None).await;
+    assert_eq!(titles(&home["feed"]), ["Work report"]);
+    assert_eq!(titles(&home["tasks"]), ["Work task"]);
+    assert_eq!(titles(&home["upcoming"]), ["Work task"]);
+    assert_eq!(titles(&h.ok(Method::GET, "/home", &owner, None).await["feed"]).len(), 3, "no label, no filter");
+    assert_eq!(h.ok(Method::GET, "/days/2026-12-07", &owner, None).await["returning"].as_array().unwrap().len(), 1);
+    assert_eq!(h.ok(Method::GET, "/days/2026-12-07?label=work", &owner, None).await["returning"], json!([]));
+
+    let day = h.ok(Method::GET, "/days/2026-12-03?label=work", &owner, None).await;
+    let happened: Vec<(&str, &str, bool)> = day["happened"].as_array().unwrap().iter()
+        .map(|r| (r["title"].as_str().unwrap(), r["action"].as_str().unwrap(), r["on_note"].as_bool().unwrap())).collect();
+    assert_eq!(happened, [("Work report", "created", false), ("Work task", "created", false), ("Work report", "created", true)]);
+    let ahead = h.ok(Method::GET, "/days/2026-12-05?label=work", &owner, None).await;
+    assert_eq!(titles(&ahead["due"]), ["Work task"]);
+    assert!(h.ok(Method::GET, "/days/2026-12-06?label=work", &owner, None).await["due"].as_array().unwrap().is_empty());
+
+    let month = h.ok(Method::GET, "/calendar?month=2026-12&label=work", &owner, None).await;
+    let marked: Vec<&String> = month["days"].as_object().unwrap().keys().collect();
+    assert_eq!(marked, ["2026-12-03", "2026-12-05"], "the 6th and 7th have only unlabelled things");
+    let month = h.ok(Method::GET, "/calendar?month=2026-12&label=nothing", &owner, None).await;
+    assert_eq!(month["days"], json!({}));
+}
+
+// ---------------------------------------------------------------------------------------
+// Labels
+// ---------------------------------------------------------------------------------------
+
+async fn label_ids(h: &Harness) -> std::collections::BTreeMap<String, (i64, i64)> {
+    let list = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    list["labels"].as_array().unwrap().iter()
+        .map(|l| (l["name"].as_str().unwrap().to_string(), (l["id"].as_i64().unwrap(), l["count"].as_i64().unwrap())))
+        .collect()
+}
+
+#[tokio::test]
+async fn i_can_rename_and_merge_labels() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let (_, r1) = h.post(&ci, json!({ "kind": "report", "key": "1", "title": "One", "labels": ["deploys", "prod", "prod-env"] })).await;
+    let (_, r2) = h.post(&ci, json!({ "kind": "report", "key": "2", "title": "Two", "labels": ["prod-env"] })).await;
+    let (_, mine) = h.post(&owner, json!({ "kind": "note", "title": "Mine", "labels": ["deploy"] })).await;
+    let ids = label_ids(&h).await;
+    let labels_of = |e: Value| e["labels"].clone();
+
+    // Renaming onto a name in use points at merge.
+    let (status, err) = h.call(Method::PATCH, &format!("/labels/{}", ids["deploy"].0), Some(&owner), Some(json!({ "name": "deploys" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(err.to_string().contains("merge"), "{err}");
+
+    h.ok(Method::POST, &format!("/labels/{}/merge", ids["deploy"].0), &owner, Some(json!({ "into": ids["deploys"].0 }))).await;
+    let merged = h.ok(Method::POST, &format!("/labels/{}/merge", ids["prod-env"].0), &owner, Some(json!({ "into": ids["prod"].0 }))).await;
+    assert_eq!(merged["count"], 2);
+    assert_eq!(labels_of(h.get(id(&r1)).await), json!(["deploys", "prod"]), "an entry with both keeps one");
+    assert_eq!(labels_of(h.get(id(&r2)).await), json!(["prod"]));
+    assert_eq!(labels_of(h.get(id(&mine)).await), json!(["deploys"]));
+
+    let renamed = h.ok(Method::PATCH, &format!("/labels/{}", ids["prod"].0), &owner, Some(json!({ "name": "#Production" }))).await;
+    assert_eq!(renamed["name"], "production", "the same rules as an entry's labels");
+    assert_eq!(labels_of(h.get(id(&r2)).await), json!(["production"]));
+    let ids_after: Vec<String> = label_ids(&h).await.into_keys().collect();
+    assert_eq!(ids_after, ["deploys", "production"]);
+    assert_eq!(h.actions(id(&r1)).await, ["created"], "entry history doesn't record it");
+
+    let label = ids["deploys"].0;
+    for (method, path, body, want) in [
+        (Method::POST, format!("/labels/{label}/merge"), json!({ "into": label }), StatusCode::BAD_REQUEST),
+        (Method::POST, format!("/labels/{label}/merge"), json!({ "into": 999 }), StatusCode::NOT_FOUND),
+        (Method::PATCH, "/labels/999".to_string(), json!({ "name": "x" }), StatusCode::NOT_FOUND),
+        (Method::PATCH, format!("/labels/{label}"), json!({ "name": "has space" }), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(h.call(method.clone(), &path, Some(&owner), Some(body)).await.0, want, "{method} {path}");
+    }
 }
 
 // ---------------------------------------------------------------------------------------

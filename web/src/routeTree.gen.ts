@@ -12,6 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as KeyRouteImport } from './routes/key'
+import { Route as LabelsRouteImport } from './routes/labels'
+import { Route as SearchRouteImport } from './routes/search'
+import { Route as DaysIndexRouteImport } from './routes/days.index'
+import { Route as DaysDateRouteImport } from './routes/days.$date'
 import { Route as EntriesIdRouteImport } from './routes/entries.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +33,26 @@ const KeyRoute = KeyRouteImport.update({
   path: '/key',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabelsRoute = LabelsRouteImport.update({
+  id: '/labels',
+  path: '/labels',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DaysIndexRoute = DaysIndexRouteImport.update({
+  id: '/days/',
+  path: '/days/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DaysDateRoute = DaysDateRouteImport.update({
+  id: '/days/$date',
+  path: '/days/$date',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EntriesIdRoute = EntriesIdRouteImport.update({
   id: '/entries/$id',
   path: '/entries/$id',
@@ -39,34 +63,75 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
+  '/labels': typeof LabelsRoute
+  '/search': typeof SearchRoute
+  '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
+  '/days/': typeof DaysIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
+  '/labels': typeof LabelsRoute
+  '/search': typeof SearchRoute
+  '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
+  '/days': typeof DaysIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
+  '/labels': typeof LabelsRoute
+  '/search': typeof SearchRoute
+  '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
+  '/days/': typeof DaysIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/agents' | '/key' | '/entries/$id'
+  fullPaths:
+    | '/'
+    | '/agents'
+    | '/key'
+    | '/labels'
+    | '/search'
+    | '/days/$date'
+    | '/entries/$id'
+    | '/days/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/agents' | '/key' | '/entries/$id'
-  id: '__root__' | '/' | '/agents' | '/key' | '/entries/$id'
+  to:
+    | '/'
+    | '/agents'
+    | '/key'
+    | '/labels'
+    | '/search'
+    | '/days/$date'
+    | '/entries/$id'
+    | '/days'
+  id:
+    | '__root__'
+    | '/'
+    | '/agents'
+    | '/key'
+    | '/labels'
+    | '/search'
+    | '/days/$date'
+    | '/entries/$id'
+    | '/days/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgentsRoute: typeof AgentsRoute
   KeyRoute: typeof KeyRoute
+  LabelsRoute: typeof LabelsRoute
+  SearchRoute: typeof SearchRoute
+  DaysDateRoute: typeof DaysDateRoute
   EntriesIdRoute: typeof EntriesIdRoute
+  DaysIndexRoute: typeof DaysIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -92,6 +157,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/labels': {
+      id: '/labels'
+      path: '/labels'
+      fullPath: '/labels'
+      preLoaderRoute: typeof LabelsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/days/': {
+      id: '/days/'
+      path: '/days'
+      fullPath: '/days/'
+      preLoaderRoute: typeof DaysIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/days/$date': {
+      id: '/days/$date'
+      path: '/days/$date'
+      fullPath: '/days/$date'
+      preLoaderRoute: typeof DaysDateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/entries/$id': {
       id: '/entries/$id'
       path: '/entries/$id'
@@ -106,7 +199,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentsRoute: AgentsRoute,
   KeyRoute: KeyRoute,
+  LabelsRoute: LabelsRoute,
+  SearchRoute: SearchRoute,
+  DaysDateRoute: DaysDateRoute,
   EntriesIdRoute: EntriesIdRoute,
+  DaysIndexRoute: DaysIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

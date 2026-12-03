@@ -68,6 +68,36 @@ export interface Agent {
   quiet: boolean
 }
 
+/** A line of a day: one event, or back-to-back edits by one author folded together. */
+export interface Happened {
+  entry_id: number
+  title: string
+  deleted: boolean
+  on_note: boolean
+  actor: Author
+  action: Action
+  at: string
+  events: EntryEvent[]
+}
+
+export interface Day {
+  date: string
+  happened: Happened[]
+  due: Entry[]
+  returning: { at: string; entry: Entry }[]
+}
+
+export interface Month {
+  month: string
+  days: Record<string, { happened: boolean; ahead: boolean }>
+}
+
+export interface Label {
+  id: number
+  name: string
+  count: number
+}
+
 export interface Home {
   date: string
   feed: Entry[]

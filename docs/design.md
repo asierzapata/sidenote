@@ -242,12 +242,12 @@ POST   /entries/:id/notes               margin note                    owner
 POST   /entries/:id/read | /unread | /dismiss                          owner
 POST   /entries/:id/snooze              { until }                       owner
 POST   /events/:id/revert                                             owner
-POST   /capture                         { text, dry_run? } → Entry, or the parse with tokens   owner
-GET    /home                            → { date, feed[], tasks[], upcoming[], agents[] }   owner
+POST   /capture                         { text, dry_run?, labels? } → Entry, or the parse with tokens   owner
+GET    /home?label=                     → { date, feed[], tasks[], upcoming[], agents[] }   owner
 PATCH  /settings                        { timezone }                    owner
-GET    /days/:date                      → { events[] } or { due[] }
-GET    /calendar?month=2026-12          → { days: { "2026-12-03": { events, due } } }
-GET    /search?q=
+GET    /days/:date?label=               → { happened[], due[], returning[] }
+GET    /calendar?month=2026-12&label=   → { days: { "2026-12-03": { happened, ahead } } }
+GET    /search?q=&kind=&label=&author=
 GET    /agents   POST /agents   PATCH /agents/:id   POST /agents/:id/rotate   DELETE /agents/:id   owner
 GET    /labels   PATCH /labels/:id   POST /labels/:id/merge            owner (GET for both)
 POST   /push/subscriptions   DELETE /push/subscriptions/:id            owner

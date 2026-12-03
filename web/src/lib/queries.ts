@@ -1,15 +1,68 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type Entry, type EntryDetail, type EntryEvent, type Home, type Parsed, type Rendered } from './api'
+import { api, type Agent, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
 
 export const keys = {
   home: ['home'] as const,
   entry: (id: number) => ['entry', id] as const,
   history: (id: number) => ['history', id] as const,
   agents: ['agents'] as const,
+  day: (date: string) => ['day', date] as const,
+  days: ['day'] as const,
+  month: (month: string) => ['month', month] as const,
+  months: ['month'] as const,
+  search: (q: SearchParams) => ['search', q] as const,
+  labels: ['labels'] as const,
 }
 
-export const useHome = () => useQuery({ queryKey: keys.home, queryFn: () => api<Home>('GET', '/home') })
+export interface SearchParams {
+  q?: string
+  kind?: Kind
+  label?: string
+  author?: string
+}
+
+export const useDay = (date: string, label?: string) =>
+  useQuery({ queryKey: [...keys.day(date), label ?? null], queryFn: () => api<Day>('GET', `/days/${date}${labelQuery(label)}`) })
+
+export const useMonth = (month: string, label?: string) =>
+  useQuery({
+    queryKey: [...keys.month(month), label ?? null],
+    queryFn: () => api<Month>('GET', `/calendar?month=${month}${labelQuery(label, '&')}`),
+  })
+
+export const useSearch = (params: SearchParams) =>
+  useQuery({
+    queryKey: keys.search(params),
+    queryFn: async () => {
+      const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
+      return (await api<{ entries: Entry[] }>('GET', `/search?${query}`)).entries
+    },
+    // Keep the last results on screen while the next query loads, so typing doesn't flash.
+    placeholderData: (previous) => previous,
+  })
+
+export const useLabels = () =>
+  useQuery({ queryKey: keys.labels, queryFn: async () => (await api<{ labels: Label[] }>('GET', '/labels')).labels })
+
+/** Renaming or merging a label changes how entries everywhere read, so everything refetches. */
+export function useLabelAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (a: { kind: 'rename'; id: number; name: string } | { kind: 'merge'; id: number; into: number }) =>
+      a.kind === 'rename'
+        ? api<Label>('PATCH', `/labels/${a.id}`, { name: a.name })
+        : api<Label>('POST', `/labels/${a.id}/merge`, { into: a.into }),
+    onSuccess: () => client.invalidateQueries(),
+  })
+}
+
+/** `?label=work` on a path, or nothing. */
+const labelQuery = (label?: string, join = '?') => (label ? `${join}label=${encodeURIComponent(label)}` : '')
+
+/** Home, or only what carries `label`. Unfiltered Home also drives the urgent modal. */
+export const useHome = (label?: string) =>
+  useQuery({ queryKey: [...keys.home, label ?? null], queryFn: () => api<Home>('GET', `/home${labelQuery(label)}`) })
 
 export const useEntry = (id: number) =>
   useQuery({ queryKey: keys.entry(id), queryFn: () => api<EntryDetail>('GET', `/entries/${id}`) })
@@ -27,7 +80,7 @@ export const useAgents = () =>
  * next visit or focus refetches and settles the order. */
 export function applyEntry(client: QueryClient, entry: Entry) {
   const swap = (list: Entry[]) => list.map((e) => (e.id === entry.id ? { ...e, ...entry } : e))
-  client.setQueryData<Home>(keys.home, (old) =>
+  client.setQueriesData<Home>({ queryKey: keys.home }, (old) =>
     old ? { ...old, feed: swap(old.feed), tasks: swap(old.tasks), upcoming: swap(old.upcoming) } : old,
   )
   client.setQueryData<EntryDetail>(keys.entry(entry.id), (old) => (old ? { ...old, ...entry } : old))
@@ -38,6 +91,10 @@ export function applyEntry(client: QueryClient, entry: Entry) {
   }
   client.invalidateQueries({ queryKey: keys.home, refetchType: 'none' })
   client.invalidateQueries({ queryKey: keys.history(entry.id) })
+  // Days and the month grid are derived from history and due dates; refetch when next shown.
+  client.invalidateQueries({ queryKey: keys.days, refetchType: 'none' })
+  client.invalidateQueries({ queryKey: keys.months, refetchType: 'none' })
+  client.setQueriesData<Entry[]>({ queryKey: ['search'] }, (old) => (old ? swap(old) : old))
 }
 
 export type EntryAction =
@@ -83,7 +140,8 @@ export function useDelete() {
 export function useCapture() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (text: string) => api<Entry>('POST', '/capture', { text }),
+    mutationFn: ({ text, label }: { text: string; label?: string }) =>
+      api<Entry>('POST', '/capture', { text, labels: label ? [label] : [] }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.home }),
   })
 }

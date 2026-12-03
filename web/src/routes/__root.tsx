@@ -3,11 +3,12 @@ import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRou
 import { useEffect, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
-import { Plus } from '../components/Icons'
+import { Plus, Search } from '../components/Icons'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { forgetKey, ownerKey, useOwnerKey } from '../lib/auth'
+import { useKeys } from '../lib/keyboard'
 import { keys, useHome } from '../lib/queries'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -57,11 +58,17 @@ function SignedIn() {
   useTimezoneSync()
   const { data } = useHome()
   const path = useRouterState({ select: (s) => s.location.pathname })
+  // The label filter follows me between Home and Days.
+  const label = useRouterState({ select: (s) => (s.location.search as { label?: string }).label })
   const [capturing, setCapturing] = useState(false)
   const urgentElsewhere = path !== '/' && urgentWaiting(data?.feed)
 
+  const navigate = useNavigate()
+  useKeys({ '/': () => navigate({ to: '/search' }) })
+
   const tabs = [
     { to: '/' as const, label: 'Home', dot: urgentElsewhere },
+    { to: '/days' as const, label: 'Days', dot: false },
     { to: '/agents' as const, label: 'Agents', dot: false },
   ]
 
@@ -72,12 +79,17 @@ function SignedIn() {
           <Link to="/" className="wordmark">Sidenote</Link>
           <nav className="tabs" aria-label="Sections">
             {tabs.map((t) => (
-              <Link key={t.to} to={t.to} className="tab" activeOptions={{ exact: t.to === '/' }}>
+              <Link key={t.to} to={t.to} search={t.to === '/agents' ? {} : { label }} className="tab" activeOptions={{ exact: t.to === '/', includeSearch: false }}>
                 {t.label}
                 {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
               </Link>
             ))}
           </nav>
+          <Link to="/search" className="ghost topbar-search" aria-label="Search">
+            <Search />
+            <span className="topbar-search-label">Search</span>
+            <kbd className="kbd">/</kbd>
+          </Link>
           <button
             type="button"
             className="ghost topbar-signout"
@@ -94,7 +106,7 @@ function SignedIn() {
 
       <nav className="tabbar" aria-label="Sections">
         {tabs.map((t) => (
-          <Link key={t.to} to={t.to} className="tabbar-item" activeOptions={{ exact: t.to === '/' }}>
+          <Link key={t.to} to={t.to} search={t.to === '/agents' ? {} : { label }} className="tabbar-item" activeOptions={{ exact: t.to === '/', includeSearch: false }}>
             {t.label}
             {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
           </Link>
@@ -108,7 +120,7 @@ function SignedIn() {
         <>
           <div className="sheet-backdrop" onClick={() => setCapturing(false)} aria-hidden="true" />
           <div className="sheet" role="dialog" aria-label="Write something down" onKeyDown={(e) => e.key === 'Escape' && setCapturing(false)}>
-            <CaptureLine autoFocus onSaved={() => setCapturing(false)} />
+            <CaptureLine autoFocus label={label} onSaved={() => setCapturing(false)} />
           </div>
         </>
       )}

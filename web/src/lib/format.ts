@@ -1,4 +1,4 @@
-import type { Author, Entry } from './api'
+import type { Author, Entry, EntryEvent } from './api'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -77,3 +77,60 @@ export function snippet(body: string) {
 }
 
 export const isUnread = (e: Entry) => e.author.kind !== 'owner' && !e.read_at
+
+const FIELD_NAMES: Record<string, string> = {
+  title: 'the title',
+  body: 'the body',
+  labels: 'the labels',
+  due_on: 'the due date',
+  kind: 'the kind',
+  attention: 'its attention',
+  owner_attention: 'your flag',
+}
+
+/** What an event did, as the history and Days say it: "changed the title". */
+export function describe(e: EntryEvent): string {
+  const after = e.after ?? {}
+  switch (e.action) {
+    case 'created':
+      return 'wrote this'
+    case 'edited': {
+      const fields = Object.keys(after).map((f) => FIELD_NAMES[f]).filter(Boolean)
+      return fields.length ? `changed ${fields.join(', ')}` : 'edited this'
+    }
+    case 'completed':
+      return 'completed it'
+    case 'reopened':
+      return 'reopened it'
+    case 'raised': {
+      const level = (after.attention ?? after.owner_attention) as string | undefined
+      return level === 'urgent' ? 'raised it to urgent' : 'asked for your attention'
+    }
+    case 'dismissed':
+      return 'dismissed it'
+    case 'snoozed':
+      return typeof after.snoozed_until === 'string' ? `snoozed it until ${when(after.snoozed_until)}` : 'snoozed it'
+    case 'reverted':
+      return 'reverted a change'
+    case 'deleted':
+      return 'deleted it'
+    case 'restored':
+      return 'restored it'
+  }
+}
+
+/** Created, deleted and restored are undone by deleting or restoring, not by revert. */
+export const revertable = (e: EntryEvent) => !['created', 'deleted', 'restored'].includes(e.action)
+
+/** "2026-12" as "December 2026". */
+export const monthName = (month: string) => {
+  const d = dayDate(`${month}-01`)
+  return `${LONG_MONTHS[d.getMonth()]!} ${d.getFullYear()}`
+}
+
+/** "2026-12" moved by some months: "2027-01". */
+export const addMonths = (month: string, n: number) => {
+  const d = dayDate(`${month}-01`)
+  d.setMonth(d.getMonth() + n)
+  return localDay(d).slice(0, 7)
+}

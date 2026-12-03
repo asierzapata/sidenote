@@ -10,7 +10,10 @@ use rusqlite_migration::{M, Migrations};
 use crate::error::ApiError;
 
 fn migrations() -> Migrations<'static> {
-    Migrations::new(vec![M::up(include_str!("../migrations/001_init.sql"))])
+    Migrations::new(vec![
+        M::up(include_str!("../migrations/001_init.sql")),
+        M::up(include_str!("../migrations/002_search.sql")),
+    ])
 }
 
 /// One connection behind a mutex. SQLite serializes writes anyway, and one person plus a

@@ -88,6 +88,41 @@ Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`
 
 `{"events": [...]}`, oldest first. Each event has `actor` (same shape as `author`), `action` (`created`, `edited`, `completed`, `reopened`, `raised`, `dismissed`, `snoozed`, `reverted`, `deleted` or `restored`), `before` and `after` with the fields that changed, and `at`.
 
+### `GET /search`
+
+Full text over titles and bodies, and over your owner's margin notes (a match in a note returns the entry it's on). Best match first, up to `limit` (1 to 200, default 50). All parameters are optional:
+
+- `q`: words; every one has to appear, and the last also matches as the start of a word. Punctuation is ignored.
+- `kind`, `label`, `author`: as for `GET /entries`.
+
+Without `q`, the newest entries that pass the filters. Returns `{"entries": [...]}`. Search before you post something that might already be here.
+
+## Days
+
+Days are calendar days in your owner's timezone, like `2026-12-03`.
+
+### `GET /days/{date}`
+
+```json
+{
+  "date": "2026-12-03",
+  "happened": [{ "entry_id": 42, "title": "…", "deleted": false, "on_note": false,
+                 "actor": {…}, "action": "edited", "at": "…", "events": [{…}, {…}] }],
+  "due": [Entry, …],
+  "returning": [{ "at": "2026-12-03T08:00:00.000Z", "entry": Entry }]
+}
+```
+
+- `happened`: what was written or changed that day, in order of time. Back-to-back edits by one author to one entry are folded into one row whose `events` has each of them. An event on a margin note shows on its entry, with `on_note: true`. `title` is the entry's title now.
+- `due`: tasks due that day, open ones first.
+- `returning`: snoozes that end that day and haven't ended yet.
+
+Add `?label=skyframe` to see only entries with that label. A row for a margin note counts the label of its entry.
+
+### `GET /calendar?month=2026-12`
+
+`{"month": "2026-12", "days": {"2026-12-03": {"happened": true, "ahead": false}}}`. Only days with something are listed. `ahead` means an open task is due or a snooze ends that day. `&label=` narrows it the same way as a day.
+
 ### Owner only
 
 - `DELETE /entries/{id}` and `POST /entries/{id}/restore`
@@ -95,10 +130,11 @@ Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`
 - `POST /entries/{id}/read`, `/unread`, `/dismiss`
 - `POST /entries/{id}/snooze` with `{"until": "2026-12-04T08:00:00+01:00"}`
 - `POST /events/{id}/revert`: puts back the fields that event changed.
-- `GET /home`, `POST /capture`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
+- `GET /home?label=`, `POST /capture`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
 
 ## Other
 
 - `GET /me`: `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3"}`, or `{"kind": "owner", "timezone": "Europe/Madrid"}`. Use it to check a token.
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
+- `PATCH /labels/{id}` with `{"name": "..."}` and `POST /labels/{id}/merge` with `{"into": 2}` (owner): rename a label on every entry, or move its entries to another label and remove it. Renaming onto a name in use answers `400`; merge instead. Entry history doesn't record either.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.

@@ -39,8 +39,15 @@ function remove(text: string, token: Token) {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-export const CaptureLine = forwardRef<HTMLTextAreaElement, { onSaved?: () => void; autoFocus?: boolean }>(
-  function CaptureLine({ onSaved, autoFocus }, ref) {
+type Props = {
+  onSaved?: () => void
+  autoFocus?: boolean
+  /** The label the screen is filtered by. What I write here gets it too, so it stays in view. */
+  label?: string
+}
+
+export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
+  function CaptureLine({ onSaved, autoFocus, label }, ref) {
     const [draft, setDraft] = useState('')
     const [parsed, setParsed] = useState<Parsed | null>(null)
     const capture = useCapture()
@@ -73,7 +80,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, { onSaved?: () => voi
 
     function save() {
       if (!draft.trim() || capture.isPending) return
-      capture.mutate(draft, {
+      capture.mutate({ text: draft, label }, {
         onSuccess: (entry) => {
           setDraft('')
           setParsed(null)
@@ -85,6 +92,8 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, { onSaved?: () => voi
     }
 
     const tokens = parsed?.tokens ?? []
+    // The filter's label, unless the text already names it.
+    const filtered = label && draft.trim() && !parsed?.labels.includes(label) ? label : null
 
     return (
       <div className="capture">
@@ -116,9 +125,14 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, { onSaved?: () => voi
           />
           {draft ? <span className="capture-hint">Enter ↵</span> : <kbd className="capture-key">N</kbd>}
         </div>
-        {parsed && tokens.length > 0 && (
+        {((parsed && tokens.length > 0) || filtered) && (
           <div className="chips">
-            {tokens.map((t, i) => (
+            {filtered && (
+              <span className="chip" data-kind="filter" title="From the label filter">
+                #{filtered}
+              </span>
+            )}
+            {parsed && tokens.map((t, i) => (
               <button
                 key={`${t.kind}-${t.text}-${i}`}
                 type="button"

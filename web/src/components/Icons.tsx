@@ -23,3 +23,7 @@ export const Chevron = ({ open }: { open: boolean }) => (
     <path d="M6 9l6 6 6-6" />
   </svg>
 )
+
+export const Search = () => (
+  <svg {...base} width={16} height={16}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+)

@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::AppState;
 use crate::agents::{self, AgentPatch};
+use crate::days;
 use crate::auth::{Actor, Caller, Owner};
 use crate::db::stamp;
 use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
@@ -35,7 +36,12 @@ pub fn router() -> Router<AppState> {
         .route("/entries/{id}/dismiss", post(dismiss))
         .route("/entries/{id}/snooze", post(snooze))
         .route("/events/{id}/revert", post(revert))
+        .route("/search", get(search))
+        .route("/days/{date}", get(day))
+        .route("/calendar", get(calendar))
         .route("/labels", get(list_labels))
+        .route("/labels/{id}", axum::routing::patch(rename_label))
+        .route("/labels/{id}/merge", post(merge_label))
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
@@ -178,11 +184,19 @@ struct HomeView {
     agents: Vec<agents::Agent>,
 }
 
-async fn home(Owner(caller): Owner) -> Result<Json<HomeView>, ApiError> {
+/// `?label=work` narrows Home, Days and the calendar to what carries it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LabelFilter {
+    label: Option<String>,
+}
+
+async fn home(Owner(caller): Owner, Query(f): Query<LabelFilter>) -> Result<Json<HomeView>, ApiError> {
     let view = caller
-        .call(|conn, _, now| {
+        .call(move |conn, _, now| {
             let today = settings::today(now, settings::timezone(conn)?);
-            Ok(HomeView { home: entries::home(conn, now, &today)?, agents: agents::list(conn, now)?, date: today.date })
+            let home = entries::home(conn, now, &today, f.label.as_deref())?;
+            Ok(HomeView { home, agents: agents::list(conn, now)?, date: today.date })
         })
         .await?;
     Ok(Json(view))
@@ -195,22 +209,30 @@ struct CaptureInput {
     /// Parse without saving, for the chips under the capture line.
     #[serde(default)]
     dry_run: bool,
+    /// Labels to add to what the text names: the label Home is filtered by.
+    #[serde(default)]
+    labels: Vec<String>,
 }
 
 async fn capture(Owner(caller): Owner, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
     let text = body(input.text)?;
     let dry_run = input.dry_run;
+    let extra = labels(input.labels)?;
     let parsed = caller
         .call(move |conn, _, now| Ok(capture::parse(&text, settings::local_date(now, settings::timezone(conn)?))))
         .await?;
     if dry_run {
         return Ok(Json(parsed).into_response());
     }
+    let mut all = parsed.labels;
+    all.extend(extra);
+    all.sort();
+    all.dedup();
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,
         body: parsed.body,
-        labels: parsed.labels,
+        labels: all,
         due_on: parsed.due_on,
         attention: parsed.attention,
     };
@@ -370,9 +392,68 @@ async fn revert(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>
     Ok(Json(caller.call(move |conn, _, now| entries::revert(conn, now, id)).await?))
 }
 
+fn date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
+    chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").or_else(|_| bad("dates look like 2026-12-03"))
+}
+
+async fn day(caller: Caller, Path(raw): Path<String>, Query(f): Query<LabelFilter>) -> Result<Json<days::Day>, ApiError> {
+    let date = date(&raw)?;
+    let day = caller.call(move |conn, _, now| days::day(conn, now, settings::timezone(conn)?, date, f.label.as_deref())).await?;
+    Ok(Json(day))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CalendarQuery {
+    month: String,
+    label: Option<String>,
+}
+
+async fn calendar(caller: Caller, Query(q): Query<CalendarQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let first = date(&format!("{}-01", q.month)).or_else(|_| bad("months look like 2026-12"))?;
+    let days = caller
+        .call(move |conn, _, now| days::calendar(conn, now, settings::timezone(conn)?, first, q.label.as_deref()))
+        .await?;
+    Ok(Json(json!({ "month": q.month, "days": days })))
+}
+
+async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let entries = caller.call(move |conn, _, now| entries::search(conn, now, &query)).await?;
+    Ok(Json(json!({ "entries": entries })))
+}
+
 async fn list_labels(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
     let labels = caller.call(|conn, _, _| entries::labels(conn)).await?;
     Ok(Json(json!({ "labels": labels })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LabelRename {
+    name: String,
+}
+
+async fn rename_label(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<LabelRename>,
+) -> Result<Json<entries::Label>, ApiError> {
+    let name = labels(vec![input.name])?.remove(0);
+    Ok(Json(caller.call(move |conn, _, _| entries::rename_label(conn, id, &name)).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LabelMerge {
+    into: i64,
+}
+
+async fn merge_label(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<LabelMerge>,
+) -> Result<Json<entries::Label>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, _| entries::merge_label(conn, id, input.into)).await?))
 }
 
 // ---------------------------------------------------------------------------------------

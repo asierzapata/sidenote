@@ -38,6 +38,12 @@ pub fn today(now: &str, tz: Tz) -> Today {
     }
 }
 
+/// A local day as a UTC range: its midnight, and the next day's.
+pub fn bounds(date: NaiveDate, tz: Tz) -> (String, String) {
+    let next = date.checked_add_days(Days::new(1)).expect("a day after this one exists");
+    (midnight(date, tz), midnight(next, tz))
+}
+
 /// The first instant of a local day, in UTC. A day that starts inside a DST gap starts at
 /// the earliest time that exists.
 fn midnight(date: NaiveDate, tz: Tz) -> String {
