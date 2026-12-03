@@ -1,54 +1,96 @@
-// The one way the web app talks to the server. Types mirror src/store.rs and src/api.rs.
+// The one way the web app talks to the server. Types mirror src/entries.rs, src/agents.rs
+// and src/api.rs.
 
-import { activeSpace, forgetSpace } from './spaces'
+import { forgetKey, ownerKey } from './auth'
 
-export type ItemType = 'brief' | 'report' | 'todo' | 'question'
-export type Status = 'new' | 'read' | 'done'
+export type Kind = 'note' | 'task' | 'report'
+export type Level = 'none' | 'normal' | 'urgent'
 
-export interface Item {
+export type Author =
+  | { kind: 'owner' }
+  | { kind: 'agent'; id: number; name: string; color: string }
+  | { kind: 'system' }
+
+export interface Entry {
   id: number
+  kind: Kind
   title: string
   body: string
-  type: ItemType
-  source: string
-  date: string
-  status: Status
-  needs_action: boolean
-  link: string | null
+  author: Author
+  key: string | null
+  parent_id: number | null
+  labels: string[]
+  due_on: string | null
+  done_at: string | null
+  /** The level it asks at: the higher of the agents' and mine. */
+  attention: Level
+  agent_attention: Level
+  owner_attention: Level
+  asking: boolean
+  dismissed_at: string | null
+  snoozed_until: string | null
+  read_at: string | null
+  edited_since_read: boolean
+  surfaced_at: string
   created_at: string
   updated_at: string
 }
 
-export interface Note {
-  id: number
-  body: string
+export interface Rendered extends Entry {
   body_html: string
-  item_id: number | null
-  created_at: string
 }
 
-export interface ItemDetail extends Item {
-  body_html: string
-  notes?: Note[]
+export interface EntryDetail extends Rendered {
+  notes: Rendered[]
 }
 
-export interface Task {
+export type Action =
+  | 'created' | 'edited' | 'completed' | 'reopened' | 'raised'
+  | 'dismissed' | 'snoozed' | 'reverted' | 'deleted' | 'restored'
+
+export interface EntryEvent {
   id: number
-  title: string
-  item_id: number | null
-  created_at: string
+  entry_id: number
+  actor: Author
+  action: Action
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  at: string
 }
 
-export interface Today {
-  needs_action: Item[]
-  new_by_source: { source: string; items: Item[] }[]
-  open_tasks: Task[]
-}
-
-export interface SpaceInfo {
+export interface Agent {
+  id: number
   name: string
-  role: 'owner' | 'agent'
+  color: string
+  expected_interval_minutes: number | null
+  last_seen_at: string | null
+  created_at: string
+  quiet: boolean
 }
+
+export interface Home {
+  date: string
+  feed: Entry[]
+  tasks: Entry[]
+  upcoming: Entry[]
+  agents: Agent[]
+}
+
+export interface Token {
+  kind: 'task' | 'attention' | 'label' | 'due'
+  text: string
+}
+
+export interface Parsed {
+  kind: Kind
+  title: string
+  labels: string[]
+  due_on: string | null
+  attention: Level
+  tokens: Token[]
+}
+
+export type Me = { kind: 'owner'; timezone: string } | { kind: 'agent'; id: number; name: string; color: string }
 
 export class ApiError extends Error {
   constructor(
@@ -77,23 +119,24 @@ async function request<T>(method: string, path: string, key: string, body?: unkn
     const payload = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
     throw new ApiError(res.status, payload?.error?.message ?? res.statusText)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
-/** Calls the API with the active space's key. A 401 means the key was rekeyed or is
- * gone, so the browser forgets it and the app returns to the key screen. */
+/** Calls the API with the owner key. A 401 means the key was replaced, so the browser
+ * forgets it and the app returns to the key screen. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const space = activeSpace()
-  if (!space) throw new ApiError(401, 'No space selected')
+  const key = ownerKey()
+  if (!key) throw new ApiError(401, 'Signed out')
   try {
-    return await request<T>(method, path, space.key, body)
+    return await request<T>(method, path, key, body)
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) forgetSpace(space.name)
+    if (e instanceof ApiError && e.status === 401) forgetKey()
     throw e
   }
 }
 
 /** Checks a key before it is saved. */
 export function checkKey(key: string) {
-  return request<SpaceInfo>('GET', '/space', key)
+  return request<Me>('GET', '/me', key)
 }

@@ -107,6 +107,9 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, format!("/entries/{entry}/dismiss"), None),
         (Method::POST, format!("/entries/{entry}/snooze"), Some(json!({ "until": "2027-01-01T08:00:00Z" }))),
         (Method::POST, format!("/events/{event}/revert"), None),
+        (Method::GET, "/home".into(), None),
+        (Method::POST, "/capture".into(), Some(json!({ "text": "x" }))),
+        (Method::PATCH, "/settings".into(), Some(json!({ "timezone": "Europe/Madrid" }))),
         (Method::GET, "/agents".into(), None),
         (Method::POST, "/agents".into(), Some(json!({ "name": "sneaky" }))),
         (Method::PATCH, format!("/agents/{agent}"), Some(json!({ "name": "renamed" }))),
@@ -165,7 +168,7 @@ async fn init_runs_once_and_rekey_replaces_the_owner_key() {
     assert!(admin::init(&h.db).is_err(), "a second init must not replace the key");
     let new_key = admin::rekey_owner(&h.db).unwrap();
     assert_eq!(h.call(Method::GET, "/me", Some(&h.owner.clone()), None).await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(h.ok(Method::GET, "/me", &new_key, None).await, json!({ "kind": "owner" }));
+    assert_eq!(h.ok(Method::GET, "/me", &new_key, None).await["kind"], "owner");
 }
 
 #[tokio::test]
@@ -655,6 +658,84 @@ async fn lists_filter_by_kind_label_author_and_page_newest_first() {
 
     let labels = h.ok(Method::GET, "/labels", &token, None).await;
     assert_eq!(labels["labels"], json!([{ "id": 1, "name": "home", "count": 1 }, { "id": 2, "name": "work", "count": 2 }]));
+}
+
+// ---------------------------------------------------------------------------------------
+// Capture and Home
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn capture_reads_the_grammar_in_my_timezone() {
+    let h = Harness::new();
+    // 12:00 UTC is already Friday 01:00 in Auckland.
+    h.clock.set(at("2026-12-03T12:00:00Z"));
+    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "timezone": "Pacific/Auckland" }))).await;
+    assert_eq!(h.ok(Method::GET, "/me", &h.owner, None).await["timezone"], "Pacific/Auckland");
+
+    let preview = h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "! [] call Lena #Work today", "dry_run": true }))).await;
+    assert_eq!(preview["due_on"], "2026-12-04");
+    assert_eq!(preview["tokens"].as_array().unwrap().len(), 4);
+    assert_eq!(h.ok(Method::GET, "/entries", &h.owner, None).await["entries"], json!([]), "a dry run saves nothing");
+
+    let (status, entry) = h.call(Method::POST, "/capture", Some(&h.owner.clone()), Some(json!({ "text": "! [] call Lena #Work today\nabout the RFC" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!((entry["kind"].clone(), entry["title"].clone(), entry["body"].clone()), (json!("task"), json!("call Lena"), json!("about the RFC")));
+    assert_eq!((entry["labels"].clone(), entry["due_on"].clone(), entry["owner_attention"].clone()), (json!(["work"]), json!("2026-12-04"), json!("normal")));
+
+    let (status, _) = h.call(Method::POST, "/capture", Some(&h.owner.clone()), Some(json!({ "text": "[] #work" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "nothing left for a title");
+    let (status, _) = h.call(Method::PATCH, "/settings", Some(&h.owner.clone()), Some(json!({ "timezone": "Mars/Olympus" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn home_shows_today_and_whatever_still_asks() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    // Yesterday: one quiet report, one that asks, one snoozed until 08:00 today.
+    h.clock.set(at("2026-12-02T10:00:00Z"));
+    h.post(&ci, report("old-quiet", "Old quiet", "none")).await;
+    h.post(&ci, report("old-asking", "Old asking", "normal")).await;
+    let (_, snoozed) = h.post(&ci, report("old-snoozed", "Old snoozed", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&snoozed)), &owner, Some(json!({ "until": "2026-12-03T08:00:00Z" }))).await;
+    let (_, later) = h.post(&ci, report("later", "Back tomorrow", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&later)), &owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+
+    // Today.
+    h.clock.set(at(T0));
+    h.post(&ci, report("new-quiet", "New quiet", "none")).await;
+    h.post(&owner, json!({ "kind": "task", "title": "Quiet task", "due_on": "2026-12-06" })).await;
+    h.post(&owner, json!({ "kind": "task", "title": "Asking task", "attention": "normal" })).await;
+    let (_, done) = h.post(&owner, json!({ "kind": "task", "title": "Done today" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done)), &owner, Some(json!({ "done": true }))).await;
+
+    let home = h.ok(Method::GET, "/home", &owner, None).await;
+    let titles = |list: &Value| -> Vec<String> { list.as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap().to_string()).collect() };
+    assert_eq!(home["date"], "2026-12-03");
+    assert_eq!(titles(&home["feed"]), ["Asking task", "New quiet", "Old snoozed", "Old asking"]);
+    assert_eq!(home["feed"][2]["surfaced_at"], "2026-12-03T08:00:00.000Z", "a snooze that ended surfaces at its end");
+    assert_eq!(titles(&home["tasks"]), ["Quiet task", "Asking task", "Done today"]);
+    assert_eq!(titles(&home["upcoming"]), ["Back tomorrow", "Quiet task"]);
+    assert_eq!(home["agents"][0]["name"], "ci");
+}
+
+#[tokio::test]
+async fn home_starts_my_day_at_my_midnight() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    // Auckland is UTC+13 in December: 11:00Z is midnight there.
+    h.ok(Method::PATCH, "/settings", &owner, Some(json!({ "timezone": "Pacific/Auckland" }))).await;
+    h.clock.set(at("2026-12-03T10:30:00Z"));
+    h.post(&ci, report("before", "Before my midnight", "none")).await;
+    h.clock.set(at("2026-12-03T11:30:00Z"));
+    h.post(&ci, report("after", "After my midnight", "none")).await;
+
+    let home = h.ok(Method::GET, "/home", &owner, None).await;
+    assert_eq!(home["date"], "2026-12-04");
+    let feed: Vec<&str> = home["feed"].as_array().unwrap().iter().map(|e| e["title"].as_str().unwrap()).collect();
+    assert_eq!(feed, ["After my midnight"]);
 }
 
 // ---------------------------------------------------------------------------------------

@@ -166,7 +166,7 @@ pub struct Content {
 }
 
 /// An entry as the API shows it, with the derived fields worked out for `now`.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Entry {
     pub id: i64,
     pub kind: Kind,
@@ -876,4 +876,82 @@ pub fn labels(conn: &Connection) -> Result<Vec<Label>, ApiError> {
     )?;
     let rows = stmt.query_map([], |row| Ok(Label { id: row.get(0)?, name: row.get(1)?, count: row.get(2)? }))?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+// ---------------------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------------------
+
+/// The bounds of Home, as UTC stamps worked out from my timezone.
+pub struct Today {
+    /// Local midnight today.
+    pub start: String,
+    /// Local midnight a week from today: the end of "Coming up".
+    pub week_end: String,
+    pub date: String,
+    pub week_end_date: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Home {
+    /// What surfaced today, plus anything still asking from earlier, newest first.
+    pub feed: Vec<Entry>,
+    /// Open tasks, soonest due first, then tasks done today.
+    pub tasks: Vec<Entry>,
+    /// Snoozes ending and tasks falling due in the next week, soonest first.
+    pub upcoming: Vec<Entry>,
+}
+
+pub fn home(conn: &Connection, now: &str, today: &Today) -> Result<Home, ApiError> {
+    // A loose filter in SQL; the rules themselves are State::asking, applied in Rust.
+    let mut stmt = conn.prepare(&format!(
+        "{SELECT}
+         WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
+           AND (e.surfaced_at >= ?1 OR e.snoozed_until >= ?1 OR e.due_on IS NOT NULL
+                OR (e.kind = 'task' AND (e.done_at IS NULL OR e.done_at >= ?1))
+                OR (e.dismissed_at IS NULL AND (e.attention != 'none' OR e.owner_attention != 'none')))"
+    ))?;
+    let entries: Vec<Entry> =
+        stmt.query_map(params![today.start], stored_from_row)?.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?;
+
+    let surfaced_today = |e: &Entry| e.surfaced_at.as_str() >= today.start.as_str();
+    let mut feed: Vec<Entry> = entries
+        .iter()
+        .filter(|e| e.asking || (surfaced_today(e) && (e.kind != Kind::Task || e.attention != Level::None)))
+        .cloned()
+        .collect();
+    feed.sort_by(|a, b| b.surfaced_at.cmp(&a.surfaced_at).then(b.id.cmp(&a.id)));
+
+    let mut tasks: Vec<Entry> = entries
+        .iter()
+        .filter(|e| e.kind == Kind::Task && e.done_at.as_deref().is_none_or(|d| d >= today.start.as_str()))
+        .cloned()
+        .collect();
+    let due = |e: &Entry| e.due_on.clone().unwrap_or_else(|| "9999".into());
+    tasks.sort_by(|a, b| {
+        a.done_at.is_some().cmp(&b.done_at.is_some()).then(due(a).cmp(&due(b))).then(a.id.cmp(&b.id))
+    });
+
+    // Sorted by when each comes up: the snooze's end, or the due day.
+    let mut upcoming: Vec<(String, Entry)> = entries
+        .into_iter()
+        .filter_map(|e| {
+            let at = match (&e.snoozed_until, &e.due_on) {
+                (Some(until), _) if until.as_str() < today.week_end.as_str() => until.clone(),
+                (None, Some(day))
+                    if e.kind == Kind::Task
+                        && e.done_at.is_none()
+                        && day.as_str() > today.date.as_str()
+                        && day.as_str() < today.week_end_date.as_str() =>
+                {
+                    day.clone()
+                }
+                _ => return None,
+            };
+            Some((at, e))
+        })
+        .collect();
+    upcoming.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
+
+    Ok(Home { feed, tasks, upcoming: upcoming.into_iter().map(|(_, e)| e).collect() })
 }

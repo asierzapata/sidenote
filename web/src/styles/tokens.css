@@ -24,6 +24,13 @@
   --color-danger: #b42d1b;
   --color-danger-muted: rgba(180, 45, 27, 0.12);
   --color-positive: #2f7d55;
+  /* Amber means "needs you" and nothing else. Red (danger) is urgent. */
+  --color-needs: #9a5f07;
+  --color-needs-mark: #c27c0e;
+  --color-needs-muted: rgba(194, 124, 14, 0.08);
+  --color-needs-line: rgba(194, 124, 14, 0.35);
+  --color-urgent-line: rgba(180, 45, 27, 0.35);
+  --color-scrim: rgba(22, 21, 15, 0.32);
 
   /* Fonts: Skyframe uses the system font (SF Pro) and SF Mono */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -121,6 +128,12 @@
     --color-danger: #ff6a5c;
     --color-danger-muted: rgba(255, 106, 92, 0.14);
     --color-positive: #7ccb9e;
+    --color-needs: #f2b54a;
+    --color-needs-mark: #f2a93b;
+    --color-needs-muted: rgba(242, 169, 59, 0.1);
+    --color-needs-line: rgba(242, 169, 59, 0.4);
+    --color-urgent-line: rgba(255, 106, 92, 0.4);
+    --color-scrim: rgba(0, 0, 0, 0.6);
 
     /* Skyframe tints the shadow with `text`, so in dark it is a faint light edge. */
     --shadow-raised: 0 4px 16px rgba(242, 240, 235, 0.12);

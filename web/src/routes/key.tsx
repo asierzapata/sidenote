@@ -2,13 +2,12 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { ApiError, checkKey } from '../lib/api'
-import { saveSpace, useSpaces } from '../lib/spaces'
+import { saveKey } from '../lib/auth'
 
 export const Route = createFileRoute('/key')({ component: KeyScreen })
 
 function KeyScreen() {
   const navigate = useNavigate()
-  const { spaces } = useSpaces()
   const [key, setKey] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -20,15 +19,15 @@ function KeyScreen() {
     setChecking(true)
     setError(null)
     try {
-      const space = await checkKey(trimmed)
-      if (space.role !== 'owner') {
-        setError("That's the agent key for this space. Use the owner key here.")
+      const me = await checkKey(trimmed)
+      if (me.kind !== 'owner') {
+        setError(`That's ${me.name}'s agent token. Sign in with your owner key.`)
         return
       }
-      saveSpace({ name: space.name, key: trimmed })
+      saveKey(trimmed)
       navigate({ to: '/' })
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) setError("That key doesn't open a space.")
+      if (err instanceof ApiError && err.status === 401) setError("That key doesn't open Sidenote.")
       else setError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
       setChecking(false)
@@ -39,14 +38,12 @@ function KeyScreen() {
     <main className="key-screen">
       <form onSubmit={submit} className="key-form">
         <h1 className="key-title">Sidenote</h1>
-        <p className="key-lede">
-          {spaces.length ? 'Add another space with its key.' : 'Enter a space key to open it in this browser.'}
-        </p>
+        <p className="key-lede">Sign in with your owner key.</p>
         <label className="field">
-          <span className="field-label">Space key</span>
+          <span className="field-label">Owner key</span>
           <input
             type="password"
-            autoComplete="off"
+            autoComplete="current-password"
             autoCapitalize="off"
             spellCheck={false}
             autoFocus
@@ -62,11 +59,12 @@ function KeyScreen() {
             {error}
           </p>
         )}
-        <button type="submit" className="button button-primary" disabled={checking || !key.trim()}>
-          {checking ? 'Checking…' : 'Open'}
+        <button type="submit" className="pill pill-primary" disabled={checking || !key.trim()}>
+          {checking ? 'Checking…' : 'Sign in'}
         </button>
         <p className="key-help">
-          The key stays in this browser. Create spaces and keys on the server with <code>sidenote space create</code>.
+          The key stays in this browser. <code>sidenote init</code> prints it on the server, and{' '}
+          <code>sidenote owner rekey</code> replaces it.
         </p>
       </form>
     </main>

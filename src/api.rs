@@ -17,10 +17,14 @@ use crate::db::stamp;
 use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
 use crate::error::ApiError;
 use crate::markdown;
+use crate::{capture, settings};
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/me", get(me))
+        .route("/settings", axum::routing::patch(patch_settings))
+        .route("/home", get(home))
+        .route("/capture", post(capture))
         .route("/entries", get(list_entries).post(create_entry))
         .route("/entries/{id}", get(get_entry).patch(patch_entry).delete(delete_entry))
         .route("/entries/{id}/restore", post(restore_entry))
@@ -134,7 +138,10 @@ fn key(raw: String) -> Result<String, ApiError> {
 
 async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
     match caller.actor {
-        Actor::Owner => Ok(Json(json!({ "kind": "owner" }))),
+        Actor::Owner => {
+            let timezone = caller.call(|conn, _, _| settings::timezone(conn)).await?;
+            Ok(Json(json!({ "kind": "owner", "timezone": timezone.name() })))
+        }
         Actor::Agent(id) => {
             let agent = caller
                 .call(move |conn, _, now| {
@@ -144,6 +151,71 @@ async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
             Ok(Json(json!({ "kind": "agent", "id": agent.id, "name": agent.name, "color": agent.color })))
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsInput {
+    timezone: Option<String>,
+}
+
+async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
+    if let Some(name) = input.timezone {
+        let Ok(tz) = name.trim().parse::<chrono_tz::Tz>() else {
+            return bad("timezone must be an IANA name like Europe/Madrid");
+        };
+        caller.call(move |conn, _, _| settings::set_timezone(conn, tz)).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct HomeView {
+    /// Today's date in my timezone.
+    date: String,
+    #[serde(flatten)]
+    home: entries::Home,
+    agents: Vec<agents::Agent>,
+}
+
+async fn home(Owner(caller): Owner) -> Result<Json<HomeView>, ApiError> {
+    let view = caller
+        .call(|conn, _, now| {
+            let today = settings::today(now, settings::timezone(conn)?);
+            Ok(HomeView { home: entries::home(conn, now, &today)?, agents: agents::list(conn, now)?, date: today.date })
+        })
+        .await?;
+    Ok(Json(view))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CaptureInput {
+    text: String,
+    /// Parse without saving, for the chips under the capture line.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+async fn capture(Owner(caller): Owner, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+    let text = body(input.text)?;
+    let dry_run = input.dry_run;
+    let parsed = caller
+        .call(move |conn, _, now| Ok(capture::parse(&text, settings::local_date(now, settings::timezone(conn)?))))
+        .await?;
+    if dry_run {
+        return Ok(Json(parsed).into_response());
+    }
+    let content = Content {
+        kind: parsed.kind,
+        title: title(parsed.title)?,
+        body: parsed.body,
+        labels: parsed.labels,
+        due_on: parsed.due_on,
+        attention: parsed.attention,
+    };
+    let (entry, _) = caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, None, false)).await?;
+    Ok((StatusCode::CREATED, Json(entry)).into_response())
 }
 
 #[derive(Deserialize)]

@@ -1,110 +1,119 @@
-import type { QueryClient } from '@tanstack/react-query'
-import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 
-import { activeSpace, forgetSpace, switchSpace, useSpaces } from '../lib/spaces'
+import { CaptureLine } from '../components/CaptureLine'
+import { Plus } from '../components/Icons'
+import { ToastProvider } from '../components/Toast'
+import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
+import { api, type Me } from '../lib/api'
+import { forgetKey, ownerKey, useOwnerKey } from '../lib/auth'
+import { keys, useHome } from '../lib/queries'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: ({ location }) => {
-    if (!activeSpace() && location.pathname !== '/key') throw redirect({ to: '/key' })
+    if (!ownerKey() && location.pathname !== '/key') throw redirect({ to: '/key' })
   },
   component: Layout,
 })
 
 function Layout() {
-  const { active } = useSpaces()
+  const key = useOwnerKey()
   const navigate = useNavigate()
 
-  // Forgetting the last space, or a key that stopped working, returns to the key screen.
+  // Forgetting the key, or a key that stopped working, returns to the key screen.
   useEffect(() => {
-    if (!active) navigate({ to: '/key' })
-  }, [active, navigate])
+    if (!key) navigate({ to: '/key' })
+  }, [key, navigate])
 
   return (
-    <div className="app">
-      {active && (
-        <header className="app-header">
-          <Link to="/" className="wordmark">
-            Sidenote
-          </Link>
-          <SpaceMenu />
-        </header>
-      )}
-      <Outlet />
-    </div>
+    <ToastProvider>
+      <div className="app">
+        {key ? <SignedIn /> : <Outlet />}
+      </div>
+    </ToastProvider>
   )
 }
 
-function SpaceMenu() {
-  const { spaces, active } = useSpaces()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
-
+/** Keeps my timezone on the server in step with the device I'm using, so "today" and
+ * "fri" mean what I mean. */
+function useTimezoneSync() {
+  const client = useQueryClient()
   useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    window.addEventListener('mousedown', close)
-    window.addEventListener('keydown', close)
-    return () => {
-      window.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', close)
-    }
-  }, [open])
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone
+    api<Me>('GET', '/me')
+      .then((me) => {
+        if (me.kind === 'owner' && local && me.timezone !== local) {
+          return api('PATCH', '/settings', { timezone: local }).then(() =>
+            client.invalidateQueries({ queryKey: keys.home }),
+          )
+        }
+      })
+      .catch(() => {})
+  }, [client])
+}
 
-  if (!active) return null
+function SignedIn() {
+  useTimezoneSync()
+  const { data } = useHome()
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const [capturing, setCapturing] = useState(false)
+  const urgentElsewhere = path !== '/' && urgentWaiting(data?.feed)
+
+  const tabs = [
+    { to: '/' as const, label: 'Home', dot: urgentElsewhere },
+    { to: '/agents' as const, label: 'Agents', dot: false },
+  ]
+
   return (
-    <div className="space-menu" ref={ref}>
-      <button type="button" className="space-menu-trigger" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {active.name}
-      </button>
-      {open && (
-        <div className="space-menu-panel" role="menu">
-          {spaces.map((s) => (
-            <button
-              key={s.name}
-              type="button"
-              role="menuitemradio"
-              aria-checked={s.name === active.name}
-              className="space-menu-item"
-              onClick={() => {
-                switchSpace(s.name)
-                setOpen(false)
-                navigate({ to: '/' })
-              }}
-            >
-              {s.name}
-            </button>
-          ))}
-          <hr />
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Link to="/" className="wordmark">Sidenote</Link>
+          <nav className="tabs" aria-label="Sections">
+            {tabs.map((t) => (
+              <Link key={t.to} to={t.to} className="tab" activeOptions={{ exact: t.to === '/' }}>
+                {t.label}
+                {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
+              </Link>
+            ))}
+          </nav>
           <button
             type="button"
-            role="menuitem"
-            className="space-menu-item"
+            className="ghost topbar-signout"
             onClick={() => {
-              setOpen(false)
-              navigate({ to: '/key' })
+              if (confirm('Sign out of Sidenote in this browser? You will need the owner key to sign in again.')) forgetKey()
             }}
           >
-            Add a space…
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="space-menu-item space-menu-item-danger"
-            onClick={() => {
-              if (confirm(`Forget the key for “${active.name}” in this browser? You'll need the key to open it here again.`)) {
-                forgetSpace(active.name)
-                setOpen(false)
-              }
-            }}
-          >
-            Forget this space
+            Sign out
           </button>
         </div>
+      </header>
+
+      <Outlet />
+
+      <nav className="tabbar" aria-label="Sections">
+        {tabs.map((t) => (
+          <Link key={t.to} to={t.to} className="tabbar-item" activeOptions={{ exact: t.to === '/' }}>
+            {t.label}
+            {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
+          </Link>
+        ))}
+        <button type="button" className="tabbar-add" aria-label="Write something down" onClick={() => setCapturing(true)}>
+          <Plus size={22} />
+        </button>
+      </nav>
+
+      {capturing && (
+        <>
+          <div className="sheet-backdrop" onClick={() => setCapturing(false)} aria-hidden="true" />
+          <div className="sheet" role="dialog" aria-label="Write something down" onKeyDown={(e) => e.key === 'Escape' && setCapturing(false)}>
+            <CaptureLine autoFocus onSaved={() => setCapturing(false)} />
+          </div>
+        </>
       )}
-    </div>
+
+      <UrgentModal />
+    </>
   )
 }

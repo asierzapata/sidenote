@@ -95,9 +95,10 @@ Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`
 - `POST /entries/{id}/read`, `/unread`, `/dismiss`
 - `POST /entries/{id}/snooze` with `{"until": "2026-12-04T08:00:00+01:00"}`
 - `POST /events/{id}/revert`: puts back the fields that event changed.
+- `GET /home`, `POST /capture`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
 
 ## Other
 
-- `GET /me`: `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3"}`, or `{"kind": "owner"}`. Use it to check a token.
+- `GET /me`: `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3"}`, or `{"kind": "owner", "timezone": "Europe/Madrid"}`. Use it to check a token.
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once.

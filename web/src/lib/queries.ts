@@ -1,67 +1,123 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Item, type ItemDetail, type Note, type Status, type Today } from './api'
-import { useSpaces } from './spaces'
-
-function useSpaceName() {
-  return useSpaces().active?.name ?? ''
-}
+import { api, type Agent, type Entry, type EntryDetail, type EntryEvent, type Home, type Parsed, type Rendered } from './api'
 
 export const keys = {
-  today: (space: string) => ['today', space] as const,
-  item: (space: string, id: number) => ['item', space, id] as const,
+  home: ['home'] as const,
+  entry: (id: number) => ['entry', id] as const,
+  history: (id: number) => ['history', id] as const,
+  agents: ['agents'] as const,
 }
 
-export function useToday() {
-  const space = useSpaceName()
-  return useQuery({ queryKey: keys.today(space), queryFn: () => api<Today>('GET', '/today') })
+export const useHome = () => useQuery({ queryKey: keys.home, queryFn: () => api<Home>('GET', '/home') })
+
+export const useEntry = (id: number) =>
+  useQuery({ queryKey: keys.entry(id), queryFn: () => api<EntryDetail>('GET', `/entries/${id}`) })
+
+export const useHistory = (id: number) =>
+  useQuery({
+    queryKey: keys.history(id),
+    queryFn: async () => (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events,
+  })
+
+export const useAgents = () =>
+  useQuery({ queryKey: keys.agents, queryFn: async () => (await api<{ agents: Agent[] }>('GET', '/agents')).agents })
+
+/** Puts a changed entry everywhere it's shown, in place, so nothing moves under you. The
+ * next visit or focus refetches and settles the order. */
+export function applyEntry(client: QueryClient, entry: Entry) {
+  const swap = (list: Entry[]) => list.map((e) => (e.id === entry.id ? { ...e, ...entry } : e))
+  client.setQueryData<Home>(keys.home, (old) =>
+    old ? { ...old, feed: swap(old.feed), tasks: swap(old.tasks), upcoming: swap(old.upcoming) } : old,
+  )
+  client.setQueryData<EntryDetail>(keys.entry(entry.id), (old) => (old ? { ...old, ...entry } : old))
+  if (entry.parent_id) {
+    client.setQueryData<EntryDetail>(keys.entry(entry.parent_id), (old) =>
+      old ? { ...old, notes: old.notes.map((n) => (n.id === entry.id ? { ...n, ...entry } : n)) } : old,
+    )
+  }
+  client.invalidateQueries({ queryKey: keys.home, refetchType: 'none' })
+  client.invalidateQueries({ queryKey: keys.history(entry.id) })
 }
 
-export function useItem(id: number) {
-  const space = useSpaceName()
-  return useQuery({ queryKey: keys.item(space, id), queryFn: () => api<ItemDetail>('GET', `/items/${id}`) })
+export type EntryAction =
+  | { kind: 'read' | 'unread' | 'dismiss' | 'restore'; id: number }
+  | { kind: 'snooze'; id: number; until: string }
+  | { kind: 'patch'; id: number; patch: Record<string, unknown> }
+  | { kind: 'revert'; id: number; eventId: number }
+
+function run(action: EntryAction): Promise<Entry> {
+  switch (action.kind) {
+    case 'patch':
+      return api<Entry>('PATCH', `/entries/${action.id}`, action.patch)
+    case 'snooze':
+      return api<Entry>('POST', `/entries/${action.id}/snooze`, { until: action.until })
+    case 'revert':
+      return api<Entry>('POST', `/events/${action.eventId}/revert`)
+    default:
+      return api<Entry>('POST', `/entries/${action.id}/${action.kind}`)
+  }
 }
 
-/** The order j and k walk through: what needs action, then each source's new items. */
-export function triageOrder(today: Today | undefined): Item[] {
-  if (!today) return []
-  return [...today.needs_action, ...today.new_by_source.flatMap((g) => g.items)]
-}
-
-export function useSetStatus() {
+export function useEntryAction() {
   const client = useQueryClient()
-  const space = useSpaceName()
+  return useMutation({ mutationFn: run, onSuccess: (entry) => applyEntry(client, entry) })
+}
+
+/** Undoes my last `action` on an entry by reverting the event it recorded. */
+export async function undoLast(client: QueryClient, entryId: number, action: EntryEvent['action']) {
+  const { events } = await api<{ events: EntryEvent[] }>('GET', `/entries/${entryId}/history`)
+  const last = [...events].reverse().find((e) => e.action === action && e.actor.kind === 'owner')
+  if (!last) return
+  applyEntry(client, await api<Entry>('POST', `/events/${last.id}/revert`))
+}
+
+export function useDelete() {
+  const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, status }: { id: number; status: Status }) =>
-      api<Item>('PATCH', `/items/${id}`, { status }),
-    onSuccess: (item) => {
-      client.setQueryData<ItemDetail>(keys.item(space, item.id), (old) => (old ? { ...old, ...item } : old))
-      // Update the row where it is instead of removing it, so the list doesn't move under
-      // you. The next visit to Today refetches and drops it.
-      const patch = (items: Item[]) => items.map((i) => (i.id === item.id ? { ...i, ...item } : i))
-      client.setQueryData<Today>(keys.today(space), (old) =>
-        old
-          ? {
-              ...old,
-              needs_action: patch(old.needs_action),
-              new_by_source: old.new_by_source.map((g) => ({ ...g, items: patch(g.items) })),
-            }
-          : old,
-      )
-      client.invalidateQueries({ queryKey: keys.today(space), refetchType: 'none' })
-    },
+    mutationFn: (id: number) => api<void>('DELETE', `/entries/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.home }),
   })
 }
 
-export function useAddNote(itemId: number) {
+export function useCapture() {
   const client = useQueryClient()
-  const space = useSpaceName()
   return useMutation({
-    mutationFn: (body: string) => api<Note>('POST', '/notes', { body, item_id: itemId }),
-    onSuccess: (note) => {
-      client.setQueryData<ItemDetail>(keys.item(space, itemId), (old) =>
-        old ? { ...old, notes: [...(old.notes ?? []), note] } : old,
-      )
+    mutationFn: (text: string) => api<Entry>('POST', '/capture', { text }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.home }),
+  })
+}
+
+export const previewCapture = (text: string) => api<Parsed>('POST', '/capture', { text, dry_run: true })
+
+export function useAddNote(parentId: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: string) => api<Rendered>('POST', `/entries/${parentId}/notes`, { body }),
+    onSuccess: (note) =>
+      client.setQueryData<EntryDetail>(keys.entry(parentId), (old) => (old ? { ...old, notes: [...old.notes, note] } : old)),
+  })
+}
+
+export function useAgentAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (
+      a:
+        | { kind: 'create'; name: string; color?: string; expected_interval_minutes?: number }
+        | { kind: 'rotate' | 'revoke'; id: number },
+    ): Promise<string | null> => {
+      if (a.kind === 'create') {
+        const { kind: _, ...body } = a
+        return (await api<{ token: string }>('POST', '/agents', body)).token
+      }
+      if (a.kind === 'rotate') return (await api<{ token: string }>('POST', `/agents/${a.id}/rotate`)).token
+      await api<void>('DELETE', `/agents/${a.id}`)
+      return null
+    },
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.agents })
+      client.invalidateQueries({ queryKey: keys.home })
     },
   })
 }

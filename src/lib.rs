@@ -2,11 +2,13 @@ pub mod admin;
 mod agents;
 mod api;
 mod auth;
+mod capture;
 pub mod db;
 mod entries;
 mod error;
 mod keys;
 pub mod markdown;
+mod settings;
 mod web;
 
 use std::sync::Arc;

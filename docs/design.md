@@ -41,13 +41,13 @@ The clickable mock is the reference for all of this: https://claude.ai/artifact/
 
 **Days.** A compact month grid in the side column: a filled dot for days where something happened, an amber ring for days with something due or coming back from snooze. A past day is a plain ordered list of what happened ("prod-monitor edited · 13:52"), with bursts of edits by one agent on one entry folded into "3 edits", and Revert on agent edits. A future day lists what's due and what comes back from snooze.
 
-**Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history at the bottom with Revert on each change. If an agent edited it since I read it, a bar says so and "Show changes" highlights the diff in place.
+**Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history at the bottom with Revert on each change. If an agent edited it since I read it, a bar says so and "Show changes" opens the history with each edit's before and after. (Highlighting the diff inside the body is a later improvement.)
 
 **Agents.** One list: monogram in the agent's colour, name, what it does and when it runs, last seen. A missed run shows in amber ("Missed 07:00 · last seen yesterday"). Create an agent (name, colour, optional expected interval), see its token once, rotate or revoke it.
 
 **Search.** Full text over entries and margin notes, filterable by label, kind and author.
 
-**Snooze picker.** Four presets, each showing the exact time it resolves to (In 1 hour · 15:31, This evening · 18:00, Tomorrow morning · Fri 08:00, Next Monday · Mon 08:00), a typed field ("fri 9am") on desktop, and "Pick a date and time…". It acts on tap, with an Undo toast instead of a confirmation.
+**Snooze picker.** Four presets, each showing the exact time it resolves to (In 1 hour · 15:31, This evening · 18:00, Tomorrow morning · Fri 08:00, Next Monday · Mon 08:00) and "Pick a date and time…". A typed field ("fri 9am") is a later improvement. It acts on tap, with an Undo toast instead of a confirmation.
 
 **Capture feedback.** As I type, the parsed parts show as chips under the line (Task, Needs you, #label, Due Fri 4 Dec), each removable.
 
@@ -55,7 +55,7 @@ The clickable mock is the reference for all of this: https://claude.ai/artifact/
 
 ## Capture
 
-Capture has to take under three seconds, because it's the main way I write. Home has one line, focused with `n`. Enter saves; Shift+Enter opens the full editor. The text has a small grammar, parsed on the server so every client behaves the same:
+Capture has to take under three seconds, because it's the main way I write. Home has one line, focused with `n`. Enter saves; Shift+Enter adds a line, and lines after the first become the body. The text has a small grammar, parsed on the server so every client behaves the same:
 
 | Text | Meaning |
 |---|---|
@@ -63,6 +63,8 @@ Capture has to take under three seconds, because it's the main way I write. Home
 | `… tomorrow`, `… fri`, `… 2026-12-10` at the end | Due date (resolved in my timezone). |
 | `#skyframe` anywhere | Label (created if new). |
 | `!` at the start | Ask for attention (`normal`). |
+
+My timezone is a setting (`PATCH /settings`), which the web app keeps in sync with the browser's. It decides what "today" and "fri" mean and where Home's day starts.
 
 Right after the web app, a terminal command `sn` posts the same text to the same endpoint with the owner key: `sn "[] review Lena's PR fri #work"`. An iOS Shortcut can come later if I miss it.
 
@@ -229,7 +231,7 @@ Reads aren't events. They would bury the timeline under "you opened X".
 The token is either the owner key or an agent token. One extractor turns it into `Actor::Owner` or `Actor::Agent { id }`, updates `last_seen_at` for agents, and rejects revoked tokens with the same 401 as wrong ones.
 
 ```
-GET    /me                              → { kind: "owner" } | { kind: "agent", name }
+GET    /me                              → { kind: "owner", timezone } | { kind: "agent", name }
 POST   /entries                         create; with key, upsert per agent; 201 or 200
 GET    /entries?label=&kind=&author=&open=&limit=&cursor=
 GET    /entries/:id                     → entry + body_html + notes + labels
@@ -240,8 +242,9 @@ POST   /entries/:id/notes               margin note                    owner
 POST   /entries/:id/read | /unread | /dismiss                          owner
 POST   /entries/:id/snooze              { until }                       owner
 POST   /events/:id/revert                                             owner
-POST   /capture                         { text } → Entry               owner
-GET    /home                            → { feed[], tasks[], upcoming[], agents[] }   owner
+POST   /capture                         { text, dry_run? } → Entry, or the parse with tokens   owner
+GET    /home                            → { date, feed[], tasks[], upcoming[], agents[] }   owner
+PATCH  /settings                        { timezone }                    owner
 GET    /days/:date                      → { events[] } or { due[] }
 GET    /calendar?month=2026-12          → { days: { "2026-12-03": { events, due } } }
 GET    /search?q=
@@ -285,7 +288,7 @@ Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, in
 ## Build order
 
 1. Schema, `Actor` extractor, entries with history, upsert by key, agent management API. Rewrite the filing doc and seed script.
-2. Home and Entry screens, capture, read and attention, margin notes.
+2. Home, Entry and Agents screens, capture, read and attention, margin notes.
 3. Days and calendar, search, labels.
 4. Snooze, scheduler, push, quiet agents.
 5. `sn` terminal command.

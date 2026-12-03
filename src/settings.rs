@@ -1,0 +1,55 @@
+//! Settings that belong to the space rather than to a client.
+
+use chrono::{DateTime, Days, NaiveDate, TimeZone, Utc};
+use chrono_tz::Tz;
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::db::stamp;
+use crate::entries::Today;
+use crate::error::ApiError;
+
+/// My timezone, which decides what "today" and "fri" mean. UTC until a client sets it.
+pub fn timezone(conn: &Connection) -> Result<Tz, ApiError> {
+    let name: Option<String> =
+        conn.query_row("SELECT value FROM settings WHERE key = 'timezone'", [], |row| row.get(0)).optional()?;
+    Ok(name.and_then(|n| n.parse().ok()).unwrap_or(Tz::UTC))
+}
+
+pub fn set_timezone(conn: &Connection, tz: Tz) -> Result<(), ApiError> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('timezone', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        params![tz.name()],
+    )?;
+    Ok(())
+}
+
+pub fn local_date(now: &str, tz: Tz) -> NaiveDate {
+    parse(now).with_timezone(&tz).date_naive()
+}
+
+pub fn today(now: &str, tz: Tz) -> Today {
+    let date = local_date(now, tz);
+    let week_end_date = date.checked_add_days(Days::new(7)).expect("dates this close are in range");
+    Today {
+        start: midnight(date, tz),
+        week_end: midnight(week_end_date, tz),
+        date: date.format("%Y-%m-%d").to_string(),
+        week_end_date: week_end_date.format("%Y-%m-%d").to_string(),
+    }
+}
+
+/// The first instant of a local day, in UTC. A day that starts inside a DST gap starts at
+/// the earliest time that exists.
+fn midnight(date: NaiveDate, tz: Tz) -> String {
+    let local = date.and_hms_opt(0, 0, 0).expect("midnight exists");
+    let at = tz
+        .from_local_datetime(&local)
+        .earliest()
+        .or_else(|| tz.from_local_datetime(&(local + chrono::Duration::hours(1))).earliest())
+        .expect("a day has an hour that exists");
+    stamp(at.to_utc())
+}
+
+fn parse(now: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(now).expect("now is a stamp").to_utc()
+}

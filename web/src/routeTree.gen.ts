@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgentsRouteImport } from './routes/agents'
 import { Route as KeyRouteImport } from './routes/key'
-import { Route as ItemsIdRouteImport } from './routes/items.$id'
+import { Route as EntriesIdRouteImport } from './routes/entries.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentsRoute = AgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KeyRoute = KeyRouteImport.update({
@@ -23,40 +29,44 @@ const KeyRoute = KeyRouteImport.update({
   path: '/key',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ItemsIdRoute = ItemsIdRouteImport.update({
-  id: '/items/$id',
-  path: '/items/$id',
+const EntriesIdRoute = EntriesIdRouteImport.update({
+  id: '/entries/$id',
+  path: '/entries/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
-  '/items/$id': typeof ItemsIdRoute
+  '/entries/$id': typeof EntriesIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
-  '/items/$id': typeof ItemsIdRoute
+  '/entries/$id': typeof EntriesIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agents': typeof AgentsRoute
   '/key': typeof KeyRoute
-  '/items/$id': typeof ItemsIdRoute
+  '/entries/$id': typeof EntriesIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/key' | '/items/$id'
+  fullPaths: '/' | '/agents' | '/key' | '/entries/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/key' | '/items/$id'
-  id: '__root__' | '/' | '/key' | '/items/$id'
+  to: '/' | '/agents' | '/key' | '/entries/$id'
+  id: '__root__' | '/' | '/agents' | '/key' | '/entries/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgentsRoute: typeof AgentsRoute
   KeyRoute: typeof KeyRoute
-  ItemsIdRoute: typeof ItemsIdRoute
+  EntriesIdRoute: typeof EntriesIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -68,6 +78,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents': {
+      id: '/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/key': {
       id: '/key'
       path: '/key'
@@ -75,11 +92,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof KeyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/items/$id': {
-      id: '/items/$id'
-      path: '/items/$id'
-      fullPath: '/items/$id'
-      preLoaderRoute: typeof ItemsIdRouteImport
+    '/entries/$id': {
+      id: '/entries/$id'
+      path: '/entries/$id'
+      fullPath: '/entries/$id'
+      preLoaderRoute: typeof EntriesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -87,8 +104,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgentsRoute: AgentsRoute,
   KeyRoute: KeyRoute,
-  ItemsIdRoute: ItemsIdRoute,
+  EntriesIdRoute: EntriesIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
