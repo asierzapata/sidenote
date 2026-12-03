@@ -5,12 +5,40 @@
 //! labels and one history event in the same transaction. New entries go through `insert`.
 //! Nothing else writes `entries`, `entry_labels` or `entry_events`.
 
+use chrono::DateTime;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::auth::Actor;
 use crate::error::ApiError;
+use crate::push::PushPayload;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Writer {
+    Owner,
+    Agent(i64),
+    System,
+}
+
+impl From<Actor> for Writer {
+    fn from(actor: Actor) -> Self {
+        match actor {
+            Actor::Owner => Writer::Owner,
+            Actor::Agent(id) => Writer::Agent(id),
+        }
+    }
+}
+
+impl Writer {
+    fn columns(self) -> (&'static str, Option<i64>) {
+        match self {
+            Writer::Owner => ("owner", None),
+            Writer::Agent(id) => ("agent", Some(id)),
+            Writer::System => ("system", None),
+        }
+    }
+}
 
 macro_rules! sql_enum {
     ($ty:ident { $($variant:ident => $s:literal),* }) => {
@@ -104,7 +132,7 @@ struct State {
 }
 
 impl State {
-    fn fresh(content: Content, key: Option<String>, actor: Actor, now: &str) -> State {
+    fn fresh(content: Content, key: Option<String>, writer: Writer, now: &str) -> State {
         State {
             kind: content.kind,
             title: content.title,
@@ -112,15 +140,15 @@ impl State {
             labels: content.labels,
             due_on: content.due_on,
             done_at: None,
-            attention: if actor == Actor::Owner { Level::None } else { content.attention },
-            owner_attention: if actor == Actor::Owner { content.attention } else { Level::None },
+            attention: if writer == Writer::Owner { Level::None } else { content.attention },
+            owner_attention: if writer == Writer::Owner { content.attention } else { Level::None },
             dismissed_at: None,
             snoozed_until: None,
             quiet_level: None,
             key,
             deleted_at: None,
             // What I write myself I have read.
-            read_at: (actor == Actor::Owner).then(|| now.to_string()),
+            read_at: (writer == Writer::Owner).then(|| now.to_string()),
             surfaced_at: now.to_string(),
         }
     }
@@ -328,7 +356,7 @@ fn load_live(conn: &Connection, id: i64) -> Result<Stored, ApiError> {
 fn write(
     tx: &Transaction,
     id: i64,
-    actor: Actor,
+    writer: Writer,
     now: &str,
     reraise: bool,
     action: Option<Action>,
@@ -351,31 +379,28 @@ fn write(
     let raised = new.asking(now) && (!old.asking(now) || new.level() > old.level() || reraise);
     if raised {
         new.surfaced_at = now.to_string();
-        if actor != Actor::Owner {
+        if writer != Writer::Owner {
             new.read_at = None;
         }
     }
 
     let (before, after) = diff(&old, &new);
     if before.is_empty() {
-        if new != stored {
-            save_row(tx, id, &new, None)?;
+        if new != stored || raised {
+            save_row(tx, id, &new, None, raised)?;
         }
         return Ok(());
     }
-    save_row(tx, id, &new, Some(now))?;
+    save_row(tx, id, &new, Some(now), raised)?;
     if old.labels != new.labels {
         save_labels(tx, id, &new.labels)?;
     }
     let action = action.unwrap_or_else(|| classify(&old, &new, raised));
-    record(tx, id, actor, action, Some(before), Some(after), now)
+    record(tx, id, writer, action, Some(before), Some(after), now)
 }
 
-fn insert(tx: &Transaction, actor: Actor, now: &str, state: State, parent_id: Option<i64>) -> Result<i64, ApiError> {
-    let (author_kind, agent_id) = match actor {
-        Actor::Owner => ("owner", None),
-        Actor::Agent(id) => ("agent", Some(id)),
-    };
+fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: Option<i64>) -> Result<i64, ApiError> {
+    let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
                               owner_attention, read_at, surfaced_at, created_at, updated_at)
@@ -402,7 +427,7 @@ fn insert(tx: &Transaction, actor: Actor, now: &str, state: State, parent_id: Op
     let Value::Object(after) = serde_json::to_value(&state).expect("State serializes") else {
         unreachable!("State is a struct")
     };
-    record(tx, id, actor, Action::Created, None, Some(after), now)?;
+    record(tx, id, writer, Action::Created, None, Some(after), now)?;
     Ok(id)
 }
 
@@ -446,12 +471,19 @@ fn classify(old: &State, new: &State, raised: bool) -> Action {
     }
 }
 
-fn save_row(tx: &Transaction, id: i64, s: &State, updated_at: Option<&str>) -> Result<(), ApiError> {
+fn save_row(
+    tx: &Transaction,
+    id: i64,
+    s: &State,
+    updated_at: Option<&str>,
+    clear_push: bool,
+) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE entries SET kind = ?2, title = ?3, body = ?4, due_on = ?5, done_at = ?6, attention = ?7,
                 dismissed_at = ?8, snoozed_until = ?9, quiet_level = ?10, key = ?11, deleted_at = ?12,
                 read_at = ?13, surfaced_at = ?14, updated_at = COALESCE(?15, updated_at),
-                owner_attention = ?16
+                owner_attention = ?16,
+                pushed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE pushed_surfaced_at END
          WHERE id = ?1",
         params![
             id,
@@ -469,7 +501,8 @@ fn save_row(tx: &Transaction, id: i64, s: &State, updated_at: Option<&str>) -> R
             s.read_at,
             s.surfaced_at,
             updated_at,
-            s.owner_attention.as_str()
+            s.owner_attention.as_str(),
+            clear_push
         ],
     )?;
     Ok(())
@@ -490,16 +523,13 @@ fn save_labels(tx: &Transaction, id: i64, labels: &[String]) -> Result<(), ApiEr
 fn record(
     tx: &Transaction,
     entry_id: i64,
-    actor: Actor,
+    writer: Writer,
     action: Action,
     before: Option<Map<String, Value>>,
     after: Option<Map<String, Value>>,
     now: &str,
 ) -> Result<(), ApiError> {
-    let (actor_kind, agent_id) = match actor {
-        Actor::Owner => ("owner", None),
-        Actor::Agent(id) => ("agent", Some(id)),
-    };
+    let (actor_kind, agent_id) = writer.columns();
     tx.execute(
         "INSERT INTO entry_events (entry_id, actor_kind, agent_id, action, before, after, at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -556,7 +586,7 @@ pub fn create(
     };
     let (id, created) = match existing {
         Some(id) => {
-            write(&tx, id, actor, now, reraise, None, |old| {
+            write(&tx, id, actor.into(), now, reraise, None, |old| {
                 Ok(State {
                     kind: content.kind,
                     title: content.title,
@@ -569,7 +599,7 @@ pub fn create(
             })?;
             (id, false)
         }
-        None => (insert(&tx, actor, now, State::fresh(content, key, actor, now), None)?, true),
+        None => (insert(&tx, actor.into(), now, State::fresh(content, key, actor.into(), now), None)?, true),
     };
     Ok((finish(tx, id, now)?, created))
 }
@@ -606,7 +636,7 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
     }
     // When I flag something myself, I mean it, even if I dismissed it earlier.
     let i_raise = actor == Actor::Owner && p.attention.is_some_and(|level| level > current.state.level());
-    write(&tx, id, actor, now, p.reraise || i_raise, None, |old| {
+    write(&tx, id, actor.into(), now, p.reraise || i_raise, None, |old| {
         let mut s = old.clone();
         if let Some(kind) = p.kind {
             s.kind = kind;
@@ -651,7 +681,7 @@ pub fn add_note(conn: &mut Connection, now: &str, parent_id: i64, body: String) 
     }
     let content =
         Content { kind: Kind::Note, title: String::new(), body, labels: vec![], due_on: None, attention: Level::None };
-    let id = insert(&tx, Actor::Owner, now, State::fresh(content, None, Actor::Owner, now), Some(parent_id))?;
+    let id = insert(&tx, Writer::Owner, now, State::fresh(content, None, Writer::Owner, now), Some(parent_id))?;
     finish(tx, id, now)
 }
 
@@ -661,7 +691,7 @@ pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result
     if !read && matches!(current.author, Author::Owner) {
         return Err(ApiError::BadRequest("your own entries are always read".into()));
     }
-    write(&tx, id, Actor::Owner, now, false, None, |old| {
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
         Ok(State { read_at: read.then(|| now.to_string()), ..old.clone() })
     })?;
     finish(tx, id, now)
@@ -671,7 +701,7 @@ pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result
 pub fn dismiss(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
     let tx = immediate(conn)?;
     load_live(&tx, id)?;
-    write(&tx, id, Actor::Owner, now, false, None, |old| {
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
         let mut s = State { read_at: Some(now.to_string()), ..old.clone() };
         if s.level() != Level::None && s.dismissed_at.is_none() {
             s.dismissed_at = Some(now.to_string());
@@ -691,7 +721,7 @@ pub fn snooze(conn: &mut Connection, now: &str, id: i64, until: String) -> Resul
     }
     let tx = immediate(conn)?;
     load_live(&tx, id)?;
-    write(&tx, id, Actor::Owner, now, false, None, |old| {
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
         // Snoozing something that wasn't asking sets my own level, so it asks at `until`.
         let owner_attention = if old.level() == Level::None { Level::Normal } else { old.owner_attention };
         let quiet_level = old.level().max(owner_attention);
@@ -709,7 +739,7 @@ pub fn snooze(conn: &mut Connection, now: &str, id: i64, until: String) -> Resul
 pub fn delete(conn: &mut Connection, now: &str, id: i64) -> Result<(), ApiError> {
     let tx = immediate(conn)?;
     load_live(&tx, id)?;
-    write(&tx, id, Actor::Owner, now, false, None, |old| {
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
         Ok(State { deleted_at: Some(now.to_string()), ..old.clone() })
     })?;
     tx.commit()?;
@@ -732,7 +762,7 @@ pub fn restore(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiEr
             .is_some(),
         _ => false,
     };
-    write(&tx, id, Actor::Owner, now, false, None, |old| {
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
         let key = if key_taken { None } else { old.key.clone() };
         Ok(State { deleted_at: None, key, ..old.clone() })
     })?;
@@ -759,7 +789,7 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
     load_live(&tx, entry_id)?;
     let before: Map<String, Value> = serde_json::from_str(before.as_deref().unwrap_or("{}"))
         .map_err(|e| ApiError::Internal(e.into()))?;
-    write(&tx, entry_id, Actor::Owner, now, false, Some(Action::Reverted), |old| {
+    write(&tx, entry_id, Writer::Owner, now, false, Some(Action::Reverted), |old| {
         let Value::Object(mut fields) = serde_json::to_value(old).expect("State serializes") else {
             unreachable!("State is a struct")
         };
@@ -1080,4 +1110,168 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
     upcoming.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.id.cmp(&b.1.id)));
 
     Ok(Home { feed, tasks, upcoming: upcoming.into_iter().map(|(_, e)| e).collect() })
+}
+
+// ---------------------------------------------------------------------------------------
+// Scheduler work: settling snoozes, claiming urgent pushes, and quiet-agent alerts
+// ---------------------------------------------------------------------------------------
+
+/// Settles ended snoozes and atomically claims every urgent asking entry whose current
+/// surfacing hasn't been pushed yet. Claiming before HTTP delivery guarantees at-most-once
+/// pushes across concurrent wakeups and restarts.
+pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<Vec<PushPayload>, ApiError> {
+    let tx = immediate(conn)?;
+    tx.execute(
+        "UPDATE entries
+         SET surfaced_at = CASE WHEN snoozed_until > surfaced_at THEN snoozed_until ELSE surfaced_at END,
+             snoozed_until = NULL,
+             quiet_level = NULL
+         WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1",
+        params![now],
+    )?;
+
+    let due: Vec<(i64, String, String, String, Option<String>, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT e.id, e.title, e.body, e.author_kind, a.name, e.surfaced_at
+             FROM entries e
+             LEFT JOIN agents a ON a.id = e.agent_id
+             WHERE e.deleted_at IS NULL
+               AND e.parent_id IS NULL
+               AND e.done_at IS NULL
+               AND e.dismissed_at IS NULL
+               AND e.snoozed_until IS NULL
+               AND (e.attention = 'urgent' OR e.owner_attention = 'urgent')
+               AND (e.pushed_surfaced_at IS NULL OR e.pushed_surfaced_at < e.surfaced_at)
+             ORDER BY e.surfaced_at, e.id",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+        })?;
+        rows.collect::<Result<_, _>>()?
+    };
+
+    let mut payloads = Vec::with_capacity(due.len());
+    for (id, title, body, author_kind, agent_name, surfaced_at) in due {
+        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
+        payloads.push(PushPayload {
+            entry_id: id,
+            title,
+            body: push_preview(&author_kind, agent_name.as_deref(), &body),
+            url: format!("/entries/{id}"),
+        });
+    }
+
+    tx.commit()?;
+    Ok(payloads)
+}
+
+fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> String {
+    let who = match author_kind {
+        "agent" => agent_name.unwrap_or("Agent"),
+        "system" => "Sidenote",
+        _ => "Urgent",
+    };
+    let line = body
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(|l| l.trim_start_matches(['#', '>', '-', '*', ' ']).trim())
+        .filter(|l| !l.is_empty());
+    match line {
+        Some(text) => {
+            let mut snippet: String = text.chars().take(140).collect();
+            if text.chars().count() > 140 {
+                snippet.push('…');
+            }
+            format!("{who}: {snippet}")
+        }
+        None => who.to_string(),
+    }
+}
+
+/// Files one system note per quiet spell for agents that missed their expected interval,
+/// and lowers the note's attention back to `none` once the agent returns (or its interval
+/// is removed or it is revoked). Returns the number of new system notes filed.
+pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<usize, ApiError> {
+    let tx = immediate(conn)?;
+    let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, name, expected_interval_minutes, last_seen_at, created_at, quiet_entry_id,
+                    revoked_at IS NULL
+                    AND expected_interval_minutes IS NOT NULL
+                    AND strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_seen_at, created_at),
+                                 '+' || expected_interval_minutes || ' minutes') < ?1
+             FROM agents
+             WHERE (expected_interval_minutes IS NOT NULL AND revoked_at IS NULL)
+                OR quiet_entry_id IS NOT NULL
+             ORDER BY id",
+        )?;
+        let iter = stmt.query_map(params![now], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
+        })?;
+        iter.collect::<Result<_, _>>()?
+    };
+
+    let mut filed = 0;
+    for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_quiet) in rows {
+        if is_quiet && quiet_entry_id.is_none() {
+            let since = last_seen_at.as_deref().unwrap_or(&created_at);
+            let elapsed = format_elapsed(since, now);
+            let expected = format_interval(interval_mins.unwrap_or(60));
+            let body = match &last_seen_at {
+                Some(_) => format!("Expected to check in at least every {expected}. Last seen {elapsed} ago."),
+                None => format!("Expected to check in at least every {expected}. It hasn't checked in since it was created {elapsed} ago."),
+            };
+            let content = Content {
+                kind: Kind::Note,
+                title: format!("{name} hasn't run in {elapsed}"),
+                body,
+                labels: vec![],
+                due_on: None,
+                attention: Level::Normal,
+            };
+            let entry_id = insert(&tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)?;
+            tx.execute("UPDATE agents SET quiet_entry_id = ?2 WHERE id = ?1", params![agent_id, entry_id])?;
+            filed += 1;
+        } else if !is_quiet {
+            if let Some(entry_id) = quiet_entry_id {
+                tx.execute("UPDATE agents SET quiet_entry_id = NULL WHERE id = ?1", params![agent_id])?;
+                if let Ok(stored) = load(&tx, entry_id) {
+                    if stored.state.deleted_at.is_none() && stored.state.attention != Level::None {
+                        write(&tx, entry_id, Writer::System, now, false, None, |old| {
+                            Ok(State { attention: Level::None, ..old.clone() })
+                        })?;
+                    }
+                }
+            }
+        }
+    }
+
+    tx.commit()?;
+    Ok(filed)
+}
+
+fn format_elapsed(since: &str, now: &str) -> String {
+    let mins = match (DateTime::parse_from_rfc3339(since), DateTime::parse_from_rfc3339(now)) {
+        (Ok(a), Ok(b)) => (b.to_utc() - a.to_utc()).num_minutes().max(1),
+        _ => 1,
+    };
+    if mins < 60 {
+        format!("{mins}m")
+    } else if mins < 48 * 60 {
+        format!("{}h", mins / 60)
+    } else {
+        format!("{}d", mins / (24 * 60))
+    }
+}
+
+fn format_interval(mins: i64) -> String {
+    match mins {
+        60 => "hour".into(),
+        1440 => "day".into(),
+        10080 => "week".into(),
+        m if m % 1440 == 0 => format!("{} days", m / 1440),
+        m if m % 60 == 0 => format!("{} hours", m / 60),
+        m => format!("{m} minutes"),
+    }
 }

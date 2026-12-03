@@ -78,21 +78,24 @@ pub enum Actor {
 }
 
 /// Resolves a token hash. An agent's `last_seen_at` moves on every request it makes.
-fn resolve(conn: &Connection, token_hash: &str, now: &str) -> Result<Option<Actor>, ApiError> {
+/// Returns the actor and whether an agent was previously flagged quiet (so the scheduler
+/// can clear its quiet-agent note right away).
+fn resolve(conn: &Connection, token_hash: &str, now: &str) -> Result<Option<(Actor, bool)>, ApiError> {
     let owner: Option<String> = conn
         .query_row("SELECT value FROM settings WHERE key = 'owner_key_hash'", [], |row| row.get(0))
         .optional()?;
     if owner.as_deref() == Some(token_hash) {
-        return Ok(Some(Actor::Owner));
+        return Ok(Some((Actor::Owner, false)));
     }
-    let agent = conn
+    let agent: Option<(i64, Option<i64>)> = conn
         .query_row(
-            "UPDATE agents SET last_seen_at = ?2 WHERE token_hash = ?1 AND revoked_at IS NULL RETURNING id",
+            "UPDATE agents SET last_seen_at = ?2 WHERE token_hash = ?1 AND revoked_at IS NULL
+             RETURNING id, quiet_entry_id",
             params![token_hash, now],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(agent.map(Actor::Agent))
+    Ok(agent.map(|(id, quiet)| (Actor::Agent(id), quiet.is_some())))
 }
 
 /// An authenticated request: who is asking, and the time it arrived. Every store function
@@ -101,6 +104,7 @@ pub struct Caller {
     db: Db,
     pub actor: Actor,
     now: String,
+    wake: std::sync::Arc<tokio::sync::Notify>,
 }
 
 impl Caller {
@@ -111,6 +115,10 @@ impl Caller {
     {
         let (actor, now) = (self.actor, self.now.clone());
         self.db.call(move |conn| f(conn, actor, &now)).await
+    }
+
+    pub fn wake_scheduler(&self) {
+        self.wake.notify_one();
     }
 }
 
@@ -129,7 +137,12 @@ impl FromRequestParts<AppState> for Caller {
         let now = stamp(state.clock.now());
         let lookup_now = now.clone();
         match state.db.call(move |conn| resolve(conn, &token_hash, &lookup_now)).await? {
-            Some(actor) => Ok(Caller { db: state.db.clone(), actor, now }),
+            Some((actor, was_quiet)) => {
+                if was_quiet {
+                    state.wake_scheduler();
+                }
+                Ok(Caller { db: state.db.clone(), actor, now, wake: state.scheduler_wake.clone() })
+            }
             None => {
                 state.limiter.record_failure(ip);
                 Err(ApiError::Unauthorized)

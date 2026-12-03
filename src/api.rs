@@ -18,6 +18,7 @@ use crate::db::stamp;
 use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
 use crate::error::ApiError;
 use crate::markdown;
+use crate::push::{self, SubscriptionInput};
 use crate::{capture, settings};
 
 pub fn router() -> Router<AppState> {
@@ -45,6 +46,9 @@ pub fn router() -> Router<AppState> {
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
+        .route("/push/vapid-key", get(vapid_key))
+        .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
+        .route("/push/subscriptions/{id}", axum::routing::delete(delete_push_subscription))
         .route("/docs/filing.md", get(|| markdown_doc(include_str!("../docs/agents/filing.md"))))
         .route("/docs/api.md", get(|| markdown_doc(include_str!("../docs/agents/api.md"))))
         .fallback(|| async { ApiError::NotFound })
@@ -270,6 +274,9 @@ async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<i
     let reraise = input.reraise;
     let (entry, created) =
         caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, key, reraise)).await?;
+    if entry.asking && entry.attention == Level::Urgent {
+        caller.wake_scheduler();
+    }
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(entry)))
 }
 
@@ -330,7 +337,11 @@ async fn patch_entry(caller: Caller, Path(id): Path<i64>, Body(input): Body<Patc
         done: input.done,
         reraise: input.reraise,
     };
-    Ok(Json(caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?))
+    let entry = caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?;
+    if entry.asking && entry.attention == Level::Urgent {
+        caller.wake_scheduler();
+    }
+    Ok(Json(entry))
 }
 
 async fn delete_entry(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
@@ -542,7 +553,9 @@ async fn patch_agent(
         color: input.color.map(color).transpose()?,
         expected_interval_minutes: input.expected_interval_minutes.map(|m| m.map(interval).transpose()).transpose()?,
     };
-    Ok(Json(caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?))
+    let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
+    caller.wake_scheduler();
+    Ok(Json(agent))
 }
 
 async fn rotate_agent(
@@ -557,5 +570,54 @@ async fn rotate_agent(
 
 async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     caller.call(move |conn, _, now| agents::revoke(conn, now, id)).await?;
+    caller.wake_scheduler();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------
+// Push subscriptions
+// ---------------------------------------------------------------------------------------
+
+async fn vapid_key(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let keys = caller.call(|conn, _, _| push::ensure_vapid(conn)).await?;
+    Ok(Json(json!({ "public_key": keys.public })))
+}
+
+async fn list_push_subscriptions(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let subscriptions = caller.call(|conn, _, _| push::list_subscriptions(conn)).await?;
+    Ok(Json(json!({ "subscriptions": subscriptions })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushSubscriptionInput {
+    endpoint: String,
+    p256dh: String,
+    auth: String,
+    user_agent: Option<String>,
+}
+
+async fn create_push_subscription(
+    Owner(caller): Owner,
+    headers: HeaderMap,
+    Body(input): Body<PushSubscriptionInput>,
+) -> Result<impl IntoResponse, ApiError> {
+    let ua = input.user_agent.unwrap_or_else(|| {
+        headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or("").to_string()
+    });
+    let sub = caller
+        .call(move |conn, _, now| {
+            push::upsert_subscription(
+                conn,
+                now,
+                SubscriptionInput { endpoint: input.endpoint, p256dh: input.p256dh, auth: input.auth, user_agent: ua },
+            )
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(sub)))
+}
+
+async fn delete_push_subscription(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, _| push::delete_subscription(conn, id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

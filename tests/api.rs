@@ -1,6 +1,10 @@
 //! Integration tests: real router, real SQLite (in memory), real HTTP requests. Only the
 //! clock is controlled, so a snooze can end.
 
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
@@ -8,15 +12,54 @@ use chrono::{DateTime, Duration, Utc};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sidenote::db::{Clock, Db};
+use sidenote::push::{Delivery, PushPayload, PushSender, Subscription, VapidKeys};
+use sidenote::scheduler::{self, TickReport};
 use sidenote::{AppState, admin, app};
 use tower::ServiceExt;
 
 const T0: &str = "2026-12-03T09:00:00Z";
+const VALID_P256DH: &str = "BLn9b-VR0ca83knDNZ32dCHGyjJp-1riX9ZTN40MqV8K_LpQmLqxC_DoHvqvFXO_nGdAB4W9dogZb_sM-uV4JbY";
+const VALID_AUTH: &str = "_ordMnz7uTCmrpBTeUV4Bw";
+
+#[derive(Default)]
+struct FakePush {
+    sent: Mutex<Vec<(String, PushPayload)>>,
+    gone: Mutex<Vec<String>>,
+}
+
+impl FakePush {
+    fn take(&self) -> Vec<(String, PushPayload)> {
+        std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+
+    fn mark_gone(&self, endpoint: &str) {
+        self.gone.lock().unwrap().push(endpoint.to_string());
+    }
+}
+
+impl PushSender for FakePush {
+    fn send<'a>(
+        &'a self,
+        sub: &'a Subscription,
+        _vapid: &'a VapidKeys,
+        payload: &'a PushPayload,
+    ) -> Pin<Box<dyn Future<Output = Delivery> + Send + 'a>> {
+        Box::pin(async move {
+            if self.gone.lock().unwrap().iter().any(|e| e == &sub.endpoint) {
+                return Delivery::Gone;
+            }
+            self.sent.lock().unwrap().push((sub.endpoint.clone(), payload.clone()));
+            Delivery::Ok
+        })
+    }
+}
 
 struct Harness {
     app: Router,
+    state: AppState,
     db: Db,
     clock: Clock,
+    push: Arc<FakePush>,
     owner: String,
 }
 
@@ -24,10 +67,32 @@ impl Harness {
     fn new() -> Harness {
         let db = Db::open_in_memory().unwrap();
         let owner = admin::init(&db).unwrap();
-        let state = AppState::new(db.clone(), false);
+        let push = Arc::new(FakePush::default());
+        let state = AppState::with_push(db.clone(), false, push.clone());
         let clock = state.clock.clone();
         clock.set(at(T0));
-        Harness { app: app(state), db, clock, owner }
+        Harness { app: app(state.clone()), state, db, clock, push, owner }
+    }
+
+    async fn tick(&self) -> TickReport {
+        scheduler::tick(&self.state).await.unwrap()
+    }
+
+    async fn subscribe_push(&self, endpoint: &str) -> i64 {
+        let created = self
+            .ok(
+                Method::POST,
+                "/push/subscriptions",
+                &self.owner,
+                Some(json!({
+                    "endpoint": endpoint,
+                    "p256dh": VALID_P256DH,
+                    "auth": VALID_AUTH,
+                    "user_agent": "iPhone"
+                })),
+            )
+            .await;
+        created["id"].as_i64().unwrap()
     }
 
     fn advance(&self, minutes: i64) {
@@ -117,6 +182,14 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::DELETE, format!("/agents/{agent}"), None),
         (Method::PATCH, "/labels/1".into(), Some(json!({ "name": "renamed" }))),
         (Method::POST, "/labels/1/merge".into(), Some(json!({ "into": 2 }))),
+        (Method::GET, "/push/vapid-key".into(), None),
+        (Method::GET, "/push/subscriptions".into(), None),
+        (
+            Method::POST,
+            "/push/subscriptions".into(),
+            Some(json!({ "endpoint": "https://push.example/1", "p256dh": VALID_P256DH, "auth": VALID_AUTH })),
+        ),
+        (Method::DELETE, "/push/subscriptions/1".into(), None),
     ]
 }
 
@@ -1060,6 +1133,164 @@ async fn the_agent_guides_are_public() {
         let res = h.app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK, "{path}");
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// Push, scheduler and quiet agents
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn vapid_key_and_push_subscriptions_crud_and_validation() {
+    let h = Harness::new();
+    let k1 = h.ok(Method::GET, "/push/vapid-key", &h.owner, None).await["public_key"].as_str().unwrap().to_string();
+    let k2 = h.ok(Method::GET, "/push/vapid-key", &h.owner, None).await["public_key"].as_str().unwrap().to_string();
+    assert!(!k1.is_empty());
+    assert_eq!(k1, k2, "VAPID public key is persisted across calls");
+
+    let sub_id = h.subscribe_push("https://push.example/device-a").await;
+    let same_id = h.subscribe_push("https://push.example/device-a").await;
+    assert_eq!(sub_id, same_id, "same endpoint upserts in place");
+
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    assert_eq!(list["subscriptions"].as_array().unwrap().len(), 1);
+    assert_eq!(list["subscriptions"][0]["user_agent"], "iPhone");
+
+    let (status, _) = h.call(Method::DELETE, &format!("/push/subscriptions/{sub_id}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = h.call(Method::DELETE, &format!("/push/subscriptions/{sub_id}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    for bad_body in [
+        json!({ "endpoint": "http://insecure.example/1", "p256dh": VALID_P256DH, "auth": VALID_AUTH }),
+        json!({ "endpoint": "https://push.example/1", "p256dh": "not-a-key", "auth": VALID_AUTH }),
+        json!({ "endpoint": "https://push.example/1", "p256dh": VALID_P256DH, "auth": "short" }),
+    ] {
+        let (status, _) = h.call(Method::POST, "/push/subscriptions", Some(&h.owner), Some(bad_body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn urgent_entries_push_once_on_file_reraise_and_snooze_end() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/iphone").await;
+
+    // Normal entries never push.
+    h.post(&monitor, report("daily", "All green", "normal")).await;
+    assert_eq!(h.tick().await.pushes_sent, 0);
+    assert!(h.push.take().is_empty());
+
+    // Urgent entry pushes once on file, and never again on repeated ticks or routine edits.
+    let (_, urgent) = h.post(&monitor, report("inc-1", "Checkout p95 up 40%", "urgent")).await;
+    let eid = id(&urgent);
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    let sent = h.push.take();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1.entry_id, eid);
+    assert_eq!(sent[0].1.title, "Checkout p95 up 40%");
+    assert_eq!(sent[0].1.url, format!("/entries/{eid}"));
+
+    assert_eq!(h.tick().await.pushes_sent, 0, "second tick sends nothing extra");
+    h.post(&monitor, report("inc-1", "Checkout p95 up 45%", "urgent")).await;
+    assert_eq!(h.tick().await.pushes_sent, 0, "same-level refresh doesn't re-push");
+
+    // Dismissing then re-raising pushes again, even at the same frozen timestamp.
+    h.ok(Method::POST, &format!("/entries/{eid}/dismiss"), &h.owner, None).await;
+    h.post(&monitor, json!({ "kind": "report", "key": "inc-1", "title": "Checkout down", "attention": "urgent", "reraise": true })).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    assert_eq!(h.push.take()[0].1.title, "Checkout down");
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // Snoozing suppresses push until the snooze ends, then pushes exactly once.
+    let until = (h.clock.now() + Duration::minutes(60)).to_rfc3339();
+    h.ok(Method::POST, &format!("/entries/{eid}/snooze"), &h.owner, Some(json!({ "until": until }))).await;
+    h.advance(30);
+    assert_eq!(h.tick().await.pushes_sent, 0);
+    h.advance(30);
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    assert_eq!(h.push.take()[0].1.entry_id, eid);
+    assert_eq!(h.tick().await.pushes_sent, 0, "running scheduler twice sends none extra");
+}
+
+#[tokio::test]
+async fn concurrent_scheduler_ticks_send_one_push() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/iphone").await;
+    h.post(&monitor, report("inc-2", "DB failover", "urgent")).await;
+
+    let reports = join_all((0..4).map(|_| scheduler::tick(&h.state))).await;
+    let total_sent: usize = reports.into_iter().map(|r| r.unwrap().pushes_sent).sum();
+    assert_eq!(total_sent, 1);
+    assert_eq!(h.push.take().len(), 1);
+}
+
+#[tokio::test]
+async fn gone_push_subscription_is_removed_and_ok_updates_last_ok_at() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/alive").await;
+    h.subscribe_push("https://push.example/dead").await;
+    h.push.mark_gone("https://push.example/dead");
+
+    h.post(&monitor, report("inc-3", "Disk full", "urgent")).await;
+    let report = h.tick().await;
+    assert_eq!(report.pushes_sent, 1);
+
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    let subs = list["subscriptions"].as_array().unwrap();
+    assert_eq!(subs.len(), 1);
+    assert_eq!(subs[0]["endpoint"], "https://push.example/alive");
+    assert!(subs[0]["last_ok_at"].is_string());
+}
+
+#[tokio::test]
+async fn quiet_agent_files_one_system_note_and_clears_when_it_returns() {
+    let h = Harness::new();
+    let created = h
+        .ok(
+            Method::POST,
+            "/agents",
+            &h.owner,
+            Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 })),
+        )
+        .await;
+    let token = created["token"].as_str().unwrap().to_string();
+
+    // Not quiet yet at T0.
+    assert_eq!(h.tick().await.quiet_filed, 0);
+
+    // Missed its 60-minute interval: files exactly one system note.
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+    assert_eq!(h.tick().await.quiet_filed, 0, "second tick doesn't duplicate");
+    h.advance(10);
+    assert_eq!(h.tick().await.quiet_filed, 0, "later tick doesn't file one per minute");
+
+    let list = h.ok(Method::GET, "/entries?author=system", &h.owner, None).await;
+    let entries = list["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    let note = &entries[0];
+    let note_id = id(note);
+    assert_eq!(note["author"]["kind"], "system");
+    assert_eq!(note["attention"], "normal");
+    assert_eq!(note["asking"], true);
+    assert!(note["title"].as_str().unwrap().contains("prod-monitor hasn't run"));
+
+    // Agent checks back in: scheduler clears the quiet note's attention.
+    h.ok(Method::GET, "/me", &token, None).await;
+    assert_eq!(h.tick().await.quiet_filed, 0);
+    let cleared = h.get(note_id).await;
+    assert_eq!(cleared["attention"], "none");
+    assert_eq!(cleared["asking"], false);
+    assert_eq!(h.actions(note_id).await, ["created", "edited"]);
+
+    // If it goes quiet again in a future spell, a fresh note is filed.
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+    let list2 = h.ok(Method::GET, "/entries?author=system", &h.owner, None).await;
+    assert_eq!(list2["entries"].as_array().unwrap().len(), 2);
 }
 
 /// Polls all futures together so the requests overlap on the blocking pool.

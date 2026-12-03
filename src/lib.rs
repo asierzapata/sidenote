@@ -9,6 +9,8 @@ mod entries;
 mod error;
 mod keys;
 pub mod markdown;
+pub mod push;
+pub mod scheduler;
 mod settings;
 mod web;
 
@@ -16,6 +18,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::http::{HeaderName, HeaderValue, header};
+use tokio::sync::Notify;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
@@ -27,11 +30,28 @@ pub struct AppState {
     limiter: Arc<auth::FailureLimiter>,
     /// True only behind the Cloudflare Tunnel, where `CF-Connecting-IP` can be trusted.
     trust_forwarded: bool,
+    pub push: Arc<dyn push::PushSender>,
+    scheduler_wake: Arc<Notify>,
 }
 
 impl AppState {
     pub fn new(db: db::Db, trust_forwarded: bool) -> AppState {
-        AppState { db, clock: db::Clock::default(), limiter: Arc::default(), trust_forwarded }
+        Self::with_push(db, trust_forwarded, Arc::new(push::WebPushSender::default()))
+    }
+
+    pub fn with_push(db: db::Db, trust_forwarded: bool, push: Arc<dyn push::PushSender>) -> AppState {
+        AppState {
+            db,
+            clock: db::Clock::default(),
+            limiter: Arc::default(),
+            trust_forwarded,
+            push,
+            scheduler_wake: Arc::new(Notify::new()),
+        }
+    }
+
+    pub fn wake_scheduler(&self) {
+        self.scheduler_wake.notify_one();
     }
 }
 

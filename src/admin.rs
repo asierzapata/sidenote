@@ -6,10 +6,10 @@ use anyhow::{Context, bail};
 use rusqlite::params;
 
 use crate::db::Db;
-use crate::keys;
+use crate::{keys, push};
 
-/// Creates the owner key on a new install and returns it. Fails if one exists, so running
-/// it twice can't lock me out.
+/// Creates the owner key and VAPID key pair on a new install and returns the owner key.
+/// Fails if one exists, so running it twice can't lock me out.
 pub fn init(db: &Db) -> anyhow::Result<String> {
     let key = keys::generate();
     let inserted = db.blocking(|conn| {
@@ -21,6 +21,7 @@ pub fn init(db: &Db) -> anyhow::Result<String> {
     if inserted == 0 {
         bail!("already initialized; use `sidenote owner rekey` to replace the owner key");
     }
+    db.blocking(push::ensure_vapid).map_err(|e| anyhow::anyhow!("generating VAPID keys: {e:?}"))?;
     Ok(key)
 }
 

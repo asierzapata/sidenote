@@ -68,6 +68,14 @@ export interface Agent {
   quiet: boolean
 }
 
+export interface PushSubscriptionRecord {
+  id: number
+  endpoint: string
+  user_agent: string
+  created_at: string
+  last_ok_at: string | null
+}
+
 /** A line of a day: one event, or back-to-back edits by one author folded together. */
 export interface Happened {
   entry_id: number

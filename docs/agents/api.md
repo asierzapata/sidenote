@@ -138,3 +138,4 @@ Add `?label=skyframe` to see only entries with that label. A row for a margin no
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
 - `PATCH /labels/{id}` with `{"name": "..."}` and `POST /labels/{id}/merge` with `{"into": 2}` (owner): rename a label on every entry, or move its entries to another label and remove it. Renaming onto a name in use answers `400`; merge instead. Entry history doesn't record either.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.
+- `GET /push/vapid-key`, `GET /push/subscriptions`, `POST /push/subscriptions`, `DELETE /push/subscriptions/{id}` (owner): manage browser web-push subscriptions for urgent alerts.

@@ -79,7 +79,9 @@ async fn serve(db: Db, bind: SocketAddr, behind_tunnel: bool) -> anyhow::Result<
         .init();
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, behind_tunnel, "sidenote listening");
-    axum::serve(listener, app(AppState::new(db, behind_tunnel)).into_make_service_with_connect_info::<SocketAddr>())
+    let state = AppState::new(db, behind_tunnel);
+    let _scheduler = sidenote::scheduler::spawn(state.clone());
+    axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
