@@ -131,6 +131,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const action = useEntryAction()
   const remove = useDelete()
   const addNote = useAddNote(entry.id)
+  // Only the note just saved animates in; the ones already there render settled.
+  const [newNoteId, setNewNoteId] = useState<number | null>(null)
   const { data: events = [] } = useHistory(entry.id)
   const client = useQueryClient()
   const toast = useToast()
@@ -231,7 +233,10 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const body = (value ?? draft).trim()
     if (!body || addNote.isPending) return
     addNote.mutate(body, {
-      onSuccess: () => setDraft(''),
+      onSuccess: (note) => {
+        setDraft('')
+        setNewNoteId(note.id)
+      },
       onError: (e) => toast({ message: e.message }),
     })
   }
@@ -621,7 +626,13 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   </p>
                 ) : (
                   entry.notes.map((n) => (
-                    <div key={n.id} className="en-margin-item">
+                    <div
+                      key={n.id}
+                      className="en-margin-item"
+                      data-new={n.id === newNoteId || undefined}
+                      // Settled once it lands, so showing the tab again doesn't replay it.
+                      onTransitionEnd={n.id === newNoteId ? () => setNewNoteId(null) : undefined}
+                    >
                       <Prose html={n.body_html} className="prose-note" />
                       <time className="en-margin-time">{time(n.created_at)}</time>
                     </div>

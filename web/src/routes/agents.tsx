@@ -90,7 +90,7 @@ function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (t: NewToken) 
         </span>
       </button>
       {open && (
-        <div className="agent-actions">
+        <div className="agent-actions reveal">
           <Link to="/search" search={{ author: a.name }} className="pill">
             View entries
           </Link>
@@ -128,7 +128,7 @@ function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () =>
 
   return (
     <form
-      className="panel new-agent"
+      className="panel new-agent reveal"
       onSubmit={(e) => {
         e.preventDefault()
         action.mutate(
@@ -186,7 +186,7 @@ function TokenPanel({ name, token, instructions, onDone }: NewToken & { name: st
   const copy = (what: 'token' | 'prompt', text: string) =>
     navigator.clipboard.writeText(text).then(() => setCopied(what), () => {})
   return (
-    <div className="panel token-panel" role="status">
+    <div className="panel token-panel reveal" role="status">
       <p>
         <span className="meta-strong">{name}</span>'s token. It's shown once. Copy the instructions and paste them into
         the agent: they include the token, where Sidenote is, and the guide it has to follow.

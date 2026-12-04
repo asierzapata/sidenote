@@ -10,7 +10,7 @@ import {
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { Separator } from '@ui-sdk/react/separator'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { ArrowDown, Calendar, Check, Clock, SidebarIcon } from '../components/Icons'
@@ -76,8 +76,19 @@ function HomeScreen() {
 
   const asking = useMemo(() => feed.filter((e) => e.asking), [feed])
   const urgentCount = useMemo(() => asking.filter((e) => e.attention === 'urgent').length, [asking])
-  const openTasks = useMemo(() => tasks.filter((t) => !t.done_at), [tasks])
-  const doneTasks = useMemo(() => tasks.filter((t) => !!t.done_at), [tasks])
+  // Tasks ticked in the open list stay there until their exit has played, so the tick is seen.
+  const [completing, setCompleting] = useState<ReadonlySet<number>>(() => new Set())
+  const setTaskCompleting = useCallback((id: number, on: boolean) => {
+    setCompleting((prev) => {
+      if (prev.has(id) === on) return prev
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
+  const openTasks = useMemo(() => tasks.filter((t) => !t.done_at || completing.has(t.id)), [tasks, completing])
+  const doneTasks = useMemo(() => tasks.filter((t) => !!t.done_at && !completing.has(t.id)), [tasks, completing])
   const clampedFocus = feed.length > 0 ? Math.min(focusedIndex, feed.length - 1) : -1
 
   useEffect(() => {
@@ -270,7 +281,7 @@ function HomeScreen() {
             {openTasks.length === 0 ? (
               <p className="rail-empty">All clear. Add one above or start capture with [].</p>
             ) : (
-              <TaskList tasks={openTasks} />
+              <TaskList tasks={openTasks} completing={completing} onCompletingChange={setTaskCompleting} />
             )}
             {doneTasks.length > 0 && (
               <Collapsible className="lg-done-wrap">
@@ -495,37 +506,92 @@ function QuickTask({ label }: { label?: string }) {
   )
 }
 
-function TaskList({ tasks }: { tasks: Entry[] }) {
-  const attention = useAttention()
+/** How long a ticked task stays put before it leaves, and how long leaving takes
+ * (`.lg-task-slot` in ledger.css). */
+const TASK_HOLD_MS = 450
+const TASK_LEAVE_MS = 200
+
+function TaskList({
+  tasks,
+  completing,
+  onCompletingChange,
+}: {
+  tasks: Entry[]
+  completing?: ReadonlySet<number>
+  onCompletingChange?: (id: number, on: boolean) => void
+}) {
   return (
     <ul className="lg-task-list">
-      {tasks.map((t) => {
-        const done = !!t.done_at
-        const d = t.due_on ? due(t.due_on) : null
-        const meta = [d?.label, t.author.kind === 'agent' ? authorName(t.author) : null].filter(Boolean).join(' · ')
-        return (
-          <li key={t.id} className="lg-task" data-done={done || undefined}>
-            <Checkbox
-              className="lg-check"
-              checked={done}
-              aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
-              onCheckedChange={() => attention.setDone(t, !done)}
-            >
-              <CheckboxIndicator className="lg-check-ind">
-                <Check size={10} />
-              </CheckboxIndicator>
-            </Checkbox>
-            <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn">
-              <span className="lg-task-title" dir="auto">{t.title}</span>
-              {meta && !done && (
-                <span className="lg-task-due" data-late={d?.late || undefined}>
-                  {meta}
-                </span>
-              )}
-            </Link>
-          </li>
-        )
-      })}
+      {tasks.map((t) => (
+        <TaskRow
+          key={t.id}
+          task={t}
+          completing={completing?.has(t.id) ?? false}
+          onCompletingChange={onCompletingChange}
+        />
+      ))}
     </ul>
+  )
+}
+
+function TaskRow({
+  task: t,
+  completing,
+  onCompletingChange,
+}: {
+  task: Entry
+  completing: boolean
+  onCompletingChange?: (id: number, on: boolean) => void
+}) {
+  const attention = useAttention()
+  const done = !!t.done_at
+  const [leaving, setLeaving] = useState(false)
+
+  // The hold starts once the server has stored the tick (done_at lands), so a failed
+  // request never animates a task away. Unticking during the hold cancels it.
+  useEffect(() => {
+    if (!completing || !done || !onCompletingChange) return
+    let leave = 0
+    const hold = window.setTimeout(() => {
+      setLeaving(true)
+      leave = window.setTimeout(() => onCompletingChange(t.id, false), TASK_LEAVE_MS)
+    }, TASK_HOLD_MS)
+    return () => {
+      window.clearTimeout(hold)
+      window.clearTimeout(leave)
+      setLeaving(false)
+    }
+  }, [completing, done, onCompletingChange, t.id])
+
+  const d = t.due_on ? due(t.due_on) : null
+  const meta = [d?.label, t.author.kind === 'agent' ? authorName(t.author) : null].filter(Boolean).join(' · ')
+  return (
+    <li className="lg-task-slot" data-leaving={leaving || undefined}>
+      <div className="lg-task-clip">
+        <div className="lg-task" data-done={done || undefined}>
+          <Checkbox
+            className="lg-check"
+            checked={done}
+            aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
+            onCheckedChange={() => {
+              onCompletingChange?.(t.id, !done)
+              attention.setDone(t, !done)
+            }}
+          >
+            <CheckboxIndicator className="lg-check-ind">
+              <Check size={10} />
+            </CheckboxIndicator>
+          </Checkbox>
+          <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn">
+            <span className="lg-task-title" dir="auto">{t.title}</span>
+            {meta && !done && (
+              <span className="lg-task-due" data-late={d?.late || undefined}>
+                {meta}
+              </span>
+            )}
+          </Link>
+        </div>
+      </div>
+    </li>
   )
 }

@@ -855,6 +855,32 @@ body:has(.lg-home:not(.dy)) {
   }
 }
 
+/* A ticked task holds for a beat, then fades and closes its row before it moves to the
+ * completed list (TASK_HOLD_MS / TASK_LEAVE_MS in routes/index.tsx). */
+.lg-task-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 200ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+
+.lg-task-slot[data-leaving] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+/* The clip carries the row's -4px bleed so the hover background isn't cut off. */
+.lg-task-clip {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 -4px;
+}
+
+.lg-task-clip > .lg-task {
+  margin: 0;
+}
+
 .lg-task .lg-check {
   margin-top: 2px;
 }
@@ -1461,10 +1487,16 @@ body:has(.lg-home:not(.dy)) {
   .mobile-capture-sheet,
   .ui-dialog-backdrop,
   .toast,
-  .lg-check-ind {
+  .lg-check-ind,
+  .lg-task-slot {
     transition-property: opacity;
     transition-duration: 150ms;
     transition-timing-function: ease;
+  }
+
+  /* Fade the ticked task in place; the list closes the gap without a slide. */
+  .lg-task-slot[data-leaving] {
+    grid-template-rows: 1fr;
   }
 
   .snooze-popover:is([data-starting-style], [data-ending-style]),

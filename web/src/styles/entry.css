@@ -804,6 +804,20 @@ body:has(.en-root) {
   gap: 4px;
 }
 
+/* The note just saved settles into the list from the composer below it. */
+.en-margin-item[data-new] {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .en-margin-item[data-new] {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
 .en-margin-item:first-child {
   padding-top: 2px;
 }
@@ -1299,5 +1313,15 @@ body:has(.en-root) {
   .en-mobile-details-panel:is([data-starting-style], [data-ending-style]) {
     height: var(--collapsible-panel-height);
     opacity: 0;
+  }
+
+  .en-margin-item[data-new] {
+    transform: none;
+  }
+
+  @starting-style {
+    .en-margin-item[data-new] {
+      transform: none;
+    }
   }
 }

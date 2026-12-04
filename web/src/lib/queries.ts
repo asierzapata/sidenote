@@ -132,9 +132,9 @@ export function applyEntry(client: QueryClient, entry: Entry) {
   client.setQueriesData<Home>({ queryKey: keys.home }, (old) =>
     old ? { ...old, feed: swap(old.feed), tasks: swap(old.tasks), upcoming: swap(old.upcoming) } : old,
   )
-  client.setQueryData<EntryDetail>(keys.entry(entry.id), (old) => (old ? { ...old, ...entry } : old))
+  client.setQueriesData<EntryDetail>({ queryKey: keys.entry(entry.id) }, (old) => (old ? { ...old, ...entry } : old))
   if (entry.parent_id) {
-    client.setQueryData<EntryDetail>(keys.entry(entry.parent_id), (old) =>
+    client.setQueriesData<EntryDetail>({ queryKey: keys.entry(entry.parent_id) }, (old) =>
       old ? { ...old, notes: old.notes.map((n) => (n.id === entry.id ? { ...n, ...entry } : n)) } : old,
     )
   }
@@ -203,7 +203,7 @@ export function useAddNote(parentId: number) {
   return useMutation({
     mutationFn: (body: string) => api<Rendered>('POST', `/entries/${parentId}/notes`, { body }),
     onSuccess: (note) =>
-      client.setQueryData<EntryDetail>(keys.entry(parentId), (old) => (old ? { ...old, notes: [...old.notes, note] } : old)),
+      client.setQueriesData<EntryDetail>({ queryKey: keys.entry(parentId) }, (old) => (old ? { ...old, notes: [...old.notes, note] } : old)),
   })
 }
 

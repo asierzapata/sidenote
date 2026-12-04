@@ -771,8 +771,46 @@ code {
 }
 
 /* Preferences Modal */
+/* Fades and settles in; the command palette shares .paper-dialog and stays instant. */
 .prefs-dialog {
   width: min(500px, calc(100vw - 24px));
+  opacity: 0;
+  transform: scale(0.97);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out),
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+
+.prefs-dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+}
+
+.prefs-dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity 150ms var(--ease-out),
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+
+.prefs-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
+@starting-style {
+  .prefs-dialog[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  .prefs-dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 
 .prefs-body {
@@ -1680,28 +1718,31 @@ code {
 
 /* ---- Urgent Modal -------------------------------------------------------------- */
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 96px 16px 16px;
-  background: var(--color-scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
-
 .urgent {
-  width: 100%;
-  max-width: 520px;
+  inset: 96px 0 auto;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 112px);
+  margin: 0 auto;
+  padding: 0;
+  gap: 0;
   background: var(--color-surface);
+  color: var(--color-text);
   border: 1px solid var(--color-urgent-line);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-raised);
-  overflow: hidden;
-  animation: rise var(--motion-base) var(--ease-spring);
+  overflow: hidden auto;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+.urgent:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.urgent[data-ending-style] {
+  transition-duration: 150ms;
 }
 
 .urgent .card-band {
@@ -1984,6 +2025,21 @@ code {
   flex-direction: column;
   gap: 12px;
   padding: 8px 0 6px;
+}
+
+/* An inline form or panel that opens in place (Labels, Agents) settles in instead of
+ * appearing. No exit: Cancel and Done remove it at once. */
+.reveal {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .reveal {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 /* ---- Key Screen ---------------------------------------------------------------- */
@@ -2270,8 +2326,9 @@ code {
     justify-content: center;
   }
 
-  .modal-backdrop {
-    padding-top: 48px;
+  .urgent {
+    inset-block-start: 48px;
+    max-height: calc(100dvh - 64px);
   }
 
   .agent-seen {
@@ -2284,6 +2341,22 @@ code {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Motion that bridges a change keeps its fade and drops the movement. */
+  .prefs-dialog,
+  .prefs-dialog[open],
+  .urgent,
+  .urgent:is([data-starting-style], [data-ending-style]),
+  .reveal {
+    transform: none;
+  }
+
+  @starting-style {
+    .prefs-dialog[open],
+    .reveal {
+      transform: none;
+    }
+  }
+
   *,
   *::before,
   *::after {

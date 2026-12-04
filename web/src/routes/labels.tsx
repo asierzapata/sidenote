@@ -54,7 +54,7 @@ function LabelRow({ label, labels }: { label: Label; labels: Label[] }) {
       </div>
       {mode === 'rename' && (
         <form
-          className="label-form"
+          className="label-form reveal"
           onSubmit={(e) => {
             e.preventDefault()
             action.mutate({ kind: 'rename', id: label.id, name }, { onSuccess: (l) => done(`Renamed to #${l.name}`) })
@@ -73,7 +73,7 @@ function LabelRow({ label, labels }: { label: Label; labels: Label[] }) {
       )}
       {mode === 'merge' && (
         <form
-          className="label-form"
+          className="label-form reveal"
           onSubmit={(e) => {
             e.preventDefault()
             if (into === '') return
