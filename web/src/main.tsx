@@ -16,6 +16,7 @@ import './styles/agents.css'
 import './styles/search.css'
 import './styles/palette.css'
 import './styles/prefs.css'
+import './styles/urgent.css'
 import './styles/prose.css'
 
 initTheme()

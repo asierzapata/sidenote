@@ -1056,48 +1056,6 @@ code {
   box-shadow: none;
 }
 
-.card-band {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
-  border-bottom: 1px solid var(--color-needs-line);
-  background: var(--color-needs-muted);
-  color: var(--band);
-  font: 600 12.5px/16px var(--font-sans);
-  --band: var(--color-needs);
-}
-
-.card[data-asking='urgent'] .card-band,
-.urgent-band {
-  border-bottom-color: var(--color-urgent-line);
-  background: var(--color-danger-muted);
-  --band: var(--color-danger);
-}
-
-.card-band-mark {
-  width: 17px;
-  height: 17px;
-  border-radius: var(--radius-pill);
-  background: var(--band);
-  color: var(--color-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.card-band-label {
-  flex-grow: 1;
-}
-
-.card-band-hint {
-  font-weight: 450;
-  color: var(--color-text-secondary);
-}
-
 .card-main {
   display: flex;
   align-items: flex-start;
@@ -1413,70 +1371,6 @@ code {
 
 .tasks-row {
   display: none;
-}
-
-/* ---- Urgent Modal -------------------------------------------------------------- */
-
-.urgent {
-  inset: 96px 0 auto;
-  width: min(520px, calc(100% - 32px));
-  max-height: calc(100dvh - 112px);
-  margin: 0 auto;
-  padding: 0;
-  gap: 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-urgent-line);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-raised);
-  overflow: hidden auto;
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-}
-
-.urgent:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: scale(0.97);
-}
-
-.urgent[data-ending-style] {
-  transition-duration: 150ms;
-}
-
-.urgent .card-band {
-  border-radius: 0;
-  padding: 12px 18px;
-}
-
-.urgent-body {
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.urgent-title {
-  margin: 0;
-  font: 600 24px/30px var(--font-serif);
-  letter-spacing: -0.3px;
-}
-
-.urgent-snippet {
-  margin: 0;
-  color: var(--color-text-secondary);
-}
-
-.urgent-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 0 18px 18px;
-}
-
-.urgent-actions .pill {
-  height: 36px;
 }
 
 /* ---- Search ---------------------------------------------------------------- */
@@ -2025,11 +1919,6 @@ code {
     justify-content: center;
   }
 
-  .urgent {
-    inset-block-start: 48px;
-    max-height: calc(100dvh - 64px);
-  }
-
   .agent-seen {
     display: none;
   }
@@ -2043,8 +1932,6 @@ code {
   /* Motion that bridges a change keeps its fade and drops the movement. */
   .prefs-dialog,
   .prefs-dialog[open],
-  .urgent,
-  .urgent:is([data-starting-style], [data-ending-style]),
   .reveal {
     transform: none;
   }
