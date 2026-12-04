@@ -24,6 +24,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: keeps metadata scannable at a glance and lets you compare diffs, outline, and margin notes side-by-side with the prose without losing reading position.
   <!-- 2026-12-04: "i like the dossier" -->
 
+- **Desktop directory/management screens (Agents, Labels) use the Roster master-detail layout inside the framed `--color-surface` canvas: a flat hairline-divided list with a tabular monospace status/time gutter paired with a recessed `--color-surface-slip` right inspector pane (inline create/edit/secret handoff rather than modal dialogs); on phones (`≤ 820px`), tapping a row opens that inspector in a mobile-only bottom `Drawer`.**
+  Why: matches Today and Entry Detail's 2-column Ledger rhythm and keeps inspecting, editing, and provisioning in context without modal interruption.
+  <!-- 2026-12-04: "love the roster, use that" -->
+
 - **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`, `Brief | Margin | History`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
   Why: preserves Ledger's scan density and horizontal reading width on 320–390px screens while keeping secondary lists one tap away.
   <!-- 2026-12-03: "The problem is that on phones not so much. How could we improve it?" -> "yes, go A" -->

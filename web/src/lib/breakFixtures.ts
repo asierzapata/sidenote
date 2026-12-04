@@ -39,6 +39,24 @@ const WORST_AGENTS: Agent[] = [
     created_at: '2025-01-01T00:00:00Z',
     quiet: true,
   },
+  {
+    id: 4,
+    name: 'benachrichtigungseinstellungen-reconciler-v12-eu-west',
+    color: '#6b5ba8',
+    expected_interval_minutes: 43200,
+    last_seen_at: '2025-01-01T08:15:00Z',
+    created_at: '2024-06-12T10:00:00Z',
+    quiet: true,
+  },
+  {
+    id: 5,
+    name: 'نور-الهدى-watcher',
+    color: '#2f7f87',
+    expected_interval_minutes: null,
+    last_seen_at: new Date(Date.now() - 25 * 60_000).toISOString(),
+    created_at: '2026-01-05T14:30:00Z',
+    quiet: false,
+  },
 ]
 
 const WORST_LABELS: Label[] = [

@@ -12,6 +12,7 @@ import './styles/base.css'
 import './styles/ledger.css'
 import './styles/days.css'
 import './styles/entry.css'
+import './styles/agents.css'
 import './styles/prose.css'
 
 initTheme()

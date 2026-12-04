@@ -1,206 +1,704 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@ui-sdk/react/alert-dialog'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer'
+import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Separator } from '@ui-sdk/react/separator'
+import { useEffect, useMemo, useState } from 'react'
 
+import { Check, Close, Plus, SidebarIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent } from '../lib/api'
-import { ago } from '../lib/format'
+import { ago, formatCount, when } from '../lib/format'
+import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, type NewToken } from '../lib/queries'
+import { useShell } from './__root'
 
 export const Route = createFileRoute('/agents')({ component: AgentsScreen })
 
-const COLORS = ['#2f5fa3', '#2d7350', '#6b5ba8', '#9e5516', '#8a6d1f', '#2f7f87', '#a33f6b']
-const INTERVALS: [string, number | null][] = [
-  ['Whenever it has something', null],
-  ['Every hour', 60],
-  ['Every day', 24 * 60],
-  ['Every week', 7 * 24 * 60],
+const AGENT_COLORS = [
+  { hex: '#2f5fa3', name: 'Cobalt' },
+  { hex: '#2d7350', name: 'Pine' },
+  { hex: '#6b5ba8', name: 'Iris' },
+  { hex: '#9e5516', name: 'Ochre' },
+  { hex: '#8a6d1f', name: 'Brass' },
+  { hex: '#2f7f87', name: 'Teal' },
+  { hex: '#a33f6b', name: 'Plum' },
+] as const
+
+const CADENCE_PRESETS: { value: string; label: string; minutes: number | null }[] = [
+  { value: 'none', label: 'Whenever it has something', minutes: null },
+  { value: '60', label: 'Every hour', minutes: 60 },
+  { value: '1440', label: 'Every day', minutes: 24 * 60 },
+  { value: '10080', label: 'Every week', minutes: 7 * 24 * 60 },
 ]
 
-function cadence(a: Agent) {
-  const found = INTERVALS.find(([, m]) => m === a.expected_interval_minutes)
-  if (found) return found[0]
-  return `Every ${a.expected_interval_minutes} minutes`
+function cadenceLabel(minutes: number | null): string {
+  const found = CADENCE_PRESETS.find((o) => o.minutes === minutes)
+  if (found) return found.label
+  return minutes ? `Every ${formatCount(minutes)} min` : 'Whenever it has something'
+}
+
+function compactAgo(iso: string | null) {
+  if (!iso) return 'never'
+  return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
 }
 
 function AgentsScreen() {
-  const { data: agents, isPending, error } = useAgents()
+  const { data: agents = [], isPending, error } = useAgents()
+  const action = useAgentAction()
+  const toast = useToast()
+  const shell = useShell()
+
+  const [filter, setFilter] = useState<'all' | 'quiet'>('all')
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
-  const [token, setToken] = useState<(NewToken & { name: string }) | null>(null)
+  const [mintedToken, setMintedToken] = useState<(NewToken & { name: string }) | null>(null)
+  const [confirmState, setConfirmState] = useState<{ agent: Agent; kind: 'rotate' | 'revoke' } | null>(null)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
 
-  if (isPending) return <main className="page" aria-busy="true" />
-  if (error) return <main className="page"><p className="quiet">{error.message}</p></main>
+  const [newName, setNewName] = useState('')
+  const [newColor, setNewColor] = useState<string>(AGENT_COLORS[0].hex)
+  const [newInterval, setNewInterval] = useState<number | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
 
-  return (
-    <main className="page agents">
-      <div className="agents-head">
-        <div className="page-heading">
-          <div className="eyebrow">Correspondents</div>
-          <h1 className="page-title">Agents</h1>
-          <p className="lede">They read everything here and write when they have something for you. Nothing here talks back to them.</p>
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 820px)')
+    const onChange = () => {
+      setIsMobile(mq.matches)
+      if (!mq.matches) setMobileDrawerOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const quietCount = useMemo(() => agents.filter((a) => a.quiet).length, [agents])
+  const visible = useMemo(
+    () => (filter === 'quiet' ? agents.filter((a) => a.quiet) : agents),
+    [agents, filter],
+  )
+  const selected = useMemo(
+    () => visible.find((a) => a.id === selectedId) ?? visible[0] ?? null,
+    [visible, selectedId],
+  )
+
+  function openCreate() {
+    setFormError(null)
+    setNewName('')
+    setNewColor(AGENT_COLORS[agents.length % AGENT_COLORS.length]!.hex)
+    setNewInterval(null)
+    setMintedToken(null)
+    setCreating(true)
+    if (isMobile) setMobileDrawerOpen(true)
+  }
+
+  useKeys({
+    j: () => {
+      if (visible.length === 0) return
+      const idx = selected ? visible.findIndex((a) => a.id === selected.id) : -1
+      const next = visible[Math.min(visible.length - 1, idx + 1)]
+      if (next) {
+        setCreating(false)
+        setSelectedId(next.id)
+      }
+    },
+    k: () => {
+      if (visible.length === 0) return
+      const idx = selected ? visible.findIndex((a) => a.id === selected.id) : 0
+      const prev = visible[Math.max(0, idx - 1)]
+      if (prev) {
+        setCreating(false)
+        setSelectedId(prev.id)
+      }
+    },
+    n: () => openCreate(),
+  })
+
+  if (isPending) return <main className="lg-loading" aria-busy="true" />
+  if (error) {
+    return (
+      <main className="ag-error">
+        <p className="quiet">{error.message}</p>
+      </main>
+    )
+  }
+
+  function handleCreate(e: React.FormEvent) {
+    e.preventDefault()
+    const clean = newName.trim()
+    if (!clean || action.isPending) return
+    setFormError(null)
+    action.mutate(
+      {
+        kind: 'create',
+        name: clean,
+        color: newColor,
+        ...(newInterval ? { expected_interval_minutes: newInterval } : {}),
+      },
+      {
+        onSuccess: (token) => {
+          setCreating(false)
+          if (token) setMintedToken({ name: clean, ...token })
+          toast({ message: `Created ${clean}` })
+        },
+        onError: (err) => setFormError(err.message),
+      },
+    )
+  }
+
+  function handleConfirm() {
+    if (!confirmState) return
+    const { agent, kind } = confirmState
+    setConfirmState(null)
+    if (kind === 'rotate') {
+      action.mutate(
+        { kind: 'rotate', id: agent.id },
+        {
+          onSuccess: (token) => {
+            if (token) {
+              setMintedToken({ name: agent.name, ...token })
+              if (isMobile) setMobileDrawerOpen(true)
+            }
+          },
+          onError: (err) => toast({ message: err.message }),
+        },
+      )
+    } else {
+      action.mutate(
+        { kind: 'revoke', id: agent.id },
+        {
+          onSuccess: () => {
+            setMintedToken((cur) => (cur?.name === agent.name ? null : cur))
+            setMobileDrawerOpen(false)
+            toast({ message: `${agent.name} revoked` })
+          },
+          onError: (err) => toast({ message: err.message }),
+        },
+      )
+    }
+  }
+
+  const paneContent = mintedToken ? (
+    <TokenRevealBlock {...mintedToken} onDone={() => setMintedToken(null)} />
+  ) : creating || agents.length === 0 ? (
+    <form className="ag-pane-section" onSubmit={handleCreate}>
+      <div className="ag-pane-head">
+        <div className="ag-pane-heading">
+          <span className="ag-eyebrow">New correspondent</span>
+          <h2 className="ag-pane-title">Create agent</h2>
         </div>
-        {!creating && (
-          <button type="button" className="pill pill-primary" onClick={() => setCreating(true)}>
-            New agent
-          </button>
+        {agents.length > 0 && (
+          <Button className="ag-text-btn" onClick={() => setCreating(false)}>
+            Cancel
+          </Button>
         )}
       </div>
+      <p className="ag-pane-lede">
+        Each agent gets its own token. It can read everything here and write when it has something for you.
+        Nothing here talks back.
+      </p>
+      <AgentFormFields
+        autoFocus={!isMobile && creating}
+        name={newName}
+        setName={setNewName}
+        color={newColor}
+        setColor={setNewColor}
+        interval={newInterval}
+        setInterval={setNewInterval}
+        error={formError}
+      />
+      <div className="ag-pane-actions">
+        <Button type="submit" className="pill pill-small pill-primary" disabled={!newName.trim() || action.isPending}>
+          {action.isPending ? 'Creating…' : 'Create & issue token'}
+        </Button>
+      </div>
+    </form>
+  ) : selected ? (
+    <AgentInspector
+      key={selected.id}
+      agent={selected}
+      busy={action.isPending}
+      onSave={(patch) => {
+        action.mutate(
+          { kind: 'patch', id: selected.id, ...patch },
+          {
+            onSuccess: () => toast({ message: 'Saved changes' }),
+            onError: (err) => toast({ message: err.message }),
+          },
+        )
+      }}
+      onAskRotate={() => setConfirmState({ agent: selected, kind: 'rotate' })}
+      onAskRevoke={() => setConfirmState({ agent: selected, kind: 'revoke' })}
+    />
+  ) : (
+    <div className="ag-pane-empty">
+      <p className="ag-pane-lede">Every scheduled agent is checking in on time.</p>
+    </div>
+  )
 
-      {token && <TokenPanel {...token} onDone={() => setToken(null)} />}
-      {creating && (
-        <NewAgent
-          used={agents.length}
-          onCancel={() => setCreating(false)}
-          onCreated={(name, t) => {
-            setCreating(false)
-            setToken({ name, ...t })
+  return (
+    <main className="ag-root">
+      <header className="lg-bar ag-bar">
+        <div className="lg-bar-left ag-bar-left">
+          {shell.collapsed && (
+            <Button
+              className="icon-btn lg-bar-expand"
+              aria-label="Expand sidebar"
+              title="Expand sidebar ([)"
+              onClick={shell.toggleSidebar}
+            >
+              <SidebarIcon size={15} />
+            </Button>
+          )}
+          <h1 className="lg-title">Agents</h1>
+          <span className="ag-bar-meta">
+            {formatCount(agents.length)} total
+            {quietCount > 0 ? ` · ${formatCount(quietCount)} quiet` : ''}
+          </span>
+        </div>
+
+        <div className="lg-bar-right ag-bar-actions">
+          <SegmentedControl
+            aria-label="Filter agents"
+            className="ag-seg ag-desktop-filter"
+            value={filter}
+            onValueChange={(v) => {
+              if (v === 'all' || v === 'quiet') setFilter(v)
+            }}
+          >
+            <SegmentedControlIndicator className="ag-seg-ind" />
+            <SegmentedControlItem value="all" className="ag-seg-item">
+              All
+            </SegmentedControlItem>
+            <SegmentedControlItem value="quiet" className="ag-seg-item">
+              Quiet{quietCount > 0 ? ` · ${formatCount(quietCount)}` : ''}
+            </SegmentedControlItem>
+          </SegmentedControl>
+
+          <Button className="pill pill-small pill-primary ag-new-btn" onClick={openCreate}>
+            <Plus size={13} />
+            <span>New agent</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="lg-mobile-switch-wrap">
+        <SegmentedControl
+          aria-label="Filter agents"
+          className="lg-mobile-switch"
+          value={filter}
+          onValueChange={(v) => {
+            if (v === 'all' || v === 'quiet') setFilter(v)
           }}
-        />
+        >
+          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
+          <SegmentedControlItem value="all" className="lg-mobile-switch-item">
+            All · {formatCount(agents.length)}
+          </SegmentedControlItem>
+          <SegmentedControlItem value="quiet" className="lg-mobile-switch-item">
+            Quiet{quietCount > 0 ? ` · ${formatCount(quietCount)}` : ''}
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+
+      <div className="ag-split">
+        <section className="ag-list-pane" aria-label="Correspondents">
+          {visible.length === 0 ? (
+            <div className="ag-empty">
+              <p>
+                {filter === 'quiet'
+                  ? 'Every scheduled agent is checking in on time.'
+                  : 'No agents yet. Each agent gets its own token, so everything it writes carries its name.'}
+              </p>
+              {filter === 'all' && isMobile && (
+                <Button className="pill pill-small pill-primary" onClick={openCreate}>
+                  <Plus size={13} />
+                  <span>New agent</span>
+                </Button>
+              )}
+            </div>
+          ) : (
+            <ul className="ag-rows">
+              {visible.map((a) => {
+                const isSelected = !creating && selected?.id === a.id
+                return (
+                  <li key={a.id} className="ag-row-wrap">
+                    <Button
+                      className="ag-row"
+                      data-selected={isSelected || undefined}
+                      data-quiet={a.quiet || undefined}
+                      onClick={() => {
+                        setCreating(false)
+                        setMintedToken(null)
+                        setSelectedId(a.id)
+                        if (isMobile) setMobileDrawerOpen(true)
+                      }}
+                    >
+                      <span className="ag-gutter-time" data-quiet={a.quiet || undefined}>
+                        {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
+                      </span>
+                      <span className="ag-row-body">
+                        <span className="ag-row-top">
+                          <span className="dot" style={{ background: a.color }} aria-hidden="true" />
+                          <span className="ag-row-name" title={a.name} dir="auto">
+                            {a.name}
+                          </span>
+                          {a.quiet && <span className="ag-status-tag" data-quiet>Missed run</span>}
+                          <span className="ag-inline-seen" data-quiet={a.quiet || undefined}>
+                            {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
+                          </span>
+                        </span>
+                        <span className="ag-row-sub">
+                          {cadenceLabel(a.expected_interval_minutes)} ·{' '}
+                          {a.last_seen_at ? `last seen ${ago(a.last_seen_at)}` : 'never checked in'}
+                        </span>
+                      </span>
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+
+        <aside className="ag-inspector" aria-label="Agent details">
+          {paneContent}
+        </aside>
+      </div>
+
+      {isMobile && (
+        <Drawer
+          side="bottom"
+          open={mobileDrawerOpen}
+          onOpenChange={(open) => {
+            setMobileDrawerOpen(open)
+            if (!open) setCreating(false)
+          }}
+        >
+          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerContent initialFocus="content" className="ag-mobile-drawer">
+            <div className="ag-drawer-head">
+              <DrawerTitle className="ag-drawer-title" title={selected?.name}>
+                {mintedToken ? 'One-time token' : creating ? 'New agent' : selected?.name ?? 'Agent'}
+              </DrawerTitle>
+              <DrawerDescription className="visually-hidden">
+                Configure correspondent settings and credentials
+              </DrawerDescription>
+              <DrawerClose className="icon-btn" aria-label="Close">
+                <Close size={15} />
+              </DrawerClose>
+            </div>
+            <div className="ag-drawer-body">{paneContent}</div>
+          </DrawerContent>
+        </Drawer>
       )}
 
-      {agents.length === 0 && !creating ? (
-        <p className="quiet">No agents yet. Each agent gets its own token, so everything it writes carries its name.</p>
-      ) : (
-        <ul className="agent-list">
-          {agents.map((a) => (
-            <AgentRow key={a.id} agent={a} onToken={(t) => setToken({ name: a.name, ...t })} />
-          ))}
-        </ul>
-      )}
+      <AlertDialog open={!!confirmState} onOpenChange={(open) => !open && setConfirmState(null)}>
+        <AlertDialogBackdrop className="ui-dialog-backdrop" />
+        <AlertDialogContent className="ag-alert-dialog">
+          <AlertDialogTitle className="ag-dialog-title">
+            {confirmState?.kind === 'revoke'
+              ? `Revoke ${confirmState.agent.name}?`
+              : `Rotate token for ${confirmState?.agent.name ?? ''}?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription className="ag-dialog-desc">
+            {confirmState?.kind === 'revoke'
+              ? 'Its token stops working immediately. Entries it already wrote stay in Sidenote.'
+              : 'A new token is generated once and the current token stops working immediately.'}
+          </AlertDialogDescription>
+          <div className="ag-dialog-actions">
+            <AlertDialogClose className="pill pill-quiet pill-small">Cancel</AlertDialogClose>
+            <AlertDialogClose
+              value="confirm"
+              className={
+                confirmState?.kind === 'revoke' ? 'pill pill-small pill-danger' : 'pill pill-small pill-primary'
+              }
+              onClick={handleConfirm}
+            >
+              {confirmState?.kind === 'revoke' ? 'Revoke agent' : 'Generate new token'}
+            </AlertDialogClose>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   )
 }
 
-function AgentRow({ agent: a, onToken }: { agent: Agent; onToken: (t: NewToken) => void }) {
-  const [open, setOpen] = useState(false)
-  const action = useAgentAction()
-  const toast = useToast()
+function AgentInspector({
+  agent,
+  busy,
+  onSave,
+  onAskRotate,
+  onAskRevoke,
+}: {
+  agent: Agent
+  busy: boolean
+  onSave: (patch: { name?: string; color?: string; expected_interval_minutes?: number | null }) => void
+  onAskRotate: () => void
+  onAskRevoke: () => void
+}) {
+  const [name, setName] = useState(agent.name)
+  const [color, setColor] = useState(agent.color)
+  const [interval, setInterval] = useState<number | null>(agent.expected_interval_minutes)
+
+  useEffect(() => {
+    setName(agent.name)
+    setColor(agent.color)
+    setInterval(agent.expected_interval_minutes)
+  }, [agent])
+
+  const dirty =
+    name.trim() !== agent.name || color !== agent.color || interval !== agent.expected_interval_minutes
+
   return (
-    <li className="agent">
-      <button type="button" className="agent-row" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="monogram" style={{ color: a.color, background: `color-mix(in srgb, ${a.color} 14%, transparent)` }} aria-hidden="true">
-          {a.name.slice(0, 2).toUpperCase()}
-        </span>
-        <span className="agent-name">
-          <span className="meta-strong">{a.name}</span>
-          <span className="agent-cadence">{cadence(a)}</span>
-        </span>
-        <span className="agent-seen" data-quiet={a.quiet || undefined}>
-          {a.quiet && <span className="needs-dot" aria-hidden="true" />}
-          {a.quiet ? `Missed a run · last seen ${ago(a.last_seen_at)}` : `Last seen ${ago(a.last_seen_at)}`}
-        </span>
-      </button>
-      {open && (
-        <div className="agent-actions reveal">
-          <Link to="/search" search={{ author: a.name }} className="pill">
-            View entries
-          </Link>
-          <button
-            type="button"
-            className="pill"
-            onClick={() => {
-              if (!confirm(`Give ${a.name} a new token? The current one stops working at once.`)) return
-              action.mutate({ kind: 'rotate', id: a.id }, { onSuccess: (t) => t && onToken(t), onError: (e) => toast({ message: e.message }) })
-            }}
-          >
-            New token
-          </button>
-          <button
-            type="button"
-            className="pill pill-quiet pill-danger"
-            onClick={() => {
-              if (!confirm(`Revoke ${a.name}? Its token stops working; what it wrote stays.`)) return
-              action.mutate({ kind: 'revoke', id: a.id }, { onSuccess: () => toast({ message: `${a.name} revoked` }), onError: (e) => toast({ message: e.message }) })
-            }}
-          >
-            Revoke
-          </button>
+    <div className="ag-pane-section">
+      <div className="ag-pane-head">
+        <div className="ag-pane-ident">
+          <span className="dot" style={{ background: agent.color }} aria-hidden="true" />
+          <h2 className="ag-pane-title" title={agent.name} dir="auto">
+            {agent.name}
+          </h2>
         </div>
-      )}
-    </li>
+        <Link to="/search" search={{ author: agent.name }} className="ag-link">
+          View entries →
+        </Link>
+      </div>
+
+      <dl className="ag-kv-list">
+        <div className="ag-kv">
+          <dt>State</dt>
+          <dd data-quiet={agent.quiet || undefined}>
+            {agent.quiet ? 'Missed a run' : agent.last_seen_at ? 'Checking in' : 'Awaiting first post'}
+          </dd>
+        </div>
+        <div className="ag-kv">
+          <dt>Last seen</dt>
+          <dd className="ag-mono">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</dd>
+        </div>
+        <div className="ag-kv">
+          <dt>Created</dt>
+          <dd className="ag-mono">{when(agent.created_at)}</dd>
+        </div>
+      </dl>
+
+      <Separator className="lg-sep" />
+
+      <form
+        className="ag-form-stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!dirty || !name.trim() || busy) return
+          onSave({ name: name.trim(), color, expected_interval_minutes: interval })
+        }}
+      >
+        <AgentFormFields
+          name={name}
+          setName={setName}
+          color={color}
+          setColor={setColor}
+          interval={interval}
+          setInterval={setInterval}
+        />
+        {dirty && (
+          <div className="ag-pane-actions">
+            <Button
+              className="pill pill-quiet pill-small"
+              onClick={() => {
+                setName(agent.name)
+                setColor(agent.color)
+                setInterval(agent.expected_interval_minutes)
+              }}
+            >
+              Reset
+            </Button>
+            <Button type="submit" className="pill pill-small pill-primary" disabled={!name.trim() || busy}>
+              {busy ? 'Saving…' : 'Save changes'}
+            </Button>
+          </div>
+        )}
+      </form>
+
+      <Separator className="lg-sep" />
+
+      <div className="ag-danger-zone">
+        <span className="ag-eyebrow">Credentials</span>
+        <div className="ag-cred-actions">
+          <Button className="pill pill-small" onClick={onAskRotate}>
+            Rotate token
+          </Button>
+          <Button className="pill pill-quiet pill-small pill-danger" onClick={onAskRevoke}>
+            Revoke
+          </Button>
+        </div>
+      </div>
+    </div>
   )
 }
 
-function NewAgent({ used, onCancel, onCreated }: { used: number; onCancel: () => void; onCreated: (name: string, t: NewToken) => void }) {
-  const [name, setName] = useState('')
-  const [color, setColor] = useState(COLORS[used % COLORS.length])
-  const [interval, setInterval] = useState<number | null>(null)
-  const action = useAgentAction()
+function AgentFormFields({
+  name,
+  setName,
+  color,
+  setColor,
+  interval,
+  setInterval,
+  error,
+  autoFocus,
+}: {
+  name: string
+  setName: (v: string) => void
+  color: string
+  setColor: (v: string) => void
+  interval: number | null
+  setInterval: (v: number | null) => void
+  error?: string | null
+  autoFocus?: boolean
+}) {
+  const cadenceItems = useMemo(() => {
+    const preset = CADENCE_PRESETS.find((o) => o.minutes === interval)
+    if (preset || interval === null) return CADENCE_PRESETS
+    return [
+      ...CADENCE_PRESETS,
+      { value: String(interval), label: `Every ${formatCount(interval)} min`, minutes: interval },
+    ]
+  }, [interval])
+
+  const selectedCadenceValue = interval === null ? 'none' : String(interval)
 
   return (
-    <form
-      className="panel new-agent reveal"
-      onSubmit={(e) => {
-        e.preventDefault()
-        action.mutate(
-          { kind: 'create', name: name.trim(), color, ...(interval ? { expected_interval_minutes: interval } : {}) },
-          { onSuccess: (t) => t && onCreated(name.trim(), t) },
-        )
-      }}
-    >
-      <label className="field">
-        <span className="field-label">Name</span>
-        <input
-          autoFocus
+    <div className="ag-form-stack">
+      <Field className="ag-field" invalid={!!error}>
+        <FieldLabel className="ag-field-label">Name</FieldLabel>
+        <Input
+          autoFocus={autoFocus}
+          className="ag-input"
           value={name}
           autoCapitalize="off"
           spellCheck={false}
           placeholder="prod-monitor"
-          onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
+          onValueChange={(val) => setName(val.toLowerCase().replace(/\s+/g, '-'))}
         />
-      </label>
-      <fieldset className="field">
-        <legend className="field-label">Colour</legend>
-        <div className="swatches">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className="swatch"
-              style={{ background: c }}
-              aria-label={c}
-              aria-pressed={c === color}
-              onClick={() => setColor(c)}
+        {error && <FieldError match>{error}</FieldError>}
+      </Field>
+
+      <div className="ag-field">
+        <span className="ag-field-label">Colour</span>
+        <div className="ag-swatches" role="group" aria-label="Agent colour">
+          {AGENT_COLORS.map((c) => (
+            <Button
+              key={c.hex}
+              className="ag-swatch"
+              style={{ background: c.hex }}
+              aria-label={c.name}
+              aria-pressed={c.hex === color}
+              data-selected={c.hex === color || undefined}
+              onClick={() => setColor(c.hex)}
             />
           ))}
         </div>
-      </fieldset>
-      <label className="field">
-        <span className="field-label">Runs</span>
-        <select value={interval ?? ''} onChange={(e) => setInterval(e.target.value ? Number(e.target.value) : null)}>
-          {INTERVALS.map(([label, m]) => (
-            <option key={label} value={m ?? ''}>{label}</option>
-          ))}
-        </select>
-      </label>
-      {action.error && <p className="field-error" role="alert">{action.error.message}</p>}
-      <div className="form-actions">
-        <button type="button" className="pill pill-quiet" onClick={onCancel}>Cancel</button>
-        <button type="submit" className="pill pill-primary" disabled={!name.trim() || action.isPending}>Create agent</button>
       </div>
-    </form>
+
+      <Field className="ag-field">
+        <FieldLabel className="ag-field-label">Expected cadence</FieldLabel>
+        <Select
+          items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
+          value={selectedCadenceValue}
+          onValueChange={(next) => {
+            const match = cadenceItems.find((o) => o.value === next)
+            setInterval(match ? match.minutes : null)
+          }}
+          presentation="auto"
+        >
+          <SelectTrigger className="ag-select-trigger">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+            {cadenceItems.map((o) => (
+              <SelectItem key={o.value} value={o.value} className="ag-select-item">
+                <span>{o.label}</span>
+                <SelectItemIndicator className="ag-select-check">
+                  <Check size={12} />
+                </SelectItemIndicator>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </div>
   )
 }
 
-function TokenPanel({ name, token, instructions, onDone }: NewToken & { name: string; onDone: () => void }) {
+function TokenRevealBlock({
+  name,
+  token,
+  instructions,
+  onDone,
+}: {
+  name: string
+  token: string
+  instructions: string
+  onDone: () => void
+}) {
   const [copied, setCopied] = useState<'token' | 'prompt' | null>(null)
-  const copy = (what: 'token' | 'prompt', text: string) =>
-    navigator.clipboard.writeText(text).then(() => setCopied(what), () => {})
+  const toast = useToast()
+
+  function copy(what: 'token' | 'prompt', text: string) {
+    navigator.clipboard.writeText(text).then(
+      () => setCopied(what),
+      () => toast({ message: 'Clipboard copy failed — copy the token manually.' }),
+    )
+  }
+
   return (
-    <div className="panel token-panel reveal" role="status">
-      <p>
-        <span className="meta-strong">{name}</span>'s token. It's shown once. Copy the instructions and paste them into
-        the agent: they include the token, where Sidenote is, and the guide it has to follow.
-      </p>
-      <code className="token">{token}</code>
-      <div className="form-actions">
-        <button type="button" className="pill" onClick={() => copy('token', token)}>
-          {copied === 'token' ? 'Copied' : 'Copy token'}
-        </button>
-        <button type="button" className="pill" onClick={() => copy('prompt', instructions)}>
-          {copied === 'prompt' ? 'Copied' : 'Copy agent instructions'}
-        </button>
-        <button type="button" className="pill pill-primary" onClick={onDone}>Done</button>
+    <section className="ag-token-strip" aria-live="polite">
+      <div className="ag-token-head">
+        <span className="ag-eyebrow">One-time token · {name}</span>
+        <Button className="ag-text-btn" onClick={onDone}>
+          Done
+        </Button>
       </div>
-    </div>
+      <p className="ag-token-note">
+        Shown once. Copy the setup instructions and paste them into the agent — they include this token,
+        where Sidenote is, and the filing guide it follows.
+      </p>
+      <code className="ag-token-code">{token}</code>
+      <div className="ag-token-actions">
+        <Button className="pill pill-small pill-primary" onClick={() => copy('prompt', instructions)}>
+          {copied === 'prompt' ? 'Copied instructions' : 'Copy agent instructions'}
+        </Button>
+        <Button className="pill pill-small" onClick={() => copy('token', token)}>
+          {copied === 'token' ? 'Copied token' : 'Copy token only'}
+        </Button>
+      </div>
+    </section>
   )
 }

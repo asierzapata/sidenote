@@ -218,12 +218,18 @@ export function useAgentAction() {
   return useMutation({
     mutationFn: async (
       a:
-        | { kind: 'create'; name: string; color?: string; expected_interval_minutes?: number }
+        | { kind: 'create'; name: string; color?: string; expected_interval_minutes?: number | null }
+        | { kind: 'patch'; id: number; name?: string; color?: string; expected_interval_minutes?: number | null }
         | { kind: 'rotate' | 'revoke'; id: number },
     ): Promise<NewToken | null> => {
       if (a.kind === 'create') {
         const { kind: _, ...body } = a
         return api<NewToken>('POST', '/agents', body)
+      }
+      if (a.kind === 'patch') {
+        const { kind: _, id, ...body } = a
+        await api<Agent>('PATCH', `/agents/${id}`, body)
+        return null
       }
       if (a.kind === 'rotate') return api<NewToken>('POST', `/agents/${a.id}/rotate`)
       await api<void>('DELETE', `/agents/${a.id}`)
