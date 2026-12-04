@@ -341,7 +341,7 @@ function SignedIn() {
 
         <Dialog open={capturing} onOpenChange={setCapturing} presentation="sheet">
           <DialogBackdrop className="ui-dialog-backdrop" />
-          <DialogContent className="mobile-capture-sheet">
+          <DialogContent className="mobile-capture-sheet" initialFocus=".mobile-capture-sheet textarea">
             <div className="sheet-handle" aria-hidden="true" />
             <div className="mobile-capture-head">
               <DialogTitle className="mobile-capture-title">Write something down</DialogTitle>

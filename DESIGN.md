@@ -28,6 +28,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: matches Today and Entry Detail's 2-column Ledger rhythm and keeps inspecting, editing, and provisioning in context without modal interruption.
   <!-- 2026-12-04: "love the roster, use that" -->
 
+- **Desktop search and archive screens use the Catalog full-width tabular register inside the framed `--color-surface` canvas: a single-column query and inline filter-token bar (Kind, Author, Label `Select` controls + `All | Needs you | Open tasks` scope switch) over hairline-divided aligned columns (`Date | Author | Entry | Kind/State`), with no side facet rail or split preview pane; on phones (`≤ 820px`), collapse into compact stacked rows with a single horizontally scrollable filter strip.**
+  Why: dedicating the full sheet width to aligned columns maximizes scan density across historical entries without duplicating sidebar facets or cramping rows beside a preview pane.
+  <!-- 2026-12-04: "like catalog" -->
+
 - **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`, `Brief | Margin | History`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
   Why: preserves Ledger's scan density and horizontal reading width on 320–390px screens while keeping secondary lists one tap away.
   <!-- 2026-12-03: "The problem is that on phones not so much. How could we improve it?" -> "yes, go A" -->
@@ -45,3 +49,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 - **Long-form reading screens provide a persisted reading-view popover (`Width: Normal | Wide`, `Text size`, `Typeface`) and an automatic Table of Contents (`Outline` tab on desktop, `Contents` popover/sheet on mobile) whenever the document has 2+ headings.**
   Why: entries range from quick notes to wide, data-heavy reports, so reading measure, typography, and section jumping need to adapt to the document.
   <!-- 2026-12-04: "the reading experience i would want to adapt it a bit, like wider or normal and this kinds of things" + "also i would need a table of contents for sure" -->
+
+- **The command palette (⌘K) shows a preview pane of the highlighted result beside the results list on desktop (an entry's excerpt and labels, the entries under a label, an agent's recent dispatches); phones (`≤ 820px`) drop the preview and keep the list.**
+  Why: you can confirm it's the right entry before opening it, without leaving the palette.
+  <!-- 2026-12-04: "folio much better" -->

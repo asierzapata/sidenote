@@ -1,11 +1,22 @@
-// Command & Search Palette (⌘K). Uses native <dialog closedby="any"> with a
-// coordinate-check fallback for Safari where `closedBy` is not yet supported.
+// Command palette (⌘K): results on the left, a preview of the highlighted one on the right.
 
 import { useNavigate } from '@tanstack/react-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Command,
+  CommandGroup,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandItemIcon,
+  CommandList,
+} from '@ui-sdk/react/command'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
-import { authorColor, authorName, when } from '../lib/format'
-import { useLabels, useSearch } from '../lib/queries'
+import type { Agent, Entry, Label } from '../lib/api'
+import { ago, authorColor, authorName, snippet, when } from '../lib/format'
+import { useHome, useLabels, useSearch } from '../lib/queries'
 import { AgentsIcon, Calendar, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
 
 type Props = {
@@ -15,220 +26,482 @@ type Props = {
   onPreferences: () => void
 }
 
-type PaletteItem =
-  | { id: string; group: 'Entries'; title: string; meta: string; dot: string; run: () => void }
-  | { id: string; group: 'Go to' | 'Labels'; title: string; meta?: string; icon: 'desk' | 'calendar' | 'agents' | 'search' | 'plus' | 'sliders' | 'hash'; run: () => void }
+type Action = {
+  id: string
+  title: string
+  description: string
+  keywords: string[]
+  shortcut?: string
+  icon: ReactNode
+  destination: string
+}
+
+const ACTIONS: Action[] = [
+  {
+    id: 'capture',
+    title: 'Write something down',
+    description: 'Open quick capture to file a note or task onto Today.',
+    keywords: ['new', 'create', 'capture', 'note', 'task', 'add'],
+    shortcut: 'N',
+    icon: <Plus size={14} />,
+    destination: 'Quick capture',
+  },
+  {
+    id: 'today',
+    title: 'Today',
+    description: 'The live feed of dispatches, asks, and open tasks.',
+    keywords: ['desk', 'home', 'feed', 'inbox'],
+    icon: <Desk size={14} />,
+    destination: '/',
+  },
+  {
+    id: 'days',
+    title: 'Days',
+    description: 'The daily journal and the monthly activity calendar.',
+    keywords: ['ledger', 'calendar', 'history', 'journal'],
+    icon: <Calendar size={14} />,
+    destination: '/days',
+  },
+  {
+    id: 'agents',
+    title: 'Agents',
+    description: 'Your correspondents: schedules, status, tokens, and setup.',
+    keywords: ['correspondents', 'bots', 'tokens', 'roster'],
+    icon: <AgentsIcon size={14} />,
+    destination: '/agents',
+  },
+  {
+    id: 'search',
+    title: 'Full archive & search',
+    description: 'Filter every entry by text, kind, label, or correspondent.',
+    keywords: ['archive', 'find', 'filter', 'catalog'],
+    icon: <Search size={14} />,
+    destination: '/search',
+  },
+  {
+    id: 'labels',
+    title: 'Manage labels',
+    description: 'Rename or merge #labels across the archive.',
+    keywords: ['tags', 'hash', 'rename', 'merge'],
+    icon: <Hash size={14} />,
+    destination: '/labels',
+  },
+  {
+    id: 'prefs',
+    title: 'Preferences & push notifications',
+    description: 'Appearance, urgent push devices, timezone, and session.',
+    keywords: ['settings', 'theme', 'dark', 'light', 'notifications', 'push'],
+    icon: <Sliders size={14} />,
+    destination: 'Preferences',
+  },
+]
+
+const FULL_SEARCH = 'search-archive'
+
+type Preview =
+  | { kind: 'entry'; entry: Entry }
+  | { kind: 'label'; label: Label; entries: Entry[] }
+  | { kind: 'agent'; agent: Agent; entries: Entry[] }
+  | { kind: 'action'; action: Action }
+  | { kind: 'search'; query: string }
 
 export function CommandPalette({ open, onClose, onCapture, onPreferences }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
-  const [active, setActive] = useState(0)
+  const [highlighted, setHighlighted] = useState<string | null>(null)
 
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      setQuery('')
-      setDebounced('')
-      setActive(0)
-      if (!dialog.open) dialog.showModal()
-      requestAnimationFrame(() => inputRef.current?.focus())
-    } else if (dialog.open) {
-      dialog.close()
-    }
+    if (!open) return
+    setQuery('')
+    setDebounced('')
+    setHighlighted(null)
   }, [open])
 
-  // Safari fallback for closedby="any" light dismiss.
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return
-      const rect = dialog.getBoundingClientRect()
-      const inside =
-        rect.top <= e.clientY &&
-        e.clientY <= rect.top + rect.height &&
-        rect.left <= e.clientX &&
-        e.clientX <= rect.left + rect.width
-      if (!inside) dialog.close()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
-  }, [])
-
-  useEffect(() => {
-    const t = window.setTimeout(() => setDebounced(query.trim()), 150)
+    const t = window.setTimeout(() => setDebounced(query.trim()), 140)
     return () => window.clearTimeout(t)
   }, [query])
 
-  const { data: results } = useSearch(debounced ? { q: debounced } : {})
-  const { data: labels } = useLabels()
+  const { data: results, isFetching } = useSearch(debounced ? { q: debounced } : {})
+  const { data: allLabels } = useLabels()
+  const { data: home } = useHome()
 
-  const items = useMemo<PaletteItem[]>(() => {
-    const q = query.trim().toLowerCase()
-    const list: PaletteItem[] = []
+  const q = query.trim().toLowerCase()
+  const bare = q.replace(/^[#@]/, '')
+  const found = results ?? []
+  const entries = found.slice(0, debounced ? 8 : 5)
+  const actions = q
+    ? ACTIONS.filter(
+        (a) =>
+          a.title.toLowerCase().includes(q) ||
+          a.description.toLowerCase().includes(q) ||
+          a.keywords.some((k) => k.includes(q)),
+      )
+    : ACTIONS
+  const labels = (allLabels ?? []).filter((l) => l.name.toLowerCase().includes(bare)).slice(0, 6)
+  const agents = (home?.agents ?? []).filter((a) => a.name.toLowerCase().includes(bare)).slice(0, 5)
 
-    const go = (run: () => void) => () => {
-      onClose()
-      run()
+  // autoHighlight picks the first command without reporting it, so an unreported highlight means the first one.
+  const values = [
+    ...entries.map((e) => `entry:${e.id}`),
+    ...actions.map((a) => a.id),
+    ...labels.map((l) => `label:${l.name}`),
+    ...agents.map((a) => `agent:${a.name}`),
+    ...(debounced ? [FULL_SEARCH] : []),
+  ]
+  const current = highlighted && values.includes(highlighted) ? highlighted : (values[0] ?? null)
+
+  const preview = useMemo<Preview | null>(() => {
+    if (!current) return null
+    const [kind, ...rest] = current.split(':')
+    const key = rest.join(':')
+    if (current === FULL_SEARCH) return { kind: 'search', query: debounced }
+    if (kind === 'entry') {
+      const entry = found.find((e) => String(e.id) === key)
+      return entry ? { kind: 'entry', entry } : null
     }
-
-    const actions: PaletteItem[] = [
-      { id: 'act-capture', group: 'Go to', title: 'Write something down', meta: 'N', icon: 'plus', run: go(onCapture) },
-      { id: 'nav-today', group: 'Go to', title: 'Today (The Desk)', icon: 'desk', run: go(() => navigate({ to: '/' })) },
-      { id: 'nav-days', group: 'Go to', title: 'Days (The Ledger)', icon: 'calendar', run: go(() => navigate({ to: '/days' })) },
-      { id: 'nav-agents', group: 'Go to', title: 'Agents (Correspondents)', icon: 'agents', run: go(() => navigate({ to: '/agents' })) },
-      { id: 'nav-search', group: 'Go to', title: 'Full archive & search', meta: '/', icon: 'search', run: go(() => navigate({ to: '/search', search: debounced ? { q: debounced } : {} })) },
-      { id: 'nav-prefs', group: 'Go to', title: 'Preferences & push notifications', icon: 'sliders', run: go(onPreferences) },
-    ]
-
-    if (debounced && results?.length) {
-      for (const e of results.slice(0, 6)) {
-        list.push({
-          id: `entry-${e.id}`,
-          group: 'Entries',
-          title: e.title,
-          meta: `${authorName(e.author)} · ${when(e.surfaced_at)}`,
-          dot: authorColor(e.author),
-          run: go(() => navigate({ to: '/entries/$id', params: { id: String(e.id) } })),
-        })
-      }
+    if (kind === 'label') {
+      const label = allLabels?.find((l) => l.name === key)
+      return label
+        ? { kind: 'label', label, entries: found.filter((e) => e.labels.includes(key)).slice(0, 4) }
+        : null
     }
-
-    for (const a of actions) {
-      if (!q || a.title.toLowerCase().includes(q)) list.push(a)
+    if (kind === 'agent') {
+      const agent = home?.agents.find((a) => a.name === key)
+      return agent
+        ? {
+            kind: 'agent',
+            agent,
+            entries: found.filter((e) => e.author.kind === 'agent' && e.author.name === key).slice(0, 4),
+          }
+        : null
     }
+    const action = ACTIONS.find((a) => a.id === current)
+    return action ? { kind: 'action', action } : null
+  }, [current, debounced, found, allLabels, home?.agents])
 
-    if (labels?.length) {
-      const matchedLabels = labels.filter((l) => !q || l.name.toLowerCase().includes(q.replace(/^#/, ''))).slice(0, 5)
-      for (const l of matchedLabels) {
-        list.push({
-          id: `label-${l.id}`,
-          group: 'Labels',
-          title: `#${l.name}`,
-          meta: `${l.count}`,
-          icon: 'hash',
-          run: go(() => navigate({ to: '/', search: { label: l.name } })),
-        })
-      }
-    }
-
-    if (!debounced && results?.length) {
-      for (const e of results.slice(0, 4)) {
-        list.push({
-          id: `recent-${e.id}`,
-          group: 'Entries',
-          title: e.title,
-          meta: `${authorName(e.author)} · ${when(e.surfaced_at)}`,
-          dot: authorColor(e.author),
-          run: go(() => navigate({ to: '/entries/$id', params: { id: String(e.id) } })),
-        })
-      }
-    }
-
-    return list
-  }, [query, debounced, results, labels, navigate, onClose, onCapture, onPreferences])
-
-  const clamped = items.length ? Math.min(active, items.length - 1) : 0
-
-  function renderIcon(item: PaletteItem) {
-    if ('dot' in item) return <span className="dot" style={{ background: item.dot }} aria-hidden="true" />
-    switch (item.icon) {
-      case 'desk': return <Desk size={15} />
-      case 'calendar': return <Calendar size={15} />
-      case 'agents': return <AgentsIcon size={15} />
-      case 'search': return <Search size={15} />
-      case 'plus': return <Plus size={15} />
-      case 'sliders': return <Sliders size={15} />
-      case 'hash': return <Hash size={14} />
+  function run(value: string) {
+    onClose()
+    const [kind, ...rest] = value.split(':')
+    const key = rest.join(':')
+    if (value === FULL_SEARCH) return navigate({ to: '/search', search: { q: debounced } })
+    if (kind === 'entry') return navigate({ to: '/entries/$id', params: { id: key } })
+    if (kind === 'label') return navigate({ to: '/', search: { label: key } })
+    if (kind === 'agent') return navigate({ to: '/search', search: { author: key } })
+    switch (value) {
+      case 'capture':
+        return onCapture()
+      case 'prefs':
+        return onPreferences()
+      case 'today':
+        return navigate({ to: '/' })
+      case 'days':
+        return navigate({ to: '/days' })
+      case 'agents':
+        return navigate({ to: '/agents' })
+      case 'search':
+        return navigate({ to: '/search' })
+      case 'labels':
+        return navigate({ to: '/labels' })
     }
   }
 
-  // Group items while preserving flat index for keyboard navigation.
-  const groups: { name: string; entries: { item: PaletteItem; index: number }[] }[] = []
-  items.forEach((item, index) => {
-    let g = groups.find((x) => x.name === item.group)
-    if (!g) {
-      g = { name: item.group, entries: [] }
-      groups.push(g)
-    }
-    g.entries.push({ item, index })
-  })
-
   return (
-    <dialog
-      ref={dialogRef}
-      className="paper-dialog palette-dialog"
-      aria-label="Command palette"
-      onClose={onClose}
-      {...({ closedby: 'any' } as Record<string, string>)}
-    >
-      <div className="palette-head">
-        <Search size={16} />
-        <input
-          ref={inputRef}
-          type="search"
-          className="palette-input"
-          placeholder="Jump to an entry, #label, or section…"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setActive(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
-              setActive((i) => (items.length ? (i + 1) % items.length : 0))
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault()
-              setActive((i) => (items.length ? (i - 1 + items.length) % items.length : 0))
-            } else if (e.key === 'Enter' && items[clamped]) {
-              e.preventDefault()
-              items[clamped]!.run()
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogBackdrop className="cp-backdrop" />
+      <DialogContent className="cp-shell" initialFocus=".cp-input">
+        <DialogTitle className="visually-hidden">Command palette</DialogTitle>
+        <Command
+          filter={false}
+          autoHighlight
+          loop
+          onValueChange={setHighlighted}
+          query={query}
+          onQueryChange={(next, details) => {
+            // One Escape closes the palette, as its footer says, instead of clearing the query first.
+            if (details.reason === 'escape-key') {
+              details.cancel()
+              onClose()
+              return
             }
+            setQuery(next)
+            setHighlighted(null)
           }}
-        />
-        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
-          <Close size={15} />
-        </button>
-      </div>
+          onAction={run}
+          status={isFetching && debounced ? 'loading' : 'idle'}
+        >
+          <div className="cp-head">
+            <span className="cp-search-glyph" aria-hidden="true">
+              <Search size={15} />
+            </span>
+            <CommandInput
+              className="cp-input"
+              aria-label="Search entries, labels, correspondents, and actions"
+              placeholder="Search entries, #labels, @agents, or jump anywhere…"
+            />
+            {query && (
+              <Button className="cp-text-btn" aria-label="Clear search" onClick={() => {
+                  setQuery('')
+                  setHighlighted(null)
+                }}>
+                Clear
+              </Button>
+            )}
+            <DialogClose className="cp-icon-btn" aria-label="Close palette">
+              <Close size={14} />
+            </DialogClose>
+          </div>
 
-      <div className="palette-body" role="listbox" aria-label="Results">
-        {groups.length === 0 ? (
-          <p className="palette-empty">Nothing matches “{query}”.</p>
-        ) : (
-          groups.map((g) => (
-            <div key={g.name} className="palette-group">
-              <div className="palette-group-title">{g.name}</div>
-              {g.entries.map(({ item, index }) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={index === clamped}
-                  className="palette-row"
-                  data-active={index === clamped || undefined}
-                  onMouseEnter={() => setActive(index)}
-                  onClick={item.run}
-                >
-                  <span className="palette-row-icon">{renderIcon(item)}</span>
-                  <span className="palette-row-title">{item.title}</span>
-                  {item.meta && <span className="palette-row-meta">{item.meta}</span>}
-                </button>
-              ))}
+          <div className="cp-split">
+            <CommandList className="cp-list">
+              {entries.length > 0 && (
+                <CommandGroup>
+                  <CommandGroupLabel className="cp-group-label">
+                    {debounced ? 'Matching entries' : 'Recent entries'}
+                  </CommandGroupLabel>
+                  {entries.map((entry) => (
+                    <CommandItem key={entry.id} value={`entry:${entry.id}`} label={entry.title} className="cp-row">
+                      <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                      <span className="cp-row-title">
+                        <Match text={entry.title} query={query} />
+                      </span>
+                      <span className="cp-row-meta">{when(entry.surfaced_at)}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+
+              {actions.length > 0 && (
+                <CommandGroup>
+                  <CommandGroupLabel className="cp-group-label">Go to</CommandGroupLabel>
+                  {actions.map((action) => (
+                    <CommandItem key={action.id} value={action.id} label={action.title} className="cp-row">
+                      <CommandItemIcon className="cp-row-icon">{action.icon}</CommandItemIcon>
+                      <span className="cp-row-title">
+                        <Match text={action.title} query={query} />
+                      </span>
+                      {action.shortcut && <kbd className="cp-kbd">{action.shortcut}</kbd>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+
+              {labels.length > 0 && (
+                <CommandGroup>
+                  <CommandGroupLabel className="cp-group-label">Labels</CommandGroupLabel>
+                  {labels.map((label) => (
+                    <CommandItem key={label.id} value={`label:${label.name}`} label={`#${label.name}`} className="cp-row">
+                      <CommandItemIcon className="cp-row-icon">
+                        <Hash size={13} />
+                      </CommandItemIcon>
+                      <span className="cp-row-title">
+                        <Match text={`#${label.name}`} query={query} />
+                      </span>
+                      <span className="cp-row-meta">{label.count}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+
+              {agents.length > 0 && (
+                <CommandGroup>
+                  <CommandGroupLabel className="cp-group-label">Correspondents</CommandGroupLabel>
+                  {agents.map((agent) => (
+                    <CommandItem key={agent.id} value={`agent:${agent.name}`} label={agent.name} className="cp-row">
+                      <span className="cp-dot" style={{ background: agent.color }} aria-hidden="true" />
+                      <span className="cp-row-title">
+                        <Match text={agent.name} query={query} />
+                      </span>
+                      <span className="cp-row-meta" data-quiet={agent.quiet || undefined}>
+                        {agent.quiet ? 'missed' : 'active'}
+                      </span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+
+              {debounced && (
+                <CommandGroup>
+                  <CommandItem value={FULL_SEARCH} label={`Search archive for ${debounced}`} className="cp-row">
+                    <CommandItemIcon className="cp-row-icon">
+                      <Search size={13} />
+                    </CommandItemIcon>
+                    <span className="cp-row-title">Search archive for “{debounced}”</span>
+                  </CommandItem>
+                </CommandGroup>
+              )}
+            </CommandList>
+
+            <aside className="cp-preview" aria-label="Preview">
+              <PreviewPane preview={preview} />
+            </aside>
+          </div>
+
+          <div className="cp-foot">
+            <div className="cp-foot-keys">
+              <span>
+                <kbd className="cp-kbd">↑</kbd>
+                <kbd className="cp-kbd">↓</kbd> inspect
+              </span>
+              <span>
+                <kbd className="cp-kbd">↵</kbd> open
+              </span>
+              <span>
+                <kbd className="cp-kbd">Esc</kbd> close
+              </span>
             </div>
-          ))
-        )}
-      </div>
+            <span className="cp-foot-count">
+              {isFetching && debounced
+                ? 'Searching…'
+                : debounced
+                  ? `${found.length} ${found.length === 1 ? 'entry' : 'entries'}`
+                  : 'Recent'}
+            </span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  )
+}
 
-      <div className="palette-foot">
-        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
-        <span><kbd>↵</kbd> open</span>
-        <span><kbd>Esc</kbd> close</span>
+function PreviewPane({ preview }: { preview: Preview | null }) {
+  if (!preview) {
+    return (
+      <div className="cp-pane cp-pane-empty">
+        <p className="cp-excerpt">Move through results to see an entry, label, or correspondent before opening it.</p>
       </div>
-    </dialog>
+    )
+  }
+
+  switch (preview.kind) {
+    case 'entry': {
+      const { entry } = preview
+      const tag = statusTag(entry)
+      return (
+        <div className="cp-pane">
+          <div className="cp-eyebrow">
+            <span data-tone={tag.tone}>{tag.label}</span>
+            <span>{when(entry.surfaced_at)}</span>
+          </div>
+          <h3 className="cp-heading">{entry.title}</h3>
+          <div className="cp-byline">
+            <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+            <span>{authorName(entry.author)}</span>
+            {entry.labels.slice(0, 3).map((l) => (
+              <span key={l} className="cp-chip">
+                #{l}
+              </span>
+            ))}
+          </div>
+          <p className="cp-excerpt">{snippet(entry.body) || 'No body. A one-line entry.'}</p>
+          <PaneFoot left={`Entry #${entry.id}`} right="Open entry" />
+        </div>
+      )
+    }
+    case 'label':
+      return (
+        <div className="cp-pane">
+          <div className="cp-eyebrow">
+            <span>Label</span>
+            <span>
+              {preview.label.count} {preview.label.count === 1 ? 'entry' : 'entries'}
+            </span>
+          </div>
+          <h3 className="cp-heading">#{preview.label.name}</h3>
+          {preview.entries.length > 0 ? (
+            <MiniList entries={preview.entries} />
+          ) : (
+            <p className="cp-excerpt">Filter Today to entries carrying #{preview.label.name}.</p>
+          )}
+          <PaneFoot left="Filter Today" right="Apply label" />
+        </div>
+      )
+    case 'agent':
+      return (
+        <div className="cp-pane">
+          <div className="cp-eyebrow">
+            <span>Correspondent</span>
+            <span data-tone={preview.agent.quiet ? 'asking' : undefined}>{preview.agent.quiet ? 'Missed' : 'Active'}</span>
+          </div>
+          <div className="cp-agent-head">
+            <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
+            <h3 className="cp-heading">{preview.agent.name}</h3>
+          </div>
+          <p className="cp-excerpt">Last dispatch {ago(preview.agent.last_seen_at)}.</p>
+          {preview.entries.length > 0 && <MiniList entries={preview.entries} />}
+          <PaneFoot left="Archive filter" right="View dispatches" />
+        </div>
+      )
+    case 'action':
+      return (
+        <div className="cp-pane">
+          <div className="cp-eyebrow">
+            <span>Command</span>
+            <span>{preview.action.destination}</span>
+          </div>
+          <h3 className="cp-heading">{preview.action.title}</h3>
+          <p className="cp-excerpt">{preview.action.description}</p>
+          <PaneFoot left={preview.action.shortcut ? `Shortcut ${preview.action.shortcut}` : ''} right="Run" />
+        </div>
+      )
+    case 'search':
+      return (
+        <div className="cp-pane">
+          <div className="cp-eyebrow">
+            <span>Full archive</span>
+            <span>/search</span>
+          </div>
+          <h3 className="cp-heading">“{preview.query}”</h3>
+          <p className="cp-excerpt">
+            Open the archive with this query to filter by kind, label, or correspondent and act on tasks inline.
+          </p>
+          <PaneFoot left="Archive" right="Search archive" />
+        </div>
+      )
+  }
+}
+
+function MiniList({ entries }: { entries: Entry[] }) {
+  return (
+    <ul className="cp-mini-list">
+      {entries.map((e) => (
+        <li key={e.id} className="cp-mini-item">
+          <span className="cp-mini-title">{e.title}</span>
+          <span className="cp-mini-time">{when(e.surfaced_at)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PaneFoot({ left, right }: { left: string; right: string }) {
+  return (
+    <div className="cp-pane-foot">
+      <span>{left}</span>
+      <span>
+        <kbd className="cp-kbd">↵</kbd> {right}
+      </span>
+    </div>
+  )
+}
+
+function statusTag(e: Entry): { label: string; tone?: 'urgent' | 'asking' | 'done' } {
+  if (e.asking && e.attention === 'urgent') return { label: 'Urgent', tone: 'urgent' }
+  if (e.asking) return { label: 'Asking', tone: 'asking' }
+  if (e.done_at) return { label: 'Done', tone: 'done' }
+  return { label: e.kind === 'task' ? 'Task' : 'Note' }
+}
+
+function Match({ text, query }: { text: string; query: string }) {
+  const needle = query.trim().replace(/^[#@]/, '')
+  const at = needle ? text.toLowerCase().indexOf(needle.toLowerCase()) : -1
+  if (at === -1) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="cp-mark">{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </>
   )
 }
