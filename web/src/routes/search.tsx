@@ -1,12 +1,49 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { EntryCard } from '../components/EntryCard'
-import type { Kind } from '../lib/api'
-import { localDay } from '../lib/format'
+import { Check, Close, Search, SidebarIcon } from '../components/Icons'
+import { SnoozePopover } from '../components/SnoozePopover'
+import { useAttention } from '../lib/actions'
+import type { Entry, Kind } from '../lib/api'
+import {
+  authorColor,
+  authorName,
+  dayDate,
+  formatCount,
+  isUnread,
+  localDay,
+  relativeDay,
+  snippet,
+  time,
+  when,
+} from '../lib/format'
 import { useAgents, useLabels, useSearch, type SearchParams } from '../lib/queries'
+import { useShell } from './__root'
 
-const KINDS: [Kind | '', string][] = [['', 'Any kind'], ['note', 'Notes'], ['task', 'Tasks'], ['report', 'Reports']]
+type QuickScope = 'all' | 'asking' | 'open-tasks'
+
+const KIND_ITEMS: { value: string; label: string }[] = [
+  { value: '__any__', label: 'Any kind' },
+  { value: 'report', label: 'Reports' },
+  { value: 'task', label: 'Tasks' },
+  { value: 'note', label: 'Notes' },
+]
 
 export const Route = createFileRoute('/search')({
   validateSearch: (raw: Record<string, unknown>): SearchParams => {
@@ -22,14 +59,84 @@ export const Route = createFileRoute('/search')({
   component: SearchScreen,
 })
 
+function hasOpenOverlay() {
+  return !!document.querySelector('[popover]:popover-open, dialog[open]')
+}
+
+function archiveDate(iso: string, today: string): string {
+  const d = new Date(iso)
+  if (localDay(d) === today) return time(iso)
+  return relativeDay(d, dayDate(today))
+}
+
+function entryState(e: Entry, today: string): string | null {
+  if (e.kind === 'task' && e.done_at) return 'done'
+  if (e.snoozed_until && !e.asking) return `snoozed · ${when(e.snoozed_until)}`
+  if (e.dismissed_at) return 'dismissed'
+  if (e.kind === 'task' && e.due_on && e.due_on !== today) {
+    return `due ${relativeDay(dayDate(e.due_on))}`
+  }
+  return null
+}
+
+function escapeRegExp(s: string) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function HighlightText({ text, query }: { text: string; query?: string }) {
+  const terms = (query ?? '')
+    .trim()
+    .split(/\s+/)
+    .map((t) => t.replace(/"/g, ''))
+    .filter((t) => t.length >= 2)
+
+  if (terms.length === 0) return <>{text}</>
+
+  const re = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
+  const parts = text.split(re)
+  if (parts.length === 1) return <>{text}</>
+
+  return (
+    <>
+      {parts.map((part, idx) =>
+        idx % 2 === 1 ? (
+          <mark key={idx} className="sr-mark">
+            {part}
+          </mark>
+        ) : (
+          <Fragment key={idx}>{part}</Fragment>
+        ),
+      )}
+    </>
+  )
+}
+
 function SearchScreen() {
   const params = Route.useSearch()
   const navigate = useNavigate({ from: '/search' })
-  const set = (patch: Partial<SearchParams>) => navigate({ search: (old) => ({ ...old, ...patch }), replace: true })
+  const shell = useShell()
+  const attention = useAttention()
 
-  // The field answers at once; the URL, and so the query, follows a moment later.
+  const set = (patch: Partial<SearchParams>) =>
+    navigate({ search: (old) => ({ ...old, ...patch }), replace: true })
+
   const [text, setText] = useState(params.q ?? '')
-  const input = useRef<HTMLInputElement>(null)
+  const [scope, setScope] = useState<QuickScope>('all')
+  const [focusedIdx, setFocusedIdx] = useState(0)
+  const [snoozeOpenId, setSnoozeOpenId] = useState<number | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    setText(params.q ?? '')
+  }, [params.q])
+
+  // Auto-focus only on fine-pointer desktops so mobile visits don't pop the software keyboard.
+  useEffect(() => {
+    if (window.matchMedia('(pointer: fine)').matches) {
+      inputRef.current?.focus()
+    }
+  }, [])
+
   useEffect(() => {
     if ((params.q ?? '') === text.trim()) return
     const t = window.setTimeout(() => set({ q: text.trim() || undefined }), 200)
@@ -40,82 +147,498 @@ function SearchScreen() {
   const { data: results, isPending, error } = useSearch(params)
   const { data: agents } = useAgents()
   const { data: labels } = useLabels()
-  const filtered = !!(params.q || params.kind || params.label || params.author)
   const today = localDay(new Date())
 
+  const rawEntries = results ?? []
+  const entries = useMemo(() => {
+    if (scope === 'asking') return rawEntries.filter((e) => e.asking)
+    if (scope === 'open-tasks') return rawEntries.filter((e) => e.kind === 'task' && !e.done_at)
+    return rawEntries
+  }, [rawEntries, scope])
+
+  const filtered = !!(params.q || params.kind || params.label || params.author || scope !== 'all')
+  const clampedFocus = entries.length > 0 ? Math.min(focusedIdx, entries.length - 1) : -1
+
+  // Capture phase lets `/` focus the inline search box before the root shell opens CommandPalette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return
+      if (e.metaKey || e.ctrlKey || e.altKey || hasOpenOverlay()) return
+
+      if (e.key === '/') {
+        e.preventDefault()
+        inputRef.current?.focus()
+      } else if (e.key === 'j' && entries.length > 0) {
+        e.preventDefault()
+        const next = Math.min(entries.length - 1, Math.max(0, clampedFocus) + 1)
+        setFocusedIdx(next)
+        document.getElementById(`entry-${entries[next]!.id}`)?.scrollIntoView({ block: 'nearest' })
+      } else if (e.key === 'k' && entries.length > 0) {
+        e.preventDefault()
+        const next = Math.max(0, clampedFocus - 1)
+        setFocusedIdx(next)
+        document.getElementById(`entry-${entries[next]!.id}`)?.scrollIntoView({ block: 'nearest' })
+      } else if (e.key === 'Enter' && clampedFocus >= 0) {
+        const entry = entries[clampedFocus]
+        if (entry) {
+          e.preventDefault()
+          navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
+        }
+      } else if (e.key === 'd' && clampedFocus >= 0) {
+        const entry = entries[clampedFocus]
+        if (entry?.asking) {
+          e.preventDefault()
+          attention.dismiss(entry)
+        }
+      } else if (e.key === 's' && clampedFocus >= 0) {
+        const entry = entries[clampedFocus]
+        if (entry?.asking) {
+          e.preventDefault()
+          setSnoozeOpenId((id) => (id === entry.id ? null : entry.id))
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [entries, clampedFocus, navigate, attention])
+
+  const authorItems = useMemo(() => {
+    const base = [
+      { value: '__any__', label: 'Any author' },
+      { value: 'owner', label: 'You' },
+      ...(agents ?? []).map((a) => ({ value: a.name, label: a.name })),
+    ]
+    if (params.author && params.author !== 'owner' && !agents?.some((a) => a.name === params.author)) {
+      base.push({ value: params.author, label: params.author })
+    }
+    return base
+  }, [agents, params.author])
+
+  const labelItems = useMemo(() => {
+    const base = [
+      { value: '__any__', label: 'Any label' },
+      ...(labels ?? []).map((l) => ({ value: l.name, label: `#${l.name}` })),
+    ]
+    if (params.label && !labels?.some((l) => l.name === params.label)) {
+      base.push({ value: params.label, label: `#${params.label}` })
+    }
+    return base
+  }, [labels, params.label])
+
+  const resetAll = () => {
+    setScope('all')
+    setText('')
+    navigate({ search: {}, replace: true })
+  }
+
+  const countText = isPending && !results
+    ? 'Searching…'
+    : scope === 'all'
+      ? `${formatCount(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'}`
+      : `${formatCount(entries.length)} of ${formatCount(rawEntries.length)}`
+
   return (
-    <main className="page search">
-      <section className="search-main" aria-label="Search">
-        <h1 className="visually-hidden">Search</h1>
-        <form role="search" className="search-form" onSubmit={(e) => e.preventDefault()}>
-          <label htmlFor="search-input" className="visually-hidden">Search entries and margin notes</label>
-          <input
-            id="search-input"
-            ref={input}
-            autoFocus
-            type="search"
-            className="search-input"
-            placeholder="Search entries and your notes"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && input.current?.blur()}
-          />
-          <div className="search-filters">
-            <label className="visually-hidden" htmlFor="f-kind">Kind</label>
-            <select id="f-kind" className="filter" value={params.kind ?? ''} onChange={(e) => set({ kind: (e.target.value || undefined) as Kind | undefined })}>
-              {KINDS.map(([v, l]) => <option key={l} value={v}>{l}</option>)}
-            </select>
-            <label className="visually-hidden" htmlFor="f-author">Written by</label>
-            <select id="f-author" className="filter" value={params.author ?? ''} onChange={(e) => set({ author: e.target.value || undefined })}>
-              <option value="">Anyone</option>
-              <option value="owner">You</option>
-              {agents?.map((a) => <option key={a.id} value={a.name}>{a.name}</option>)}
-            </select>
-            <label className="visually-hidden" htmlFor="f-label">Label</label>
-            <select id="f-label" className="filter" value={params.label ?? ''} onChange={(e) => set({ label: e.target.value || undefined })}>
-              <option value="">Any label</option>
-              {labels?.map((l) => <option key={l.id} value={l.name}>#{l.name}</option>)}
-              {params.label && !labels?.some((l) => l.name === params.label) && <option value={params.label}>#{params.label}</option>}
-            </select>
-            {filtered && (
-              <button type="button" className="ghost" onClick={() => { setText(''); navigate({ search: {}, replace: true }) }}>
-                Clear
-              </button>
-            )}
-          </div>
+    <main className="sr-root">
+      <header className="lg-bar sr-bar">
+        <div className="lg-bar-left sr-bar-left">
+          {shell.collapsed && (
+            <Button
+              className="icon-btn"
+              aria-label="Expand sidebar"
+              title="Expand sidebar ([)"
+              onClick={shell.toggleSidebar}
+            >
+              <SidebarIcon size={15} />
+            </Button>
+          )}
+          <h1 className="lg-title">Archive</h1>
+          <span className="sr-bar-meta">{countText}</span>
+        </div>
+
+        <div className="lg-bar-right sr-bar-right">
+          <Link to="/labels" className="sr-manage-link sr-manage-mobile">
+            Labels
+          </Link>
+          <SegmentedControl
+            aria-label="Quick status filter"
+            className="sr-seg sr-scope-desktop"
+            value={scope}
+            onValueChange={(val) => {
+              if (val === 'all' || val === 'asking' || val === 'open-tasks') setScope(val)
+            }}
+          >
+            <SegmentedControlIndicator className="sr-seg-ind" />
+            <SegmentedControlItem value="all" className="sr-seg-item">
+              All
+            </SegmentedControlItem>
+            <SegmentedControlItem value="asking" className="sr-seg-item">
+              Needs you
+            </SegmentedControlItem>
+            <SegmentedControlItem value="open-tasks" className="sr-seg-item">
+              Open tasks
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+      </header>
+
+      <div className="sr-scope-mobile-wrap">
+        <SegmentedControl
+          aria-label="Quick status filter"
+          className="sr-seg sr-scope-mobile"
+          value={scope}
+          onValueChange={(val) => {
+            if (val === 'all' || val === 'asking' || val === 'open-tasks') setScope(val)
+          }}
+        >
+          <SegmentedControlIndicator className="sr-seg-ind" />
+          <SegmentedControlItem value="all" className="sr-seg-item">
+            All
+          </SegmentedControlItem>
+          <SegmentedControlItem value="asking" className="sr-seg-item">
+            Needs you
+          </SegmentedControlItem>
+          <SegmentedControlItem value="open-tasks" className="sr-seg-item">
+            Open tasks
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+
+      <section className="sr-query" aria-label="Search and filters">
+        <form className="sr-input-row" role="search" onSubmit={(e) => e.preventDefault()}>
+          <span className="sr-search-icon" aria-hidden="true">
+            <Search size={16} />
+          </span>
+          <Field className="sr-search-field">
+            <FieldLabel className="visually-hidden">Search entries and margin notes</FieldLabel>
+            <Input
+              ref={inputRef}
+              type="search"
+              className="sr-input"
+              placeholder="Filter the archive by phrase, title, or margin note…"
+              value={text}
+              onValueChange={setText}
+              onKeyDown={(e) => e.key === 'Escape' && inputRef.current?.blur()}
+            />
+          </Field>
+          {text && (
+            <Button
+              className="sr-input-clear"
+              aria-label="Clear search query"
+              onClick={() => setText('')}
+            >
+              <Close size={12} />
+            </Button>
+          )}
         </form>
 
-        {error ? (
-          <p className="quiet">{error.message}</p>
-        ) : isPending ? (
-          <div aria-busy="true" />
-        ) : results.length === 0 ? (
-          <p className="quiet">{filtered ? 'Nothing matches.' : 'Nothing here yet.'}</p>
-        ) : (
-          <div className="feed">
-            {!filtered && <h2 className="section-title">Latest</h2>}
-            {results.map((e) => <EntryCard key={e.id} entry={e} today={today} />)}
+        <div className="sr-token-row">
+          <div className="sr-tokens-left">
+            <Select
+              items={KIND_ITEMS}
+              value={params.kind ?? '__any__'}
+              onValueChange={(val) =>
+                set({ kind: !val || val === '__any__' ? undefined : (val as Kind) })
+              }
+              presentation="auto"
+            >
+              <SelectTrigger
+                className="sr-select-trigger"
+                aria-label="Filter by kind"
+                data-active={params.kind ? true : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="sr-select-content" sideOffset={6}>
+                {KIND_ITEMS.map((it) => (
+                  <SelectItem key={it.value} value={it.value} className="sr-select-item">
+                    {it.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select
+              items={authorItems}
+              value={params.author ?? '__any__'}
+              onValueChange={(val) => set({ author: !val || val === '__any__' ? undefined : val })}
+              presentation="auto"
+            >
+              <SelectTrigger
+                className="sr-select-trigger"
+                aria-label="Filter by author"
+                title={params.author ? (params.author === 'owner' ? 'You' : params.author) : undefined}
+                data-active={params.author ? true : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="sr-select-content" sideOffset={6}>
+                <SelectItem value="__any__" className="sr-select-item">
+                  Any author
+                </SelectItem>
+                <SelectItem value="owner" className="sr-select-item">
+                  <span className="dot" style={{ background: 'var(--color-text-tertiary)' }} aria-hidden="true" />
+                  <span className="sr-select-item-text">You</span>
+                </SelectItem>
+                {agents?.map((a) => (
+                  <SelectItem key={a.id} value={a.name} className="sr-select-item" title={a.name}>
+                    <span className="dot" style={{ background: a.color }} aria-hidden="true" />
+                    <span className="sr-select-item-text" dir="auto">{a.name}</span>
+                  </SelectItem>
+                ))}
+                {params.author &&
+                  params.author !== 'owner' &&
+                  !agents?.some((a) => a.name === params.author) && (
+                    <SelectItem value={params.author} className="sr-select-item" title={params.author}>
+                      <span className="sr-select-item-text" dir="auto">{params.author}</span>
+                    </SelectItem>
+                  )}
+              </SelectContent>
+            </Select>
+
+            <Select
+              items={labelItems}
+              value={params.label ?? '__any__'}
+              onValueChange={(val) => set({ label: !val || val === '__any__' ? undefined : val })}
+              presentation="auto"
+            >
+              <SelectTrigger
+                className="sr-select-trigger"
+                aria-label="Filter by label"
+                title={params.label ? `#${params.label}` : undefined}
+                data-active={params.label ? true : undefined}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="sr-select-content" sideOffset={6}>
+                <SelectItem value="__any__" className="sr-select-item">
+                  Any label
+                </SelectItem>
+                {labels?.map((l) => (
+                  <SelectItem key={l.id} value={l.name} className="sr-select-item" title={`#${l.name}`}>
+                    <span className="sr-select-item-text">#{l.name}</span>
+                    <span className="sr-select-count">{formatCount(l.count)}</span>
+                  </SelectItem>
+                ))}
+                {params.label && !labels?.some((l) => l.name === params.label) && (
+                  <SelectItem value={params.label} className="sr-select-item" title={`#${params.label}`}>
+                    <span className="sr-select-item-text">#{params.label}</span>
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+
+            {filtered && (
+              <Button className="sr-reset-btn" onClick={resetAll}>
+                Reset
+              </Button>
+            )}
           </div>
-        )}
+
+          <div className="sr-tokens-right">
+            <span className="lg-keys-hint sr-keys-hint" aria-hidden="true">
+              <kbd>/</kbd> search · <kbd>J</kbd>
+              <kbd>K</kbd> move · <kbd>↵</kbd> open
+            </span>
+            <Link to="/labels" className="sr-manage-link">
+              Manage labels
+            </Link>
+          </div>
+        </div>
       </section>
 
-      <aside className="rail" aria-label="Labels">
-        <section className="rail-section" aria-labelledby="labels-title">
-          <h2 id="labels-title" className="rail-title">Labels</h2>
-          {labels?.length === 0 && <p className="rail-empty">No labels yet. Add one with #name when you write something down.</p>}
-          <ul className="rail-list">
-            {labels?.map((l) => (
-              <li key={l.id}>
-                <Link to="/search" search={{ label: l.name }} className="rail-row label-row" data-active={params.label === l.name || undefined}>
-                  <span className="rail-row-title">#{l.name}</span>
-                  <span className="rail-row-meta">{l.count}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {!!labels?.length && <Link to="/labels" className="rail-more">Rename or merge labels</Link>}
-        </section>
-      </aside>
+      <section className="sr-table-wrap" aria-label="Archive register">
+        <div className="sr-head" aria-hidden="true">
+          <span>Date</span>
+          <span>Author</span>
+          <span>Entry</span>
+          <span className="sr-head-right">Kind / State</span>
+        </div>
+
+        {error ? (
+          <div className="sr-empty">
+            <p className="sr-empty-title">Could not load archive</p>
+            <p className="sr-empty-sub">{error.message}</p>
+          </div>
+        ) : isPending && !results ? (
+          <div className="lg-loading" aria-busy="true" />
+        ) : entries.length === 0 ? (
+          <div className="sr-empty">
+            <p className="sr-empty-title">
+              {filtered ? 'No archive rows match' : 'Nothing recorded yet'}
+            </p>
+            <p className="sr-empty-sub">
+              {filtered
+                ? 'Broaden your query or reset active filters.'
+                : 'Notes, tasks, and agent reports will accumulate here.'}
+            </p>
+            {filtered && (
+              <Button className="sr-reset-btn" onClick={resetAll}>
+                Reset filters
+              </Button>
+            )}
+          </div>
+        ) : (
+          entries.map((entry, idx) => {
+            const urgent = entry.asking && entry.attention === 'urgent'
+            const unread = isUnread(entry)
+            const quiet = !entry.asking && !!(entry.dismissed_at || entry.done_at || entry.snoozed_until)
+            const state = entryState(entry, today)
+            const snip = snippet(entry.body)
+            const dateLabel = archiveDate(entry.surfaced_at, today)
+            const authorLabel = authorName(entry.author)
+            const authorFilterVal =
+              entry.author.kind === 'agent'
+                ? entry.author.name
+                : entry.author.kind === 'owner'
+                  ? 'owner'
+                  : undefined
+
+            return (
+              <article
+                key={entry.id}
+                id={`entry-${entry.id}`}
+                className="sr-row"
+                data-focused={idx === clampedFocus || undefined}
+                data-asking={entry.asking ? (urgent ? 'urgent' : 'normal') : undefined}
+                data-quiet={quiet || undefined}
+                onMouseEnter={() => setFocusedIdx(idx)}
+              >
+                <div className="sr-col-date">
+                  <time>{dateLabel}</time>
+                  {unread && <span className="unread-dot" aria-label="Unread" />}
+                </div>
+
+                <div className="sr-col-author">
+                  {authorFilterVal ? (
+                    <Button
+                      className="sr-author-btn"
+                      title={`Filter by ${authorLabel}`}
+                      onClick={() => set({ author: authorFilterVal })}
+                    >
+                      <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                      <span className="sr-author-name" dir="auto">{authorLabel}</span>
+                    </Button>
+                  ) : (
+                    <span className="sr-author-static" title={authorLabel}>
+                      <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                      <span className="sr-author-name" dir="auto">{authorLabel}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="sr-mobile-meta">
+                  <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                  <span className="sr-mobile-author" dir="auto" title={authorLabel}>{authorLabel}</span>
+                  <span className="sr-mobile-sep" aria-hidden="true">·</span>
+                  <span className="sr-mobile-kind">{entry.kind}</span>
+                  <span className="sr-mobile-date">
+                    <time>{dateLabel}</time>
+                    {unread && <span className="unread-dot" aria-label="Unread" />}
+                  </span>
+                </div>
+
+                <div className="sr-col-entry">
+                  {entry.kind === 'task' && (
+                    <Checkbox
+                      className="lg-check lg-row-check"
+                      checked={!!entry.done_at}
+                      aria-label={entry.done_at ? `Reopen ${entry.title}` : `Complete ${entry.title}`}
+                      onCheckedChange={() => attention.setDone(entry, !entry.done_at)}
+                    >
+                      <CheckboxIndicator className="lg-check-ind">
+                        <Check size={10} />
+                      </CheckboxIndicator>
+                    </Checkbox>
+                  )}
+                  <Link to="/entries/$id" params={{ id: String(entry.id) }} className="sr-entry-link">
+                    <span className="sr-entry-line">
+                      <span
+                        className="sr-entry-title"
+                        dir="auto"
+                        data-unread={unread || undefined}
+                        data-done={entry.done_at ? true : undefined}
+                      >
+                        <HighlightText text={entry.title} query={params.q} />
+                      </span>
+                      {entry.labels.length > 0 && (
+                        <span className="sr-inline-tags">
+                          {entry.labels.slice(0, 3).map((l) => (
+                            <span key={l} className="sr-tag" title={`#${l}`}>
+                              #{l}
+                            </span>
+                          ))}
+                          {entry.labels.length > 3 && (
+                            <span
+                              className="sr-tag-more"
+                              title={entry.labels
+                                .slice(3)
+                                .map((l) => `#${l}`)
+                                .join(', ')}
+                            >
+                              +{entry.labels.length - 3}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                    {snip && (
+                      <span className="sr-entry-snippet" dir="auto">
+                        <HighlightText text={snip} query={params.q} />
+                      </span>
+                    )}
+                  </Link>
+                </div>
+
+                <div
+                  className="sr-col-status"
+                  data-mobile-empty={(!entry.asking && !state && !entry.edited_since_read) || undefined}
+                >
+                  <div className="sr-status-line">
+                    {entry.edited_since_read && <span className="sr-edited-stamp">edited</span>}
+                    <span
+                      className="sr-kind"
+                      data-asking={entry.asking ? (urgent ? 'urgent' : 'normal') : undefined}
+                      title={entry.asking ? (urgent ? 'Urgent' : 'Needs you') : (state ?? entry.kind)}
+                    >
+                      {entry.asking ? (urgent ? 'Urgent' : 'Needs you') : (state ?? entry.kind)}
+                    </span>
+                  </div>
+                  {entry.asking && (
+                    <div className="sr-row-actions">
+                      {entry.kind === 'task' && (
+                        <Button
+                          className="pill pill-small lg-action-btn"
+                          aria-label={`Mark ${entry.title} done`}
+                          onClick={() => attention.setDone(entry, true)}
+                        >
+                          <Check size={12} />
+                          <span>Done</span>
+                        </Button>
+                      )}
+                      <SnoozePopover
+                        entryTitle={entry.title}
+                        size="sm"
+                        align="end"
+                        open={snoozeOpenId === entry.id}
+                        onOpenChange={(open) => setSnoozeOpenId(open ? entry.id : null)}
+                        onPick={(until) => attention.snooze(entry, until)}
+                      />
+                      <Button
+                        className="pill pill-quiet pill-small lg-action-btn"
+                        aria-label={`Dismiss ${entry.title}`}
+                        onClick={() => attention.dismiss(entry)}
+                      >
+                        Dismiss
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </article>
+            )
+          })
+        )}
+      </section>
     </main>
   )
 }

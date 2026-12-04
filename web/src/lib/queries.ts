@@ -37,7 +37,20 @@ export const useSearch = (params: SearchParams) => {
   return useQuery({
     queryKey: [...keys.search(params), mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') return getBreakFixture(mode).home.feed
+      if (mode && mode !== 'demo') {
+        const list = getBreakFixture(mode).home.feed
+        const q = params.q?.trim().toLowerCase()
+        return list.filter((e) => {
+          if (params.kind && e.kind !== params.kind) return false
+          if (params.label && !e.labels.includes(params.label)) return false
+          if (params.author) {
+            const who = e.author.kind === 'agent' ? e.author.name : e.author.kind
+            if (who !== params.author) return false
+          }
+          if (q && !`${e.title} ${e.body}`.toLowerCase().includes(q)) return false
+          return true
+        })
+      }
       const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
       return (await api<{ entries: Entry[] }>('GET', `/search?${query}`)).entries
     },

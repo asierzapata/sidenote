@@ -142,8 +142,13 @@ function SignedIn() {
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
   ]
 
-  // Today, Days, Entry Detail, and Agents sit on the framed sheet and carry their own expand-sidebar button.
-  const onSheet = path === '/' || path.startsWith('/days') || path.startsWith('/entries/') || path === '/agents'
+  // Today, Days, Entry Detail, Agents, and Search sit on the framed sheet and carry their own expand-sidebar button.
+  const onSheet =
+    path === '/' ||
+    path.startsWith('/days') ||
+    path.startsWith('/entries/') ||
+    path === '/agents' ||
+    path === '/search'
 
   return (
     <ShellContext.Provider
@@ -214,8 +219,11 @@ function SignedIn() {
                   value={label ?? '__all__'}
                   onValueChange={(val) => {
                     const next = val === '__all__' || !val ? undefined : val
-                    if (path.startsWith('/days')) navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
-                    else navigate({ to: '/', search: { label: next } })
+                    if (path.startsWith('/days') || path === '/search') {
+                      navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
+                    } else {
+                      navigate({ to: '/', search: { label: next } })
+                    }
                   }}
                 >
                   <SegmentedControlIndicator className="lg-rail-indicator" />
