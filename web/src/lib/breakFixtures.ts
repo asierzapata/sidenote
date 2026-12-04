@@ -1,4 +1,4 @@
-import type { Agent, Entry, Home, Label } from './api'
+import type { Agent, Entry, EntryDetail, EntryEvent, Home, Label, Rendered } from './api'
 
 export type BreakMode = 'demo' | 'worst' | 'empty' | 'one'
 
@@ -237,5 +237,166 @@ export function getBreakFixture(mode: Exclude<BreakMode, 'demo'>): { home: Home;
       agents: WORST_AGENTS,
     },
     labels: WORST_LABELS,
+  }
+}
+
+const WORST_DETAIL_HTML = `<p>Escalation from <code>bartholomew.fitzgerald@northwind-industries-holdings.example.com</code> regarding <a href="${LONG_URL}">${LONG_URL}</a> and <code>IMG_20250914_183022_HDR_portrait_edited_edited.HEIC</code>.</p>
+<h2>1. Benachrichtigungseinstellungenüberprüfung &amp; Đặng Thị Ngọc Hân</h2>
+<p>Aleksandra Wiśniewska-Kowalczyk confirmed latency spikes across EU billing shards after deploy <code>9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f</code>.</p>
+<h3>1.1 Sub-region breakdown (northwind-industries-holdings)</h3>
+<table>
+<thead><tr><th>Region / Shard</th><th>Endpoint</th><th class="align-right">Before</th><th class="align-right">After</th><th class="align-right">p99</th><th class="align-right">Queue</th><th>Owner</th></tr></thead>
+<tbody>
+<tr><td>eu-central-1-billing-primary</td><td><code>POST /api/v1/checkout/calculate-vat</code></td><td class="align-right">120ms</td><td class="align-right">440ms</td><td class="align-right">1,284ms</td><td class="align-right">12,345,678</td><td>Aleksandra Wiśniewska-Kowalczyk</td></tr>
+<tr><td>eu-west-1-billing-failover</td><td><code>POST /api/v1/checkout/commit</code></td><td class="align-right">98ms</td><td class="align-right">310ms</td><td class="align-right">910ms</td><td class="align-right">42,901</td><td>Đặng Thị Ngọc Hân</td></tr>
+</tbody>
+</table>
+<h2>2. نور الهدى عبد الرحمن — مراجعة الأداء 王秀英</h2>
+<p>نور الهدى عبد الرحمن أرسلت ملاحظات حول الأداء والاستجابة في الواجهة العربية مع 👩🏽‍💻 Priya و 王秀英.</p>
+<h3>2.1 Escaping &amp; literal markup check</h3>
+<p>Literal tokens must stay escaped: &lt;script&gt;alert(1)&lt;/script&gt; &amp;amp; **bold**.</p>
+<blockquote class="markdown-alert-warning"><p>Unbreakable link inside warning callout: ${LONG_URL}</p></blockquote>
+<h2>3. Q3 Board Deck — FINAL (revised) v12 [approved by legal].pdf</h2>
+<pre><code>curl -H "Authorization: Bearer sn_redacted" "${LONG_URL}&amp;shard=eu-central-1-billing-primary"</code></pre>
+<h2>4. Rollback checklist</h2>
+<ul>
+<li><input type="checkbox" disabled />Notify bartholomew.fitzgerald@northwind-industries-holdings.example.com</li>
+<li><input type="checkbox" disabled />Verify Benachrichtigungseinstellungen in staging</li>
+</ul>`
+
+const WORST_NOTES: Rendered[] = [
+  {
+    ...WORST_ENTRIES[2]!,
+    id: 9501,
+    parent_id: 9001,
+    author: { kind: 'owner' },
+    title: '',
+    body: `Contact bartholomew.fitzgerald@northwind-industries-holdings.example.com and check ${LONG_URL}`,
+    body_html: `<p>Contact bartholomew.fitzgerald@northwind-industries-holdings.example.com and check <a href="${LONG_URL}">${LONG_URL}</a></p>`,
+    created_at: '2026-09-23T23:41:00Z',
+  },
+  {
+    ...WORST_ENTRIES[2]!,
+    id: 9502,
+    parent_id: 9001,
+    author: { kind: 'owner' },
+    title: '',
+    body: 'Đặng Thị Ngọc Hân + نور الهدى عبد الرحمن confirmed 1,284 retries.',
+    body_html: '<p>Đặng Thị Ngọc Hân + نور الهدى عبد الرحمن confirmed 1,284 retries.</p>',
+    created_at: '2026-09-23T23:52:00Z',
+  },
+]
+
+const WORST_HISTORY: EntryEvent[] = [
+  {
+    id: 9601,
+    entry_id: 9001,
+    actor: { kind: 'agent', id: 1, name: 'enterprise-billing-reconciler-v2', color: '#c94a38' },
+    action: 'created',
+    before: null,
+    after: { title: 'Initial incident report' },
+    at: '2026-09-21T08:00:00Z',
+  },
+  {
+    id: 9602,
+    entry_id: 9001,
+    actor: { kind: 'agent', id: 1, name: 'enterprise-billing-reconciler-v2', color: '#c94a38' },
+    action: 'raised',
+    before: { attention: 'none' },
+    after: { attention: 'urgent' },
+    at: '2026-09-23T22:10:00Z',
+  },
+  {
+    id: 9603,
+    entry_id: 9001,
+    actor: { kind: 'agent', id: 1, name: 'enterprise-billing-reconciler-v2', color: '#c94a38' },
+    action: 'edited',
+    before: {
+      title: 'Checkout latency alert from bartholomew.fitzgerald@northwind-industries-holdings.example.com',
+      body: `Old trace: ${LONG_URL}`,
+    },
+    after: {
+      title: WORST_ENTRIES[0]!.title,
+      body: `Updated trace with Benachrichtigungseinstellungenüberprüfung: ${LONG_URL}`,
+    },
+    at: '2026-09-23T23:55:00Z',
+  },
+  {
+    id: 9604,
+    entry_id: 9001,
+    actor: { kind: 'owner' },
+    action: 'snoozed',
+    before: { snoozed_until: null },
+    after: { snoozed_until: '2028-03-15T08:00:00Z' },
+    at: '2026-09-23T23:58:00Z',
+  },
+]
+
+export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
+  entry: EntryDetail
+  events: EntryEvent[]
+} {
+  if (mode === 'empty') {
+    return {
+      entry: {
+        ...WORST_ENTRIES[2]!,
+        id: 9900,
+        title: '',
+        body: '',
+        body_html: '',
+        key: null,
+        labels: [],
+        due_on: null,
+        asking: false,
+        edited_since_read: false,
+        read_at: '2026-09-23T09:05:00Z',
+        notes: [],
+      },
+      events: [],
+    }
+  }
+  if (mode === 'one') {
+    return {
+      entry: {
+        ...WORST_ENTRIES[2]!,
+        id: 1,
+        kind: 'task',
+        title: 'J',
+        body: '## Single heading\n\nJust one line.',
+        body_html: '<h2>Single heading</h2><p>Just one line.</p>',
+        key: 'a',
+        labels: ['a'],
+        due_on: '2026-09-23',
+        asking: true,
+        attention: 'normal',
+        read_at: '2026-09-23T09:00:00Z',
+        edited_since_read: true,
+        notes: [{ ...WORST_NOTES[0]!, id: 9599, body: 'J', body_html: '<p>J</p>' }],
+      },
+      events: [
+        {
+          id: 9699,
+          entry_id: 1,
+          actor: { kind: 'agent', id: 2, name: 'a', color: '#2b6cb0' },
+          action: 'edited',
+          before: { title: 'K' },
+          after: { title: 'J' },
+          at: '2026-09-23T09:05:00Z',
+        },
+      ],
+    }
+  }
+  return {
+    entry: {
+      ...WORST_ENTRIES[0]!,
+      kind: 'task',
+      key: 'northwind-checkout-latency-incident-9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f',
+      due_on: '2025-07-30',
+      read_at: '2026-09-23T22:00:00Z',
+      edited_since_read: true,
+      body_html: WORST_DETAIL_HTML,
+      notes: WORST_NOTES,
+    },
+    events: WORST_HISTORY,
   }
 }

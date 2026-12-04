@@ -93,3 +93,42 @@ export const Bell = ({ size = 15 }: { size?: number }) => (
 export const ArrowDown = ({ size = 14 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><path d="M12 5v14M7 14l5 5 5-5" /></svg>
 )
+
+export const MoreIcon = ({ size = 15 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <circle cx="6" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+    <circle cx="18" cy="12" r="1.25" fill="currentColor" stroke="none" />
+  </svg>
+)
+
+export const UndoIcon = ({ size = 13 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h10a5 5 0 0 1 0 10h-2" />
+  </svg>
+)
+
+export const TrashIcon = ({ size = 14 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 13h10l1-13" />
+  </svg>
+)
+
+export const MailUnreadIcon = ({ size = 14 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3 7l9 6 9-6" />
+  </svg>
+)
+
+export const ListIcon = ({ size = 14 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M8 6h12M8 12h12M8 18h8" />
+    <circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" />
+    <circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" />
+    <circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" />
+  </svg>
+)

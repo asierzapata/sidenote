@@ -11,6 +11,7 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/ledger.css'
 import './styles/days.css'
+import './styles/entry.css'
 import './styles/prose.css'
 
 initTheme()

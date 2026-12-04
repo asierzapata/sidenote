@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { api, type Agent, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
-import { getBreakFixture, readBreakMode } from './breakFixtures'
+import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
   home: ['home'] as const,
@@ -92,14 +92,27 @@ export const useHome = (label?: string) => {
   })
 }
 
-export const useEntry = (id: number) =>
-  useQuery({ queryKey: keys.entry(id), queryFn: () => api<EntryDetail>('GET', `/entries/${id}`) })
-
-export const useHistory = (id: number) =>
-  useQuery({
-    queryKey: keys.history(id),
-    queryFn: async () => (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events,
+export const useEntry = (id: number) => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.entry(id), mode ?? null],
+    queryFn: async () => {
+      if (mode && mode !== 'demo') return getEntryBreakFixture(mode).entry
+      return api<EntryDetail>('GET', `/entries/${id}`)
+    },
   })
+}
+
+export const useHistory = (id: number) => {
+  const mode = readBreakMode()
+  return useQuery({
+    queryKey: [...keys.history(id), mode ?? null],
+    queryFn: async () => {
+      if (mode && mode !== 'demo') return getEntryBreakFixture(mode).events
+      return (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events
+    },
+  })
+}
 
 export const useAgents = () => {
   const mode = readBreakMode()

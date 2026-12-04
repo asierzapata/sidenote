@@ -4,9 +4,9 @@
  */
 
 .prose {
-  font-family: var(--font-serif);
-  font-size: var(--prose-size);
-  line-height: var(--prose-line);
+  font-family: var(--reader-font, var(--font-serif));
+  font-size: var(--reader-size, var(--prose-size));
+  line-height: var(--reader-line, var(--prose-line));
   letter-spacing: 0;
   font-kerning: normal;
   font-variant-ligatures: common-ligatures;
@@ -28,7 +28,7 @@
 .prose ol,
 .prose blockquote,
 .prose pre,
-.prose table {
+.prose .prose-table-wrap {
   margin: 0 0 var(--space-four);
 }
 
@@ -78,11 +78,13 @@
   text-decoration-color: var(--color-accent-muted);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--motion-fast) var(--ease-spring);
+  transition: text-decoration-color var(--motion-fast) ease;
 }
 
-.prose a:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) and (pointer: fine) {
+  .prose a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 
 .prose ul,
@@ -152,22 +154,25 @@
   color: var(--color-text-secondary);
 }
 
-/* GitHub callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION] */
+/* GitHub callouts: flat hairline-framed editorial notes (no rounded left-stripe cards). */
 .prose blockquote[class^='markdown-alert-'] {
   color: var(--color-text);
-  background: var(--color-accent-muted);
-  border-left-color: var(--color-accent);
-  border-radius: 0 var(--radius-md) var(--radius-md) 0;
-  padding: var(--space-three) var(--space-three) var(--space-three) var(--space-three);
-  font-size: calc(var(--prose-size) - 2px);
-  line-height: calc(var(--prose-line) - 4px);
+  background: var(--color-surface-slip);
+  border-left: 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline-strong);
+  border-radius: 0;
+  padding: 12px 14px;
+  font-size: calc(var(--reader-size, var(--prose-size)) - 1.5px);
+  line-height: calc(var(--reader-line, var(--prose-line)) - 3px);
 }
 
 .prose blockquote[class^='markdown-alert-']::before {
   display: block;
-  margin-bottom: var(--space-one);
-  font: var(--type-footnote);
-  font-weight: 600;
+  margin-bottom: 4px;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
   color: var(--color-accent);
 }
 
@@ -179,8 +184,9 @@
 
 .prose blockquote.markdown-alert-warning,
 .prose blockquote.markdown-alert-caution {
-  background: var(--color-danger-muted);
-  border-left-color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger-muted) 55%, var(--color-surface));
+  border-top-color: var(--color-urgent-line);
+  border-bottom-color: var(--color-urgent-line);
 }
 
 .prose blockquote.markdown-alert-warning::before,
@@ -192,12 +198,16 @@
   margin-bottom: 0;
 }
 
-/* Tables: sans at callout size with tabular figures, so numbers line up. Wide tables
-   scroll sideways instead of widening the page. */
-.prose table {
-  display: block;
+/* Tables: full reading width when they fit; horizontal scroll wrapper when wide. */
+.prose .prose-table-wrap {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.prose table {
+  display: table;
+  width: 100%;
+  margin: 0;
   border-collapse: collapse;
   font: var(--type-callout);
   letter-spacing: var(--type-callout-tracking);
@@ -206,10 +216,15 @@
 
 .prose th,
 .prose td {
-  padding: var(--space-two) var(--space-three) var(--space-two) 0;
+  padding: 9px 14px 9px 0;
   border-bottom: 1px solid var(--color-hairline);
   text-align: left;
   vertical-align: top;
+}
+
+.prose th:last-child,
+.prose td:last-child {
+  padding-right: 0;
 }
 
 .prose th {

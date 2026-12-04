@@ -142,8 +142,8 @@ function SignedIn() {
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
   ]
 
-  // Today and Days sit on the framed sheet and carry their own expand-sidebar button.
-  const onSheet = path === '/' || path.startsWith('/days')
+  // Today, Days, and Entry Detail sit on the framed sheet and carry their own expand-sidebar button.
+  const onSheet = path === '/' || path.startsWith('/days') || path.startsWith('/entries/')
 
   return (
     <ShellContext.Provider

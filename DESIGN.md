@@ -2,18 +2,42 @@
 
 Project-level design taste rules for `web/`, distilled from design reviews.
 
+## Surfaces
+
+- **Never style callouts, notices, banners, or note items as rounded cards with a colored left accent border (`border-left` stripe + rounded corners); use flat hairline dividers (`1px solid var(--color-hairline)` / `--color-hairline-strong`) and uppercase monospace labels instead.** (Flat, unrounded feed rows may still carry an attention edge indicator.)
+  Why: rounded cards with a colored left highlight stripe read as generic AI-generated UI rather than Sidenote's tactile Ledger stationery.
+  <!-- 2026-12-04: "the typical roudned cards with highlight color on the left reak of AI" -->
+
+## Typography
+
+- **Rendered markdown tables always span `100%` of the reading measure (`display: table; width: 100%`) inside an `overflow-x: auto` wrapper — never `display: block` on `<table>`.**
+  Why: shrink-wrapped tables waste space and misalign against full-width prose and wide reading layouts.
+  <!-- 2026-12-04: "things like tables do not take the width" -->
+
 ## Spacing & layout
 
 - **Desktop feed and list screens use flat hairline-divided rows inside the framed `--color-surface` canvas with a slim left rail (`212px`) and a tabular monospace time/date gutter (`64px`) — never stacked shadowed card boxes or collapsible summary banners above the stream.**
   Why: keeps daily surfaces dense in the best way possible and quick to scan without card-soup visual noise.
   <!-- 2026-12-03: "folio fully discarded. Ledger is by far the best when it comes to desktop, its dense in the best way possible and quick to scan." -->
 
-- **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
+- **Desktop detail screens use the Dossier layout inside the framed `--color-surface` canvas: a flat top hairline property strip and a tabbed right sidecar (`Outline | Margin | History`) beside the reading canvas, rather than burying history below prose or hiding side context behind drawers.**
+  Why: keeps metadata scannable at a glance and lets you compare diffs, outline, and margin notes side-by-side with the prose without losing reading position.
+  <!-- 2026-12-04: "i like the dossier" -->
+
+- **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`, `Brief | Margin | History`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
   Why: preserves Ledger's scan density and horizontal reading width on 320–390px screens while keeping secondary lists one tap away.
   <!-- 2026-12-03: "The problem is that on phones not so much. How could we improve it?" -> "yes, go A" -->
+
+- **On phones (`≤ 820px`), collapse desktop detail property strips into a single compact metadata line with on-demand disclosure (`Details` collapsible / `Contents` sheet) so the title and reading body start immediately above the fold.**
+  Why: multi-row property grids feel too heavy and show too much chrome on small screens.
+  <!-- 2026-12-04: "maybe in mobile its too heavy/shows too much" -->
 
 ## Interaction
 
 - **Always build interactive UI controls (buttons, checkboxes, inputs, textareas, popovers, dialogs, collapsibles, segmented controls, toasts) with `@ui-sdk/react/*` primitives rather than hand-rolled `<button>` or `role=` widget markup, and keep `<meta property="csp-nonce" />` in `web/index.html`.**
   Why: keeps keyboard navigation, focus management, ARIA, mobile sheet presentation (`presentation="auto"`), strict CSP compatibility, and agent readiness consistent across every page. Check: `scripts/check-ui-sdk.sh`.
   <!-- 2026-12-03: "rebuild the prototypes with ui sdk" -->
+
+- **Long-form reading screens provide a persisted reading-view popover (`Width: Normal | Wide`, `Text size`, `Typeface`) and an automatic Table of Contents (`Outline` tab on desktop, `Contents` popover/sheet on mobile) whenever the document has 2+ headings.**
+  Why: entries range from quick notes to wide, data-heavy reports, so reading measure, typography, and section jumping need to adapt to the document.
+  <!-- 2026-12-04: "the reading experience i would want to adapt it a bit, like wider or normal and this kinds of things" + "also i would need a table of contents for sure" -->
