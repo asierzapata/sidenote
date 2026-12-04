@@ -1,8 +1,26 @@
-// Preferences dialog: Appearance (System / Paper Light / Warm Charcoal Dark),
-// Urgent Push Notifications (moved out of Agents), Timezone, and Sign Out.
-// Uses native <dialog closedby="any"> with Safari coordinate-check fallback.
+// Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
+// urgent push devices, the timezone, and sign out.
 
-import { useEffect, useRef, useState } from 'react'
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@ui-sdk/react/alert-dialog'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer'
+import { Radio, RadioGroup } from '@ui-sdk/react/radio'
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
+import { useEffect, useState } from 'react'
 
 import { api, type PushSubscriptionRecord } from '../lib/api'
 import { forgetKey } from '../lib/auth'
@@ -17,43 +35,30 @@ type Props = {
   onClose: () => void
 }
 
-export function PreferencesModal({ open, onClose }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null)
-  const { choice, systemScheme, setTheme } = useTheme()
+const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Paper' },
+  { value: 'dark', label: 'Charcoal' },
+]
+
+const PHONE = '(max-width: 820px)'
+
+export function PreferencesDrawer({ open, onClose }: Props) {
+  const { choice, setTheme } = useTheme()
   const toast = useToast()
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches)
   const [support, setSupport] = useState(() => pushSupport())
   const [subs, setSubs] = useState<PushSubscriptionRecord[] | null>(null)
   const [endpoint, setEndpoint] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
+  const [confirming, setConfirming] = useState(false)
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
 
   useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog) return
-    if (open) {
-      if (!dialog.open) dialog.showModal()
-    } else if (dialog.open) {
-      dialog.close()
-    }
-  }, [open])
-
-  // Safari fallback for closedby="any" light dismiss.
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return
-    const onClick = (e: MouseEvent) => {
-      if (e.target !== dialog) return
-      const rect = dialog.getBoundingClientRect()
-      const inside =
-        rect.top <= e.clientY &&
-        e.clientY <= rect.top + rect.height &&
-        rect.left <= e.clientX &&
-        e.clientX <= rect.left + rect.width
-      if (!inside) dialog.close()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
+    const mq = window.matchMedia(PHONE)
+    const on = () => setPhone(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
   }, [])
 
   useEffect(() => {
@@ -109,123 +114,162 @@ export function PreferencesModal({ open, onClose }: Props) {
     }
   }
 
-  const themes: { value: ThemeChoice; label: string; hint?: string }[] = [
-    { value: 'system', label: 'System', hint: `Currently ${systemScheme}` },
-    { value: 'light', label: 'Paper' },
-    { value: 'dark', label: 'Charcoal' },
-  ]
+  const note =
+    support.kind === 'ios-browser'
+      ? 'On iPhone, add Sidenote to your Home Screen first, then open it from there to turn on push.'
+      : support.kind === 'denied'
+        ? "Notifications are blocked for Sidenote in this browser's settings."
+        : support.kind === 'unsupported'
+          ? "This browser doesn't support web push notifications."
+          : null
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="paper-dialog prefs-dialog"
-      aria-labelledby="prefs-title"
-      onClose={onClose}
-      {...({ closedby: 'any' } as Record<string, string>)}
-    >
-      <div className="dialog-head">
-        <div>
-          <div className="eyebrow">Workspace</div>
-          <h2 id="prefs-title" className="dialog-title">Preferences</h2>
-        </div>
-        <button type="button" className="icon-btn" aria-label="Close preferences" onClick={onClose}>
-          <Close size={16} />
-        </button>
-      </div>
+    <>
+      <Drawer side={phone ? 'bottom' : 'right'} open={open} onOpenChange={(next) => !next && onClose()}>
+        <DrawerBackdrop className="pf-margin-backdrop" />
+        <DrawerContent className="pf-margin" initialFocus="content">
+          <header className="pf-margin-head">
+            <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
+            <DrawerDescription className="visually-hidden">Appearance, urgent push, timezone, and session</DrawerDescription>
+            <DrawerClose className="icon-btn" aria-label="Close preferences">
+              <Close size={15} />
+            </DrawerClose>
+          </header>
 
-      <div className="prefs-body">
-        <section className="prefs-section">
-          <div className="prefs-label">Appearance</div>
-          <div className="segmented" role="radiogroup" aria-label="Color theme">
-            {themes.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                role="radio"
-                aria-checked={choice === t.value}
-                className="segmented-btn"
-                data-active={choice === t.value || undefined}
-                onClick={() => setTheme(t.value)}
+          <div className="pf-margin-body">
+            <section className="pf-margin-section">
+              <h3 className="pf-eyebrow">Appearance</h3>
+              <RadioGroup
+                aria-label="Appearance"
+                className="pf-swatches"
+                value={choice}
+                onValueChange={(v) => v && setTheme(v as ThemeChoice)}
               >
-                <span>{t.label}</span>
-                {t.hint && <span className="segmented-hint">{t.hint}</span>}
-              </button>
-            ))}
-          </div>
-        </section>
+                {THEMES.map((t) => (
+                  <label key={t.value} className="pf-swatch-option">
+                    <Radio value={t.value} className="pf-swatch-radio">
+                      <ThemeSwatch value={t.value} />
+                    </Radio>
+                    <span className="pf-swatch-label">{t.label}</span>
+                  </label>
+                ))}
+              </RadioGroup>
+            </section>
 
-        <section className="prefs-section">
-          <div className="prefs-row">
-            <div>
-              <div className="prefs-label">Urgent push notifications</div>
-              <p className="prefs-desc">Only urgent entries push — when filed, re-raised, or when a snooze ends.</p>
-            </div>
-            {support.kind === 'ready' && (
-              <button
-                type="button"
-                className={here ? 'pill pill-quiet' : 'pill pill-primary'}
-                disabled={busy || subs === null}
-                onClick={togglePush}
-              >
-                {here ? 'Turn off' : 'Enable'}
-              </button>
-            )}
-          </div>
-
-          {support.kind === 'ios-browser' && (
-            <p className="prefs-note">On iPhone, add Sidenote to your Home Screen first, then open it from there to enable push.</p>
-          )}
-          {support.kind === 'denied' && (
-            <p className="prefs-note">Notifications are blocked for Sidenote in this browser's settings.</p>
-          )}
-          {support.kind === 'unsupported' && (
-            <p className="prefs-note">This browser doesn't support web push notifications.</p>
-          )}
-
-          {others.length > 0 && (
-            <ul className="push-devices">
-              {others.map((s) => (
-                <li key={s.id} className="push-device">
-                  <span className="meta-strong">{s.user_agent || 'Subscribed device'}</span>
-                  <span className="push-device-meta">
-                    {s.last_ok_at ? `Last delivered ${ago(s.last_ok_at)}` : `Added ${ago(s.created_at)}`}
+            <section className="pf-margin-section">
+              <h3 className="pf-eyebrow">Urgent push</h3>
+              <ul className="pf-triggers">
+                <li>An agent files something urgent</li>
+                <li>An urgent entry is re-raised</li>
+                <li>A snoozed urgent entry comes back</li>
+              </ul>
+              {support.kind === 'ready' && (
+                <label className="pf-switch-row">
+                  <span>
+                    <span className="pf-switch-title">This device</span>
+                    <span className="pf-desc"> {here ? 'gets urgent pushes' : 'stays quiet'}</span>
                   </span>
-                  <button type="button" className="pill pill-quiet pill-small" onClick={() => removeOther(s)}>
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  <Switch
+                    className="pf-switch"
+                    checked={!!here}
+                    disabled={busy || subs === null}
+                    onCheckedChange={togglePush}
+                  >
+                    <SwitchThumb className="pf-switch-thumb" />
+                  </Switch>
+                </label>
+              )}
+              {note && <p className="pf-note">{note}</p>}
+              {others.length > 0 && (
+                <ul className="pf-devices">
+                  {others.map((d) => (
+                    <li key={d.id} className="pf-device">
+                      <span className="pf-device-name" title={d.user_agent || undefined}>
+                        {d.user_agent || 'Subscribed device'}
+                      </span>
+                      <span className="pf-device-meta">
+                        {d.last_ok_at ? `Delivered ${ago(d.last_ok_at)}` : `Added ${ago(d.created_at)}`}
+                      </span>
+                      <Button className="pf-text-btn" onClick={() => removeOther(d)}>
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-        <section className="prefs-section prefs-row">
-          <div>
-            <div className="prefs-label">Timezone</div>
-            <p className="prefs-desc">Synced automatically from this device.</p>
+            <section className="pf-margin-section">
+              <h3 className="pf-eyebrow">Timezone</h3>
+              <p className="pf-desc">
+                <code className="pf-mono">{tz}</code>, synced from this device.
+              </p>
+            </section>
           </div>
-          <code className="prefs-tz">{tz}</code>
-        </section>
 
-        <section className="prefs-section prefs-row">
-          <div>
-            <div className="prefs-label">Session</div>
-            <p className="prefs-desc">You will need your owner key to sign back in.</p>
-          </div>
-          <button
-            type="button"
-            className="pill pill-quiet pill-danger"
-            onClick={() => {
-              if (confirm('Sign out of Sidenote in this browser? You will need the owner key to sign in again.')) {
+          <footer className="pf-margin-foot">
+            <span className="pf-desc">Owner key saved in this browser</span>
+            <Button className="pf-text-btn" data-danger onClick={() => setConfirming(true)}>
+              Sign out
+            </Button>
+          </footer>
+        </DrawerContent>
+      </Drawer>
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogBackdrop className="ui-dialog-backdrop" />
+        <AlertDialogContent className="ag-alert-dialog">
+          <AlertDialogTitle className="ag-dialog-title">Sign out of Sidenote here?</AlertDialogTitle>
+          <AlertDialogDescription className="ag-dialog-desc">
+            This browser forgets your owner key. You'll need it to sign back in; your agents keep posting.
+          </AlertDialogDescription>
+          <div className="ag-dialog-actions">
+            <AlertDialogClose className="pill pill-quiet pill-small">Cancel</AlertDialogClose>
+            <AlertDialogClose
+              value="confirm"
+              className="pill pill-small pill-danger"
+              onClick={() => {
                 onClose()
                 forgetKey()
-              }
-            }}
-          >
-            Sign out
-          </button>
-        </section>
-      </div>
-    </dialog>
+              }}
+            >
+              Sign out
+            </AlertDialogClose>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+/** A miniature sheet in a theme's own palette, so the choice reads before it's applied. */
+function ThemeSwatch({ value }: { value: ThemeChoice }) {
+  if (value === 'system') {
+    return (
+      <span className="pf-swatch pf-swatch-split" aria-hidden="true">
+        <span className="pf-swatch-half" data-scheme="light">
+          <SwatchSheet />
+        </span>
+        <span className="pf-swatch-half" data-scheme="dark">
+          <SwatchSheet />
+        </span>
+      </span>
+    )
+  }
+  return (
+    <span className="pf-swatch" data-scheme={value === 'dark' ? 'dark' : 'light'} aria-hidden="true">
+      <SwatchSheet />
+    </span>
+  )
+}
+
+function SwatchSheet() {
+  return (
+    <span className="pf-swatch-sheet">
+      <span className="pf-swatch-line" data-w="title" />
+      <span className="pf-swatch-line" />
+      <span className="pf-swatch-line" data-w="short" />
+      <span className="pf-swatch-line" data-accent />
+    </span>
   )
 }

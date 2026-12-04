@@ -1,0 +1,388 @@
+/* Preferences drawer: right edge on desktop, bottom sheet on phones. */
+
+/* ---- Shared parts ------------------------------------------------------- */
+
+.pf-eyebrow {
+  margin: 0;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+.pf-desc {
+  margin: 0;
+  font: var(--type-footnote);
+  color: var(--color-text-secondary);
+}
+
+.pf-note {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-hairline);
+  font: var(--type-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.pf-mono {
+  font: 500 12.5px/18px var(--font-mono);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  padding: 0;
+  background: none;
+}
+
+.pf-text-btn {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  transition: transform 160ms var(--ease-out);
+}
+
+.pf-text-btn[data-danger] {
+  color: var(--color-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pf-text-btn:hover {
+    background: var(--color-surface-raised);
+  }
+}
+
+.pf-text-btn:active {
+  transform: scale(0.97);
+}
+
+.pf-devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pf-device {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name action' 'meta action';
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.pf-device-name {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+
+.pf-device-meta {
+  grid-area: meta;
+  font: var(--type-footnote);
+  color: var(--color-text-tertiary);
+}
+
+.pf-device .pf-text-btn {
+  grid-area: action;
+}
+
+/* Switch */
+.pf-switch-title {
+  font: 500 14px/20px var(--font-sans);
+  color: var(--color-text);
+}
+
+.pf-switch-label {
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.pf-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-hairline);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.pf-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 22px;
+  padding: 2px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  box-shadow: none;
+  transition: background-color 160ms ease;
+}
+
+.pf-switch[data-checked] {
+  border-color: transparent;
+  background: var(--color-accent);
+}
+
+.pf-switch[data-disabled] {
+  opacity: 0.5;
+}
+
+.pf-switch-thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 160ms var(--ease-out);
+}
+
+.pf-switch-thumb[data-checked] {
+  transform: translateX(14px);
+}
+
+/* ---- Drawer ------------------------------------------------------------- */
+
+.pf-margin-backdrop {
+  background: var(--color-scrim);
+}
+
+.pf-margin {
+  width: 400px;
+  max-width: 100vw;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--color-hairline-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-raised);
+}
+
+.pf-margin[data-side='bottom'] {
+  width: 100vw;
+  height: auto;
+  max-height: 88dvh;
+  border-left: 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-radius: 20px 20px 0 0;
+}
+
+.pf-margin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 14px 14px 22px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.pf-margin-title {
+  margin: 0;
+  font: 600 22px/28px var(--font-serif);
+  letter-spacing: -0.3px;
+}
+
+.pf-margin-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 22px 20px;
+}
+
+.pf-margin-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.pf-margin-section:last-child {
+  border-bottom: 0;
+}
+
+.pf-triggers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--type-footnote);
+  color: var(--color-text-secondary);
+}
+
+.pf-triggers li {
+  padding: 4px 0;
+}
+
+.pf-triggers li::before {
+  content: '— ';
+  color: var(--color-text-tertiary);
+}
+
+.pf-margin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 12px 22px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-surface-slip);
+}
+
+/* Theme swatches */
+.pf-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pf-swatch-option {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: default;
+}
+
+.pf-swatch-radio {
+  display: block;
+  width: 100%;
+  padding: 2px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  transition: transform 160ms var(--ease-out);
+}
+
+.pf-swatch-radio:active {
+  transform: scale(0.97);
+}
+
+.pf-swatch-radio[data-checked] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.pf-swatch-label {
+  font: 500 13px/18px var(--font-sans);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.pf-swatch-option:has([data-checked]) .pf-swatch-label {
+  color: var(--color-text);
+}
+
+.pf-swatch,
+.pf-swatch-half {
+  --sw-desk: var(--l-desk);
+  --sw-sheet: var(--l-sheet);
+  --sw-ink: var(--l-ink-tertiary);
+  --sw-accent: var(--l-accent);
+  display: block;
+  background: var(--sw-desk);
+}
+
+.pf-swatch[data-scheme='dark'],
+.pf-swatch-half[data-scheme='dark'] {
+  --sw-desk: var(--d-desk);
+  --sw-sheet: var(--d-sheet);
+  --sw-ink: var(--d-ink-tertiary);
+  --sw-accent: var(--d-accent);
+}
+
+.pf-swatch {
+  position: relative;
+  height: 64px;
+  padding: 8px 0 0 10px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.pf-swatch-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 0;
+}
+
+.pf-swatch-half {
+  padding: 8px 0 0 8px;
+  overflow: hidden;
+}
+
+.pf-swatch-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  padding: 8px;
+  border-radius: 4px 0 0 0;
+  background: var(--sw-sheet);
+}
+
+.pf-swatch-line {
+  display: block;
+  width: 70%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--sw-ink);
+  opacity: 0.6;
+}
+
+.pf-swatch-line[data-w='title'] {
+  width: 50%;
+  height: 4px;
+  opacity: 1;
+}
+
+.pf-swatch-line[data-w='short'] {
+  width: 40%;
+}
+
+.pf-swatch-line[data-accent] {
+  width: 24%;
+  background: var(--sw-accent);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-switch-thumb,
+  .pf-text-btn,
+  .pf-swatch-radio {
+    transition: none;
+  }
+}
+
+/* ---- Overrides for web.css control defaults ------------------------------ */
+
+.pf-swatch-radio {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  border-radius: var(--radius-md);
+}
+
+.pf-swatch-radio::before,
+.pf-swatch-radio::after {
+  content: none;
+}
+
+.pf-margin {
+  padding: 0;
+}
+
+.pf-margin:focus {
+  outline: none;
+}

@@ -19,7 +19,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
 import { AgentsIcon, Calendar, Close, Desk, Hash, Plus, Search, SidebarIcon, Sliders } from '../components/Icons'
-import { PreferencesModal } from '../components/PreferencesModal'
+import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
@@ -360,7 +360,7 @@ function SignedIn() {
           onPreferences={() => setPrefsOpen(true)}
         />
 
-        <PreferencesModal open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+        <PreferencesDrawer open={prefsOpen} onClose={() => setPrefsOpen(false)} />
 
         <UrgentModal />
       </div>

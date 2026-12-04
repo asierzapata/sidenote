@@ -53,3 +53,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 - **The command palette (⌘K) shows a preview pane of the highlighted result beside the results list on desktop (an entry's excerpt and labels, the entries under a label, an agent's recent dispatches); phones (`≤ 820px`) drop the preview and keep the list.**
   Why: you can confirm it's the right entry before opening it, without leaving the palette.
   <!-- 2026-12-04: "folio much better" -->
+
+- **App-wide settings (Preferences) open in an edge `Drawer` (right on desktop, bottom on phones, `≤ 820px`) over the current page, not as their own page or a centered dialog. Each theme option is a small sheet drawn in that theme's real colors, not a word or a segmented control.**
+  Why: you can try a setting while still seeing the page you were on, and you can see what a theme looks like before you pick it.
+  <!-- 2026-12-04: "like the margin" -->
