@@ -1016,6 +1016,30 @@ async fn a_task_asks_from_8am_on_its_due_day_until_i_deal_with_it() {
 }
 
 #[tokio::test]
+async fn my_morning_hour_decides_when_a_due_task_asks() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    let me = h.ok(Method::GET, "/me", &owner, None).await;
+    assert_eq!((me["morning_hour"].clone(), me["evening_hour"].clone()), (json!(8), json!(18)));
+
+    h.ok(Method::PATCH, "/settings", &owner, Some(json!({ "timezone": "Europe/Madrid", "morning_hour": 10 }))).await;
+    let me = h.ok(Method::GET, "/me", &owner, None).await;
+    assert_eq!((me["morning_hour"].clone(), me["evening_hour"].clone()), (json!(10), json!(18)));
+
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Send Q4 numbers", "due_on": "2026-12-05" })).await;
+    h.clock.set(at("2026-12-05T08:30:00Z"));
+    assert_eq!(h.get(id(&task)).await["asking"], false, "09:30 in Madrid is before my morning");
+    h.clock.set(at("2026-12-05T09:00:00Z"));
+    let e = h.get(id(&task)).await;
+    assert_eq!((e["asking"].clone(), e["surfaced_at"].clone()), (json!(true), json!("2026-12-05T09:00:00.000Z")));
+
+    for bad in [json!({ "morning_hour": 24 }), json!({ "evening_hour": 9 }), json!({ "morning_hour": 18 })] {
+        let (status, _) = h.call(Method::PATCH, "/settings", Some(&owner), Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
 async fn only_open_tasks_ask_for_being_due() {
     let h = Harness::new();
     let owner = h.owner.clone();

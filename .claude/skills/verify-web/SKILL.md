@@ -92,7 +92,7 @@ shortcuts it adds. Work from `snapshot -i` and refs, and assert on what the snap
 (text, states, counts), re-snapshotting after each action.
 
 Routes: `/` (Today), `/days`, `/days/<YYYY-MM-DD>`, `/entries/<id>`, `/search`, `/agents`,
-`/labels`, `/key`. The left rail and `⌘K` palette reach the rest.
+`/labels`, `/key`. The masthead (bottom tab bar on phones) and the `⌘K` palette reach the rest.
 
 Check on every page you touch:
 

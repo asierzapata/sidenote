@@ -73,9 +73,10 @@ function useTimezoneSync() {
     api<Me>('GET', '/me')
       .then((me) => {
         if (me.kind === 'owner' && local && me.timezone !== local) {
-          return api('PATCH', '/settings', { timezone: local }).then(() =>
-            client.invalidateQueries({ queryKey: keys.home }),
-          )
+          return api('PATCH', '/settings', { timezone: local }).then(() => {
+            client.invalidateQueries({ queryKey: keys.home })
+            client.invalidateQueries({ queryKey: keys.me })
+          })
         }
       })
       .catch(() => {})

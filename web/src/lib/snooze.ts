@@ -1,5 +1,6 @@
 // Snooze presets and lightweight natural-language time parsing (e.g. "2h", "6pm", "fri 9am").
 
+import type { DayHours } from './api'
 import { relativeDay, time, weekday } from './format'
 
 export interface Preset {
@@ -16,16 +17,19 @@ function at(base: Date, days: number, hour: number, minute = 0) {
   return d
 }
 
-export function presets(now = new Date()): Preset[] {
+export const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+export function presets(now = new Date(), hours: DayHours = { morning_hour: 8, evening_hour: 18 }): Preset[] {
+  const { morning_hour: am, evening_hour: pm } = hours
   const hour = new Date(now.getTime() + 60 * 60_000)
   hour.setSeconds(0, 0)
-  const evening = at(now, 0, 18)
-  const morning = at(now, 1, 8)
-  const monday = at(now, ((8 - now.getDay()) % 7) || 7, 8)
+  const evening = at(now, 0, pm)
+  const morning = at(now, 1, am)
+  const monday = at(now, ((8 - now.getDay()) % 7) || 7, am)
   const list: Preset[] = [{ label: 'In 1 hour', until: hour, when: time(hour.toISOString()) }]
-  if (evening.getTime() - now.getTime() > 60 * 60_000) list.push({ label: 'This evening', until: evening, when: '18:00' })
-  list.push({ label: 'Tomorrow morning', until: morning, when: `${weekday(morning)} 08:00` })
-  list.push({ label: 'Next Monday', until: monday, when: `${relativeDay(monday, now)} 08:00` })
+  if (evening.getTime() - now.getTime() > 60 * 60_000) list.push({ label: 'This evening', until: evening, when: hourLabel(pm) })
+  list.push({ label: 'Tomorrow morning', until: morning, when: `${weekday(morning)} ${hourLabel(am)}` })
+  list.push({ label: 'Next Monday', until: monday, when: `${relativeDay(monday, now)} ${hourLabel(am)}` })
   return list
 }
 
@@ -59,7 +63,7 @@ function parseClock(raw: string): { h: number; m: number } | null {
 }
 
 /** Parses common typed snooze phrases like "30m", "2h", "6pm", "tomorrow 9am", "fri 10:30". */
-export function parseSnooze(input: string, now = new Date()): Preset | null {
+export function parseSnooze(input: string, now = new Date(), morningHour = 8): Preset | null {
   const s = input.trim().toLowerCase()
   if (!s) return null
 
@@ -94,7 +98,7 @@ export function parseSnooze(input: string, now = new Date()): Preset | null {
   const parts = s.split(/\s+/)
   const first = parts[0]!
   const rest = parts.slice(1).join(' ').replace(/^at\s+/, '')
-  const parsedTime = rest ? parseClock(rest) : { h: 9, m: 0 }
+  const parsedTime = rest ? parseClock(rest) : { h: morningHour, m: 0 }
   if (!parsedTime) return null
 
   if (first === 'today') {

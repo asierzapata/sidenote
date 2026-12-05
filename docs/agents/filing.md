@@ -35,7 +35,7 @@ Post to `/entries` with a `kind`:
 | `kind` | Use it for |
 |---|---|
 | `report` | Anything you produced: a daily brief, a monitor finding, the result of an investigation |
-| `task` | Something your owner has to do. Give it a `due_on` only if there's a real deadline: on that day it starts asking for their attention at 08:00 |
+| `task` | Something your owner has to do. Give it a `due_on` only if there's a real deadline: on that day it starts asking for their attention that morning |
 | `note` | A short piece of information worth keeping, with no work attached |
 
 **Title first.** Your owner reads the title and the first paragraph and decides from those. Write the conclusion: "Checkout p95 up 40% since the 14:02 deploy", not "Deploy monitor report".

@@ -6,7 +6,6 @@
 //! Nothing else writes `entries`, `entry_labels` or `entry_events`.
 
 use chrono::{DateTime, NaiveDate};
-use chrono_tz::Tz;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,10 +13,9 @@ use serde_json::{Map, Value};
 use crate::auth::Actor;
 use crate::error::ApiError;
 use crate::push::PushPayload;
-use crate::settings;
+use crate::settings::{self, Clock};
 
 /// The local hour a task starts asking on its due day, like the "tomorrow morning" snooze.
-const DUE_HOUR: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Writer {
@@ -176,21 +174,21 @@ impl State {
             && self.deleted_at.is_none()
     }
 
-    /// When an open task's due date starts it asking: 08:00 on the due day, my time.
-    fn due_from(&self, tz: Tz) -> Option<String> {
+    /// When an open task's due date starts it asking: my morning hour on the due day.
+    fn due_from(&self, clock: Clock) -> Option<String> {
         if self.kind != Kind::Task || self.done_at.is_some() || self.deleted_at.is_some() {
             return None;
         }
         let date = NaiveDate::parse_from_str(self.due_on.as_deref()?, "%Y-%m-%d").ok()?;
-        Some(settings::at_hour(date, DUE_HOUR, tz))
+        Some(settings::at_hour(date, clock.morning, clock.tz))
     }
 
     /// A due date is a snooze that ends on the due morning: from then the task asks at
     /// `normal` or more, until it's done, rescheduled, or I dismiss it or snooze it again.
     /// A dismiss from before the due morning doesn't count. Derived, never stored. Returns
     /// when it started asking.
-    fn due_asking(&self, now: &str, tz: Tz) -> Option<String> {
-        let from = self.due_from(tz)?;
+    fn due_asking(&self, now: &str, clock: Clock) -> Option<String> {
+        let from = self.due_from(clock)?;
         let started = from.as_str() <= now
             && self.dismissed_at.as_deref().is_none_or(|at| at < from.as_str())
             && self.snoozed_until.as_deref().is_none_or(|until| until <= now);
@@ -269,11 +267,11 @@ impl Stored {
         self.state.snoozed_until.as_deref()
     }
 
-    pub(crate) fn view(self, now: &str, tz: Tz) -> Entry {
+    pub(crate) fn view(self, now: &str, clock: Clock) -> Entry {
         let mut s = self.state;
         s.settle_snooze(now);
         let mut level = s.level();
-        let due_from = s.due_asking(now, tz);
+        let due_from = s.due_asking(now, clock);
         let asking = s.asking(now) || due_from.is_some();
         if let Some(from) = &due_from {
             level = level.max(Level::Normal);
@@ -599,7 +597,7 @@ fn immediate(conn: &mut Connection) -> Result<Transaction<'_>, ApiError> {
 }
 
 fn finish(tx: Transaction, id: i64, now: &str) -> Result<Entry, ApiError> {
-    let entry = load(&tx, id)?.view(now, settings::timezone(&tx)?);
+    let entry = load(&tx, id)?.view(now, settings::clock(&tx)?);
     tx.commit()?;
     Ok(entry)
 }
@@ -754,10 +752,10 @@ pub fn dismiss(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiEr
     let tx = immediate(conn)?;
     let current = load_live(&tx, id)?;
     let seen = seen_after_reading(&tx, id, &current.state, now)?;
-    let tz = settings::timezone(&tx)?;
+    let clock = settings::clock(&tx)?;
     write(&tx, id, Writer::Owner, now, false, None, |old| {
         let mut s = State { read_at: Some(now.to_string()), changes_seen_at: seen, ..old.clone() };
-        let due = s.due_asking(now, tz).is_some();
+        let due = s.due_asking(now, clock).is_some();
         if (s.level() != Level::None && s.dismissed_at.is_none()) || due {
             s.dismissed_at = Some(now.to_string());
             s.snoozed_until = None;
@@ -777,11 +775,11 @@ pub fn snooze(conn: &mut Connection, now: &str, id: i64, until: String) -> Resul
     }
     let tx = immediate(conn)?;
     load_live(&tx, id)?;
-    let tz = settings::timezone(&tx)?;
+    let clock = settings::clock(&tx)?;
     write(&tx, id, Writer::Owner, now, false, None, |old| {
         // Snoozing something that wasn't asking sets my own level, so it asks at `until`.
         // A task asking because it's due needs none: when the snooze ends, it's still due.
-        let reminder = old.level() == Level::None && old.due_asking(now, tz).is_none();
+        let reminder = old.level() == Level::None && old.due_asking(now, clock).is_none();
         let owner_attention = if reminder { Level::Normal } else { old.owner_attention };
         let quiet_level = old.level().max(owner_attention).max(Level::Normal);
         Ok(State {
@@ -898,14 +896,14 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
 // ---------------------------------------------------------------------------------------
 
 pub fn get(conn: &Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
-    Ok(load_live(conn, id)?.view(now, settings::timezone(conn)?))
+    Ok(load_live(conn, id)?.view(now, settings::clock(conn)?))
 }
 
 pub fn notes(conn: &Connection, now: &str, parent_id: i64) -> Result<Vec<Entry>, ApiError> {
-    let tz = settings::timezone(conn)?;
+    let clock = settings::clock(conn)?;
     let mut stmt = conn.prepare(&format!("{SELECT} WHERE e.parent_id = ?1 AND e.deleted_at IS NULL ORDER BY e.id"))?;
     let rows = stmt.query_map(params![parent_id], stored_from_row)?;
-    Ok(rows.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?)
+    Ok(rows.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?)
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -933,7 +931,7 @@ pub struct Page {
 
 /// Entries newest first, without margin notes.
 pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiError> {
-    let tz = settings::timezone(conn)?;
+    let clock = settings::clock(conn)?;
     let limit = filter.limit.unwrap_or(50).clamp(1, 200);
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
@@ -951,7 +949,7 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
         params![filter.kind.map(Kind::as_str), filter.label, filter.author, filter.open, filter.cursor, limit + 1, filter.deleted],
         stored_from_row,
     )?;
-    let mut entries: Vec<Entry> = rows.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?;
+    let mut entries: Vec<Entry> = rows.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?;
     let next_cursor = if entries.len() > limit as usize {
         entries.truncate(limit as usize);
         entries.last().map(|e| e.id)
@@ -992,7 +990,7 @@ fn fts_query(q: &str) -> Option<String> {
 /// Entries whose title or body, or one of whose margin notes, matches; best match first.
 /// Without words, the newest entries that pass the filters.
 pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<Entry>, ApiError> {
-    let tz = settings::timezone(conn)?;
+    let clock = settings::clock(conn)?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let Some(fts) = query.q.as_deref().and_then(fts_query) else {
         let filter = Filter {
@@ -1024,7 +1022,7 @@ pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<E
         params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit, query.deleted],
         stored_from_row,
     )?;
-    Ok(rows.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?)
+    Ok(rows.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?)
 }
 
 #[derive(Debug, Serialize)]
@@ -1210,7 +1208,7 @@ pub struct Home {
 
 /// Everything on Home, or only what carries `label`.
 pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) -> Result<Home, ApiError> {
-    let tz = settings::timezone(conn)?;
+    let clock = settings::clock(conn)?;
     // A loose filter in SQL; the rules themselves are State::asking, applied in Rust.
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
@@ -1222,7 +1220,7 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
         with_label("e.id", 2)
     ))?;
     let entries: Vec<Entry> =
-        stmt.query_map(params![today.start, label], stored_from_row)?.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?;
+        stmt.query_map(params![today.start, label], stored_from_row)?.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?;
 
     let surfaced_today = |e: &Entry| e.surfaced_at.as_str() >= today.start.as_str();
     let mut feed: Vec<Entry> = entries

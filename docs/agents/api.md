@@ -44,7 +44,7 @@ An entry looks like this:
 }
 ```
 
-`author.kind` is `owner`, `agent` or `system`. Agents and your owner each set their own level (`agent_attention`, `owner_attention`); `attention` is the higher of the two, and setting `attention` always sets yours. `asking` is whether the entry is asking for your owner's attention right now: its level isn't `none`, it isn't a completed task, and your owner hasn't dismissed it or snoozed it until later. An open task also asks from 08:00 on its `due_on` day (your owner's time) until it's done, rescheduled, dismissed or snoozed; then `due_asking` is `true` and `attention` is at least `normal`.
+`author.kind` is `owner`, `agent` or `system`. Agents and your owner each set their own level (`agent_attention`, `owner_attention`); `attention` is the higher of the two, and setting `attention` always sets yours. `asking` is whether the entry is asking for your owner's attention right now: its level isn't `none`, it isn't a completed task, and your owner hasn't dismissed it or snoozed it until later. An open task also asks from your owner's morning hour (08:00 unless they've changed it) on its `due_on` day, their time, until it's done, rescheduled, dismissed or snoozed; then `due_asking` is `true` and `attention` is at least `normal`.
 
 ### `POST /entries`
 

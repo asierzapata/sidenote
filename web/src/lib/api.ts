@@ -164,7 +164,12 @@ export interface Parsed {
   tokens: Token[]
 }
 
-export type Me = { kind: 'owner'; timezone: string } | { kind: 'agent'; id: number; name: string; color: string }
+export interface DayHours {
+  morning_hour: number
+  evening_hour: number
+}
+
+export type Me = ({ kind: 'owner'; timezone: string } & DayHours) | { kind: 'agent'; id: number; name: string; color: string }
 
 export class ApiError extends Error {
   constructor(

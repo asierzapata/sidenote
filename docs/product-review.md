@@ -151,7 +151,7 @@ The Days view shows what happened, one day at a time. A Sunday "week in Sidenote
 
 | Area | Today | What to change |
 |---|---|---|
-| **Snooze presets** | 18:00 and 08:00 are hard-coded guesses (design open question 1) | Make "evening" and "morning" settings in Preferences, used by snooze, due surfacing (P0-2) and the weekly digest |
+| **Snooze presets** | 18:00 and 08:00 are hard-coded guesses (design open question 1) | Make "evening" and "morning" settings in Preferences, used by snooze, due surfacing (P0-2) and the weekly digest. **Built** (day hours in Preferences; snooze and due dates use them) |
 | **Observations count** | "N new observations" appears only on the Context page | Fine for Calm. Add it to Context's masthead tab as plain text (no dot), so new observations aren't invisible until I happen to visit |
 | **Quiet agents** | A system entry when an interval is missed. It stops asking when the agent comes back, but still reads "prod-monitor hasn't run in 3h" | When the agent comes back, add "Back at 09:14" to the entry, so the feed doesn't show a stale alarm |
 | **Labels** | Rename and merge work. "Entry history doesn't record either" | Fine as is, but labels with zero entries pile up. Show counts and offer "Remove unused" |

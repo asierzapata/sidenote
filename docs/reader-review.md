@@ -151,6 +151,8 @@ Task-list items become real ui-sdk checkboxes. Ticking toggles the n-th `[ ]`/`[
 
 ### P2-8. Polish (fixes G11) · S
 
+Status: partly built (the kind-named phone tab and the `Kind` cell; the outline tracking isn't).
+
 - The phone switcher's first tab is named after what it is: "Report", "Task" or "Note", or a neutral "Text". Not "Brief".
 - When an entry has no state, Status says "—" and the kind moves to its own `Kind` cell (which becomes the P0-2 control).
 - The outline's active heading tracks the last heading above the fold, not the first one inside a thin band, so it doesn't stick on long sections.

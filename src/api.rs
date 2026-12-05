@@ -165,8 +165,14 @@ fn key(raw: String) -> Result<String, ApiError> {
 async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
     match caller.actor {
         Actor::Owner => {
-            let timezone = caller.call(|conn, _, _| settings::timezone(conn)).await?;
-            Ok(Json(json!({ "kind": "owner", "timezone": timezone.name() })))
+            let (timezone, hours) =
+                caller.call(|conn, _, _| Ok((settings::timezone(conn)?, settings::day_hours(conn)?))).await?;
+            Ok(Json(json!({
+                "kind": "owner",
+                "timezone": timezone.name(),
+                "morning_hour": hours.morning,
+                "evening_hour": hours.evening,
+            })))
         }
         Actor::Agent(id) => {
             let agent = caller
@@ -183,6 +189,8 @@ async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
 #[serde(deny_unknown_fields)]
 struct SettingsInput {
     timezone: Option<String>,
+    morning_hour: Option<u32>,
+    evening_hour: Option<u32>,
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
@@ -191,6 +199,24 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
             return bad("timezone must be an IANA name like Europe/Madrid");
         };
         caller.call(move |conn, _, _| settings::set_timezone(conn, tz)).await?;
+    }
+    if input.morning_hour.is_some() || input.evening_hour.is_some() {
+        if input.morning_hour.into_iter().chain(input.evening_hour).any(|h| h > 23) {
+            return bad("morning_hour and evening_hour are hours from 0 to 23");
+        }
+        caller
+            .call(move |conn, _, _| {
+                let old = settings::day_hours(conn)?;
+                let hours = settings::DayHours {
+                    morning: input.morning_hour.unwrap_or(old.morning),
+                    evening: input.evening_hour.unwrap_or(old.evening),
+                };
+                if hours.morning >= hours.evening {
+                    return bad("morning_hour must come before evening_hour");
+                }
+                settings::set_day_hours(conn, hours)
+            })
+            .await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -467,7 +493,7 @@ fn date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
 
 async fn day(caller: Caller, Path(raw): Path<String>, Query(f): Query<LabelFilter>) -> Result<Json<days::Day>, ApiError> {
     let date = date(&raw)?;
-    let day = caller.call(move |conn, _, now| days::day(conn, now, settings::timezone(conn)?, date, f.label.as_deref())).await?;
+    let day = caller.call(move |conn, _, now| days::day(conn, now, settings::clock(conn)?, date, f.label.as_deref())).await?;
     Ok(Json(day))
 }
 

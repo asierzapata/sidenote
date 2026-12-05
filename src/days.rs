@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::entries::{Action, Author, Entry, Event, SELECT, author_from, stored_from_row, with_label};
 use crate::error::ApiError;
-use crate::settings;
+use crate::settings::{self, Clock};
 
 /// One line of a day: an event, or a burst of edits by one author on one entry folded
 /// together. Events on margin notes show on the entry they belong to.
@@ -52,8 +52,8 @@ pub struct Day {
 }
 
 /// A day, or only what carries `label`.
-pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<&str>) -> Result<Day, ApiError> {
-    let (start, end) = settings::bounds(date, tz);
+pub fn day(conn: &Connection, now: &str, clock: Clock, date: NaiveDate, label: Option<&str>) -> Result<Day, ApiError> {
+    let (start, end) = settings::bounds(date, clock.tz);
     let day = date.format("%Y-%m-%d").to_string();
 
     let mut stmt = conn.prepare(&format!(
@@ -107,7 +107,7 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
          ORDER BY e.done_at IS NOT NULL, e.id",
         with_label("e.id", 2)
     ))?;
-    let due = stmt.query_map(params![day, label], stored_from_row)?.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?;
+    let due = stmt.query_map(params![day, label], stored_from_row)?.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?;
 
     let mut returning = Vec::new();
     let mut stmt = conn.prepare(&format!(
@@ -119,7 +119,7 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
     for stored in stmt.query_map(params![start, end, now, label], stored_from_row)? {
         let stored = stored?;
         let at = stored.snoozed_until().unwrap_or_default().to_string();
-        returning.push(Returning { at, entry: stored.view(now, tz) });
+        returning.push(Returning { at, entry: stored.view(now, clock) });
     }
 
     Ok(Day { date: day, happened, due, returning })

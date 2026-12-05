@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Month, type Parsed, type Rendered, type Scorecard } from './api'
+import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -14,9 +14,32 @@ export const keys = {
   months: ['month'] as const,
   search: (q: SearchParams) => ['search', q] as const,
   labels: ['labels'] as const,
+  me: ['me'] as const,
   context: ['context'] as const,
   contextHistory: (id: number) => ['context', 'history', id] as const,
   contextPreview: (agent: number | null) => ['context', 'preview', agent] as const,
+}
+
+export const DEFAULT_HOURS: DayHours = { morning_hour: 8, evening_hour: 18 }
+
+export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<Me>('GET', '/me'), staleTime: 5 * 60_000 })
+
+/** My morning and evening hours: when snooze presets land and when a due task starts asking. */
+export function useDayHours(): DayHours {
+  const { data } = useMe()
+  return data?.kind === 'owner' ? { morning_hour: data.morning_hour, evening_hour: data.evening_hour } : DEFAULT_HOURS
+}
+
+export function useSetDayHours() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (hours: Partial<DayHours>) => api<void>('PATCH', '/settings', hours),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.me })
+      client.invalidateQueries({ queryKey: keys.home })
+      client.invalidateQueries({ queryKey: ['entry'] })
+    },
+  })
 }
 
 export interface SearchParams {

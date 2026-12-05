@@ -17,6 +17,7 @@ import {
 import { useMemo, useState } from 'react'
 
 import { localDay } from '../lib/format'
+import { useDayHours } from '../lib/queries'
 import { parseSnooze, presets, type Preset } from '../lib/snooze'
 import { Calendar, Clock } from './Icons'
 
@@ -51,15 +52,16 @@ export function SnoozePopover({
     }
   }
 
+  const hours = useDayHours()
   const options = useMemo<Preset[]>(() => {
-    const base = presets()
-    const match = parseSnooze(typed)
+    const base = presets(new Date(), hours)
+    const match = parseSnooze(typed, new Date(), hours.morning_hour)
     if (match) return [match, ...base]
     if (!typed.trim()) return base
     const q = typed.trim().toLowerCase()
     const filtered = base.filter((p) => p.label.toLowerCase().includes(q) || p.when.toLowerCase().includes(q))
     return filtered.length ? filtered : base
-  }, [typed])
+  }, [typed, hours])
 
   const minimum = `${localDay(new Date())}T00:00`
   const customDate = custom ? new Date(custom) : null

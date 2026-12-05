@@ -72,7 +72,7 @@ Capture has to take under three seconds, because it's the main way I write. Home
 | `#skyframe` anywhere | Label (created if new). |
 | `!` at the start | Ask for attention (`normal`). |
 
-My timezone is a setting (`PATCH /settings`), which the web app keeps in sync with the browser's. It decides what "today" and "fri" mean and where Home's day starts.
+My timezone is a setting (`PATCH /settings`), which the web app keeps in sync with the browser's. It decides what "today" and "fri" mean and where Home's day starts. My day hours (`morning_hour`, `evening_hour`, 0–23, morning first) are settings too, set in Preferences and returned by `GET /me`.
 
 The web app is the capture client. A terminal command (`sn`) was planned and dropped (5 Dec 2026). An iOS Shortcut or a share target can come later if I miss capturing from elsewhere.
 
@@ -100,11 +100,11 @@ stateDiagram-v2
 
 **Surfacing.** Every entry has a **surfaced time**: when it was created, and again whenever it starts asking (a level set above `none`, a break-through, or a snooze ending at T). Home's feed is everything that surfaced today plus anything still asking from earlier, ordered by surfaced time. A Tuesday entry snoozed until Thursday 08:00 appears in Thursday's feed at 08:00, labelled with its original day. A snooze ending is derived at read time (`max(surfaced_at, snoozed_until)` once `snoozed_until` has passed), so the feed is right even before the scheduler runs.
 
-**Snooze** silences an entry's attention until a time; it never hides the entry. Presets: in 1 hour, this evening (18:00), tomorrow morning (08:00), next Monday (08:00), or a picked time. Snoozing an entry whose level is `none` works as a reminder: it sets my level to `normal`, and at that time it starts asking. The time must be in the future.
+**Snooze** silences an entry's attention until a time; it never hides the entry. Presets: in 1 hour, this evening, tomorrow morning, next Monday morning, or a picked time. Morning and evening are my **day hours**, set in Preferences (08:00 and 18:00 until I change them). Snoozing an entry whose level is `none` works as a reminder: it sets my level to `normal`, and at that time it starts asking. The time must be in the future.
 
 **Tasks in the feed.** All open tasks are in the side list. A task also appears in the feed only while it's asking.
 
-**Due dates ask.** On its due day an open task surfaces at 08:00 and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
+**Due dates ask.** On its due day an open task surfaces at my morning hour (08:00 unless I've changed it) and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
 
 **Push.** Web push to every subscribed device, which for me is the installed iPhone PWA and Mac Safari. Only `urgent` entries push: when filed, when re-raised, and when a snooze on them ends. The server holds a VAPID key pair (generated at `sidenote init`) and sends through each browser's push service. On iPhone push only works once the app is on the home screen.
 
@@ -321,7 +321,7 @@ Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, in
 
 ## Open questions
 
-1. Snooze preset times (18:00 and 08:00) are guesses. Pending to decide once I've used it for a week.
+1. ~~Snooze preset times (18:00 and 08:00) are guesses.~~ Decided: they're my day hours, a setting in Preferences.
 2. Push crate: `web-push` is the obvious one, but it needs checking against our TLS stack and tokio version before we commit.
 3. Should agents be able to read margin notes on entries they didn't write? Decided yes (everything is readable), but worth revisiting if notes start to feel watched.
 

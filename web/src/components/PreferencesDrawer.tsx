@@ -1,5 +1,5 @@
 // Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
-// urgent push devices, the timezone, and sign out.
+// urgent push devices, my day's hours, the timezone, and sign out.
 
 import {
   AlertDialog,
@@ -18,7 +18,9 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
+import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { useEffect, useState } from 'react'
 
@@ -26,8 +28,10 @@ import { api, type PushSubscriptionRecord } from '../lib/api'
 import { forgetKey } from '../lib/auth'
 import { ago } from '../lib/format'
 import { currentBrowserEndpoint, disablePushOnThisDevice, enablePushOnThisDevice, pushSupport } from '../lib/push'
+import { useDayHours, useSetDayHours } from '../lib/queries'
+import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
-import { Close } from './Icons'
+import { Check, Close } from './Icons'
 import { useToast } from './Toast'
 
 type Props = {
@@ -130,7 +134,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         <DrawerContent className="pf-margin" initialFocus="content">
           <header className="pf-margin-head">
             <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
-            <DrawerDescription className="visually-hidden">Appearance, urgent push, timezone, and session</DrawerDescription>
+            <DrawerDescription className="visually-hidden">Appearance, urgent push, my day, timezone, and session</DrawerDescription>
             <DrawerClose className="icon-btn" aria-label="Close preferences">
               <Close size={15} />
             </DrawerClose>
@@ -199,6 +203,8 @@ export function PreferencesDrawer({ open, onClose }: Props) {
               )}
             </section>
 
+            <MyDay />
+
             <section className="pf-margin-section">
               <h3 className="pf-eyebrow">Timezone</h3>
               <p className="pf-desc">
@@ -239,6 +245,75 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h)
+
+function MyDay() {
+  const hours = useDayHours()
+  const save = useSetDayHours()
+  const toast = useToast()
+  const set = (patch: { morning_hour?: number; evening_hour?: number }) =>
+    save.mutate(patch, { onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }) })
+
+  return (
+    <section className="pf-margin-section">
+      <h3 className="pf-eyebrow">My day</h3>
+      <div className="pf-hours">
+        <HourSelect
+          label="Morning"
+          value={hours.morning_hour}
+          options={HOURS.filter((h) => h < hours.evening_hour)}
+          onChange={(h) => set({ morning_hour: h })}
+        />
+        <HourSelect
+          label="Evening"
+          value={hours.evening_hour}
+          options={HOURS.filter((h) => h > hours.morning_hour)}
+          onChange={(h) => set({ evening_hour: h })}
+        />
+      </div>
+      <p className="pf-desc">Due tasks start asking in the morning. Snooze offers this evening and tomorrow morning.</p>
+    </section>
+  )
+}
+
+function HourSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: number
+  options: number[]
+  onChange: (hour: number) => void
+}) {
+  return (
+    <Field className="pf-hour">
+      <FieldLabel className="pf-hour-label">{label}</FieldLabel>
+      <Select
+        items={options.map((h) => ({ value: String(h), label: hourLabel(h) }))}
+        value={String(value)}
+        onValueChange={(next) => next != null && Number(next) !== value && onChange(Number(next))}
+        presentation="auto"
+      >
+        <SelectTrigger className="ag-select-trigger">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content pf-hour-list">
+          {options.map((h) => (
+            <SelectItem key={h} value={String(h)} className="ag-select-item">
+              <span>{hourLabel(h)}</span>
+              <SelectItemIndicator className="ag-select-check">
+                <Check size={12} />
+              </SelectItemIndicator>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   )
 }
 

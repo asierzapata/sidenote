@@ -23,6 +23,54 @@ pub fn set_timezone(conn: &Connection, tz: Tz) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The hour my day starts and the hour my evening starts, my time: a due task asks from
+/// the morning hour, and snooze offers "this evening" and "tomorrow morning" at them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct DayHours {
+    pub morning: u32,
+    pub evening: u32,
+}
+
+impl Default for DayHours {
+    fn default() -> Self {
+        DayHours { morning: 8, evening: 18 }
+    }
+}
+
+pub fn day_hours(conn: &Connection) -> Result<DayHours, ApiError> {
+    let hour = |key: &str| -> Result<Option<u32>, ApiError> {
+        let value: Option<String> =
+            conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?;
+        Ok(value.and_then(|v| v.parse().ok()).filter(|h| *h < 24))
+    };
+    let default = DayHours::default();
+    Ok(DayHours {
+        morning: hour("morning_hour")?.unwrap_or(default.morning),
+        evening: hour("evening_hour")?.unwrap_or(default.evening),
+    })
+}
+
+pub fn set_day_hours(conn: &Connection, hours: DayHours) -> Result<(), ApiError> {
+    for (key, value) in [("morning_hour", hours.morning), ("evening_hour", hours.evening)] {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value.to_string()],
+        )?;
+    }
+    Ok(())
+}
+
+/// What turns a stored entry into what it means now: my timezone and my morning.
+#[derive(Clone, Copy, Debug)]
+pub struct Clock {
+    pub tz: Tz,
+    pub morning: u32,
+}
+
+pub fn clock(conn: &Connection) -> Result<Clock, ApiError> {
+    Ok(Clock { tz: timezone(conn)?, morning: day_hours(conn)?.morning })
+}
+
 pub fn local_date(now: &str, tz: Tz) -> NaiveDate {
     parse(now).with_timezone(&tz).date_naive()
 }

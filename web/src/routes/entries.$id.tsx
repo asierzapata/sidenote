@@ -113,6 +113,12 @@ function saveReaderPrefs(prefs: ReaderPrefs) {
   }
 }
 
+const KIND_LABEL: Record<Kind, string> = { note: 'Note', task: 'Task', report: 'Report' }
+
+/** My own entries are notes or tasks; a report is something an agent produced. */
+const kindsFor = (entry: Entry): Kind[] =>
+  entry.author.kind === 'owner' && entry.kind !== 'report' ? ['note', 'task'] : ['note', 'task', 'report']
+
 function stateBadge(entry: EntryDetail): { label: string; level?: 'normal' | 'urgent' | 'done' } | null {
   if (entry.kind === 'task' && entry.done_at) return { label: 'Done', level: 'done' }
   if (entry.asking) {
@@ -510,8 +516,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </MenuItem>
               )}
               {editable &&
-                (['note', 'task', 'report'] as const)
-                  .filter((k) => k !== entry.kind && (k !== 'report' || entry.author.kind !== 'owner'))
+                kindsFor(entry)
+                  .filter((k) => k !== entry.kind)
                   .map((k) => (
                     <MenuItem key={k} value={k} className="en-menu-item">
                       <span>Make it a {k}</span>
@@ -557,6 +563,31 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         </div>
 
         <div className="en-prop">
+          <span className="en-prop-k">Kind</span>
+          {editable ? (
+            <Menu presentation="auto" onAction={(v) => (v === 'note' || v === 'task' || v === 'report') && setKind(v)}>
+              <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
+                {KIND_LABEL[entry.kind]}
+              </MenuTrigger>
+              <MenuContent side="bottom" align="start" sideOffset={6} className="en-menu">
+                {kindsFor(entry).map((k) => (
+                  <MenuItem key={k} value={k} className="en-menu-item">
+                    {k === entry.kind && (
+                      <MenuItemIcon>
+                        <Check size={13} />
+                      </MenuItemIcon>
+                    )}
+                    <span>{KIND_LABEL[k]}</span>
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          ) : (
+            <span className="en-prop-v">{KIND_LABEL[entry.kind]}</span>
+          )}
+        </div>
+
+        <div className="en-prop">
           <span className="en-prop-k">Status</span>
           <span className="en-prop-v">
             {badge ? (
@@ -564,7 +595,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 {badge.label}
               </span>
             ) : (
-              <span className="en-meta-quiet">{entry.kind}</span>
+              <span className="en-meta-quiet">—</span>
             )}
           </span>
         </div>
@@ -657,7 +688,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         >
           <SegmentedControlIndicator className="lg-mobile-switch-ind" />
           <SegmentedControlItem value="brief" className="lg-mobile-switch-item">
-            Brief
+            {KIND_LABEL[entry.kind]}
           </SegmentedControlItem>
           <SegmentedControlItem value="margin" className="lg-mobile-switch-item">
             Margin{entry.notes.length > 0 ? ` · ${formatCount(entry.notes.length)}` : ''}
