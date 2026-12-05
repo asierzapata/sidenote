@@ -1727,3 +1727,10 @@ code {
     transition-duration: 0.01ms;
   }
 }
+
+.menu-empty {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--color-text-tertiary);
+}

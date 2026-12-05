@@ -80,7 +80,7 @@ Right after the web app, a terminal command `sn` posts the same text to the same
 
 The point of attention is that the prod monitor can actually reach me, without everything else shouting too.
 
-Two different things are stored, and keeping them apart is what makes the rules simple. The **level** (`none`, `normal`, `urgent`) is what an entry deserves. Agents and I each set our own, stored apart (`attention` for agents, `owner_attention` for me), and the entry asks at the higher of the two. That way an agent's routine re-post can't undo a flag or a reminder I set, and my flag can't hide an agent's urgent. The **quieting** (dismissed, or snoozed until a time) is mine alone. An entry is **asking** when its level isn't `none`, it isn't a completed task, it isn't dismissed, and any snooze has passed. Asking is always derived, never stored.
+Two different things are stored, and keeping them apart is what makes the rules simple. The **level** (`none`, `normal`, `urgent`) is what an entry deserves. Agents and I each set our own, stored apart (`attention` for agents, `owner_attention` for me), and the entry asks at the higher of the two (or at least `normal` while a due task asks, see below). That way an agent's routine re-post can't undo a flag or a reminder I set, and my flag can't hide an agent's urgent. The **quieting** (dismissed, or snoozed until a time) is mine alone. An entry is **asking** when its level isn't `none`, it isn't a completed task, it isn't dismissed, and any snooze has passed. Asking is always derived, never stored.
 
 ```mermaid
 stateDiagram-v2
@@ -104,7 +104,7 @@ stateDiagram-v2
 
 **Tasks in the feed.** All open tasks are in the side list. A task also appears in the feed only while it's asking.
 
-**Due dates ask** (decided 5 Dec 2026, not built yet). On its due day an open task surfaces at 08:00 and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
+**Due dates ask.** On its due day an open task surfaces at 08:00 and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
 
 **Push.** Web push to every subscribed device, which for me is the installed iPhone PWA and Mac Safari. Only `urgent` entries push: when filed, when re-raised, and when a snooze on them ends. The server holds a VAPID key pair (generated at `sidenote init`) and sends through each browser's push service. On iPhone push only works once the app is on the home screen.
 

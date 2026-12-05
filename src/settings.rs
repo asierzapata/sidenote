@@ -47,7 +47,12 @@ pub fn bounds(date: NaiveDate, tz: Tz) -> (String, String) {
 /// The first instant of a local day, in UTC. A day that starts inside a DST gap starts at
 /// the earliest time that exists.
 fn midnight(date: NaiveDate, tz: Tz) -> String {
-    let local = date.and_hms_opt(0, 0, 0).expect("midnight exists");
+    at_hour(date, 0, tz)
+}
+
+/// A whole local hour of a day, in UTC. An hour inside a DST gap moves to the next one.
+pub fn at_hour(date: NaiveDate, hour: u32, tz: Tz) -> String {
+    let local = date.and_hms_opt(hour, 0, 0).expect("hours are 0-23");
     let at = tz
         .from_local_datetime(&local)
         .earliest()

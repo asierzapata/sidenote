@@ -244,6 +244,20 @@ export function useAddNote(parentId: number) {
   })
 }
 
+/** Editing, deleting or restoring one of my margin notes; the entry refetches so the note renders. */
+export function useNoteAction(parentId: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (a: { kind: 'edit'; id: number; body: string } | { kind: 'delete' | 'restore'; id: number }): Promise<unknown> =>
+      a.kind === 'edit'
+        ? api<Entry>('PATCH', `/entries/${a.id}`, { body: a.body })
+        : a.kind === 'delete'
+          ? api<void>('DELETE', `/entries/${a.id}`)
+          : api<Entry>('POST', `/entries/${a.id}/restore`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.entry(parentId) }),
+  })
+}
+
 /** A token is shown once, with the prompt that sets an agent up with it. */
 export interface NewToken {
   token: string

@@ -4,6 +4,7 @@ import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
 import {
   Menu,
   MenuContent,
@@ -38,13 +39,16 @@ import {
   TrashIcon,
   UndoIcon,
 } from '../components/Icons'
+import { DuePopover } from '../components/DuePopover'
+import { LabelsPopover } from '../components/LabelsPopover'
 import { prepareProse, Prose, type TocHeading } from '../components/Prose'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
-import { api, type Author, type Entry, type EntryDetail, type EntryEvent } from '../lib/api'
+import { api, type Author, type Entry, type EntryDetail, type EntryEvent, type Kind, type Rendered } from '../lib/api'
 import { diffHtml, diffWords, type Part } from '../lib/diff'
 import {
+  askingLabel,
   authorColor,
   authorName,
   changeSummary,
@@ -54,7 +58,7 @@ import {
   formatCount,
   listOf,
   revertable,
-  time,
+
   when,
 } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
@@ -69,6 +73,7 @@ import {
   useEntryAction,
   useEvent,
   useHistory,
+  useNoteAction,
 } from '../lib/queries'
 
 export const Route = createFileRoute('/entries/$id')({ component: EntryScreen })
@@ -111,10 +116,7 @@ function saveReaderPrefs(prefs: ReaderPrefs) {
 function stateBadge(entry: EntryDetail): { label: string; level?: 'normal' | 'urgent' | 'done' } | null {
   if (entry.kind === 'task' && entry.done_at) return { label: 'Done', level: 'done' }
   if (entry.asking) {
-    return {
-      label: entry.attention === 'urgent' ? 'Urgent' : 'Needs you',
-      level: entry.attention === 'urgent' ? 'urgent' : 'normal',
-    }
+    return { label: askingLabel(entry), level: entry.attention === 'urgent' ? 'urgent' : 'normal' }
   }
   if (entry.snoozed_until) return { label: `Snoozed until ${when(entry.snoozed_until)}` }
   if (entry.dismissed_at) return { label: 'Dismissed' }
@@ -201,6 +203,62 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const [tocPopoverOpen, setTocPopoverOpen] = useState(false)
   const [activeHeading, setActiveHeading] = useState<string | null>(() => headings[0]?.id ?? null)
   const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<{ title: string; body: string } | null>(null)
+
+  // Content an agent rewrites on every keyed post would be lost, so it stays read-only.
+  const editable = !entry.key
+  const rewriter = entry.key ? (entry.author.kind === 'agent' ? entry.author.name : 'Its agent') : null
+  const flagged = entry.owner_attention !== 'none'
+
+  function edit(patch: Record<string, unknown>, message: string, undo: Record<string, unknown>, refetch = false) {
+    action.mutate(
+      { kind: 'patch', id: entry.id, patch },
+      {
+        onSuccess: () => {
+          if (refetch) client.invalidateQueries({ queryKey: keys.entry(entry.id) })
+          toast({
+            message,
+            undo: () =>
+              action.mutate(
+                { kind: 'patch', id: entry.id, patch: undo },
+                { onSuccess: () => refetch && client.invalidateQueries({ queryKey: keys.entry(entry.id) }) },
+              ),
+          })
+        },
+        onError: (e) => toast({ message: e.message }),
+      },
+    )
+  }
+
+  const setDue = (day: string | null) => attention.setDue(entry, day)
+  const setLabels = (labels: string[]) => edit({ labels }, 'Labels updated', { labels: entry.labels })
+  const setKind = (kind: Kind) => {
+    if (kind !== entry.kind) edit({ kind }, `Now a ${kind}`, { kind: entry.kind })
+  }
+  const toggleFlag = () =>
+    edit(
+      { attention: flagged ? 'none' : 'normal' },
+      flagged ? 'Flag removed' : 'Flagged: needs you',
+      { attention: entry.owner_attention },
+    )
+
+  function startEditing() {
+    if (!editable) return
+    setMobileView('brief')
+    setEditing({ title: entry.title, body: entry.body })
+  }
+
+  function saveEditing() {
+    if (!editing) return
+    const title = editing.title.trim()
+    if (!title) return toast({ message: 'A title is needed' })
+    const patch: Record<string, unknown> = {}
+    const undo: Record<string, unknown> = {}
+    if (title !== entry.title) Object.assign(patch, { title }) && Object.assign(undo, { title: entry.title })
+    if (editing.body !== entry.body) Object.assign(patch, { body: editing.body }) && Object.assign(undo, { body: entry.body })
+    setEditing(null)
+    if (Object.keys(patch).length) edit(patch, 'Saved', undo, true)
+  }
 
   const mainRef = useRef<HTMLElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
@@ -313,6 +371,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       }
     },
     s: () => setSnoozeOpen((v) => !v),
+    e: startEditing,
+    f: () => !entry.done_at && toggleFlag(),
     '[': () => jumpToChange(hunk - 1),
     ']': () => jumpToChange(hunk + 1),
   })
@@ -368,7 +428,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const badge = stateBadge(entry)
   const dueInfo = entry.due_on ? due(entry.due_on) : null
   const unreadEditsCount = unseen?.events.length ?? 0
-  const hasMobileExtraDetails = entry.labels.length > 0 || !!entry.key || !!entry.snoozed_until
 
   return (
     <main className="en-root" data-mobile-view={mobileView}>
@@ -428,12 +487,37 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 )
               }
               if (val === 'delete') handleDelete()
+              if (val === 'edit') startEditing()
+              if (val === 'flag') toggleFlag()
+              if (val === 'note' || val === 'task' || val === 'report') setKind(val)
             }}
           >
             <MenuTrigger className="icon-btn" aria-label="More entry actions">
               <MoreIcon size={16} />
             </MenuTrigger>
             <MenuContent side="bottom" align="end" sideOffset={6} className="en-menu">
+              {editable && (
+                <MenuItem value="edit" className="en-menu-item">
+                  <MenuItemIcon>
+                    <Pencil size={14} />
+                  </MenuItemIcon>
+                  <span>Edit title and text</span>
+                </MenuItem>
+              )}
+              {!entry.done_at && (
+                <MenuItem value="flag" className="en-menu-item">
+                  <span>{flagged ? 'Remove my flag' : 'Flag: needs you'}</span>
+                </MenuItem>
+              )}
+              {editable &&
+                (['note', 'task', 'report'] as const)
+                  .filter((k) => k !== entry.kind && (k !== 'report' || entry.author.kind !== 'owner'))
+                  .map((k) => (
+                    <MenuItem key={k} value={k} className="en-menu-item">
+                      <span>Make it a {k}</span>
+                    </MenuItem>
+                  ))}
+              <MenuSeparator className="en-menu-sep" />
               {entry.asking && (
                 <MenuItem value="dismiss" className="en-menu-item en-only-mobile-item">
                   <span>Dismiss</span>
@@ -485,14 +569,33 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           </span>
         </div>
 
-        {dueInfo && (
+        {editable && (entry.kind === 'task' || dueInfo) ? (
           <div className="en-prop">
             <span className="en-prop-k">Due</span>
-            <span className="en-prop-v en-prop-due" data-late={dueInfo.late || undefined}>
+            <DuePopover
+              title={entry.title}
+              value={entry.due_on}
+              onPick={setDue}
+              triggerClassName="en-prop-v en-prop-edit en-prop-due"
+            >
               <Calendar size={12} />
-              <span>{dueInfo.label}</span>
-            </span>
+              {dueInfo ? (
+                <span data-late={dueInfo.late || undefined}>{dueInfo.label}</span>
+              ) : (
+                <span className="en-meta-quiet">Add</span>
+              )}
+            </DuePopover>
           </div>
+        ) : (
+          dueInfo && (
+            <div className="en-prop">
+              <span className="en-prop-k">Due</span>
+              <span className="en-prop-v en-prop-due" data-late={dueInfo.late || undefined}>
+                <Calendar size={12} />
+                <span>{dueInfo.label}</span>
+              </span>
+            </div>
+          )
         )}
 
         <div className="en-prop">
@@ -500,10 +603,20 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           <time className="en-prop-v en-meta-mono">{when(entry.updated_at)}</time>
         </div>
 
-        {entry.labels.length > 0 && (
+        {(entry.labels.length > 0 || editable) && (
           <div className="en-prop en-prop-labels">
             <span className="en-prop-k">Labels</span>
             <span className="en-prop-v en-labels">
+              {editable && (
+                <LabelsPopover
+                  title={entry.title}
+                  value={entry.labels}
+                  onChange={setLabels}
+                  triggerClassName="en-prop-edit en-label-edit"
+                >
+                  {entry.labels.length ? <Pencil size={11} /> : <span className="en-meta-quiet">Add</span>}
+                </LabelsPopover>
+              )}
               {entry.labels.slice(0, 5).map((l) => (
                 <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
                   <span className="en-label-text">#{l}</span>
@@ -522,6 +635,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               )}
             </span>
           </div>
+        )}
+        {rewriter && (
+          <p className="en-prop en-prop-hint">
+            {rewriter} rewrites this on its next run, so add a margin note instead of editing it.
+          </p>
         )}
       </section>
 
@@ -570,57 +688,79 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     {badge.label}
                   </span>
                 )}
-                {dueInfo && (
-                  <span className="en-mobile-due" data-late={dueInfo.late || undefined}>
-                    {dueInfo.label}
-                  </span>
+                {editable && (entry.kind === 'task' || dueInfo) ? (
+                  <DuePopover
+                    title={entry.title}
+                    value={entry.due_on}
+                    onPick={setDue}
+                    triggerClassName="en-prop-edit en-mobile-due"
+                  >
+                    <span data-late={dueInfo?.late || undefined}>{dueInfo ? dueInfo.label : 'Add due'}</span>
+                  </DuePopover>
+                ) : (
+                  dueInfo && (
+                    <span className="en-mobile-due" data-late={dueInfo.late || undefined}>
+                      {dueInfo.label}
+                    </span>
+                  )
                 )}
                 <time className="en-meta-mono en-mobile-time">{when(entry.updated_at)}</time>
               </div>
 
-              {(hasToc || hasMobileExtraDetails) && (
-                <div className="en-mobile-tools">
-                  {hasToc && (
-                    <Popover open={tocPopoverOpen} onOpenChange={setTocPopoverOpen} presentation="auto">
-                      <PopoverTrigger className="en-mobile-tool-btn">
-                        <ListIcon size={13} />
-                        <span>Contents</span>
-                      </PopoverTrigger>
-                      <PopoverContent side="bottom" align="start" sideOffset={6} className="en-toc-popover">
-                        <PopoverTitle className="en-popover-title">On this page</PopoverTitle>
-                        <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
-                      </PopoverContent>
-                    </Popover>
-                  )}
+              <div className="en-mobile-tools">
+                {hasToc && (
+                  <Popover open={tocPopoverOpen} onOpenChange={setTocPopoverOpen} presentation="auto">
+                    <PopoverTrigger className="en-mobile-tool-btn">
+                      <ListIcon size={13} />
+                      <span>Contents</span>
+                    </PopoverTrigger>
+                    <PopoverContent side="bottom" align="start" sideOffset={6} className="en-toc-popover">
+                      <PopoverTitle className="en-popover-title">On this page</PopoverTitle>
+                      <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
+                    </PopoverContent>
+                  </Popover>
+                )}
 
-                  {hasMobileExtraDetails && (
-                    <Collapsible className="en-mobile-details">
-                      <CollapsibleTrigger className="en-mobile-tool-btn">
-                        {(s) => (s.open ? 'Hide details' : 'Details')}
-                      </CollapsibleTrigger>
-                      <CollapsiblePanel className="en-mobile-details-panel">
-                        <div className="en-mobile-details-body">
-                          {entry.labels.length > 0 && (
-                            <div className="en-labels">
-                              {entry.labels.map((l) => (
-                                <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
-                                  <span className="en-label-text">#{l}</span>
-                                </Link>
-                              ))}
-                            </div>
+                <Collapsible className="en-mobile-details">
+                  <CollapsibleTrigger className="en-mobile-tool-btn">
+                    {(s) => (s.open ? 'Hide details' : 'Details')}
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel className="en-mobile-details-panel">
+                    <div className="en-mobile-details-body">
+                      {rewriter && (
+                        <p className="en-mobile-hint">
+                          {rewriter} rewrites this on its next run, so add a margin note instead of editing it.
+                        </p>
+                      )}
+                      {(entry.labels.length > 0 || editable) && (
+                        <div className="en-labels">
+                          {editable && (
+                            <LabelsPopover
+                              title={entry.title}
+                              value={entry.labels}
+                              onChange={setLabels}
+                              triggerClassName="en-prop-edit en-label-edit"
+                            >
+                              {entry.labels.length ? <Pencil size={11} /> : <span>Add labels</span>}
+                            </LabelsPopover>
                           )}
-                          {entry.key && (
-                            <div className="en-mobile-detail-kv">
-                              <span className="en-prop-k">Key</span>
-                              <code className="en-mobile-key">{entry.key}</code>
-                            </div>
-                          )}
+                          {entry.labels.map((l) => (
+                            <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
+                              <span className="en-label-text">#{l}</span>
+                            </Link>
+                          ))}
                         </div>
-                      </CollapsiblePanel>
-                    </Collapsible>
-                  )}
-                </div>
-              )}
+                      )}
+                      {entry.key && (
+                        <div className="en-mobile-detail-kv">
+                          <span className="en-prop-k">Key</span>
+                          <code className="en-mobile-key">{entry.key}</code>
+                        </div>
+                      )}
+                    </div>
+                  </CollapsiblePanel>
+                </Collapsible>
+              </div>
             </div>
 
             <div className="en-title-row">
@@ -636,9 +776,25 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   </CheckboxIndicator>
                 </Checkbox>
               )}
-              <h1 className="en-title" data-done={entry.done_at ? true : undefined} dir="auto">
-                {shown.title ? <DiffText parts={shown.title} /> : entry.title || 'Untitled'}
-              </h1>
+              {editing ? (
+                <Field className="en-title-field">
+                  <FieldLabel className="visually-hidden">Title</FieldLabel>
+                  <Input
+                    className="en-title en-title-input"
+                    value={editing.title}
+                    autoFocus
+                    onValueChange={(title) => setEditing((e) => (e ? { ...e, title } : e))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveEditing()
+                      if (e.key === 'Escape') setEditing(null)
+                    }}
+                  />
+                </Field>
+              ) : (
+                <h1 className="en-title" data-done={entry.done_at ? true : undefined} dir="auto">
+                  {shown.title ? <DiffText parts={shown.title} /> : entry.title || 'Untitled'}
+                </h1>
+              )}
             </div>
 
             {typeof viewing === 'number' ? (
@@ -665,7 +821,33 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               )
             )}
 
-            {entry.body.trim() || shown.hunks > 0 ? (
+            {editing ? (
+              <div className="en-edit">
+                <Field>
+                  <FieldLabel className="visually-hidden">Text, in markdown</FieldLabel>
+                  <Textarea
+                    className="en-edit-body"
+                    autoResize
+                    rows={8}
+                    value={editing.body}
+                    onValueChange={(body) => setEditing((e) => (e ? { ...e, body } : e))}
+                    submitShortcut="mod+enter"
+                    onSubmit={() => saveEditing()}
+                    onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
+                    placeholder="Details, in markdown"
+                  />
+                </Field>
+                <div className="en-edit-foot">
+                  <span className="en-composer-help">Markdown · ⌘Enter saves · Esc cancels</span>
+                  <Button className="pill pill-small pill-quiet" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                  <Button className="pill pill-small pill-primary" onClick={saveEditing}>
+                    Save
+                  </Button>
+                </div>
+              </div>
+            ) : entry.body.trim() || shown.hunks > 0 ? (
               <div className="en-body" data-diffing={viewing !== null || undefined}>
                 <Prose html={preparedHtml} prepared />
               </div>
@@ -724,16 +906,13 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   </p>
                 ) : (
                   entry.notes.map((n) => (
-                    <div
+                    <MarginNote
                       key={n.id}
-                      className="en-margin-item"
-                      data-new={n.id === newNoteId || undefined}
-                      // Settled once it lands, so showing the tab again doesn't replay it.
-                      onTransitionEnd={n.id === newNoteId ? () => setNewNoteId(null) : undefined}
-                    >
-                      <Prose html={n.body_html} className="prose-note" />
-                      <time className="en-margin-time">{time(n.created_at)}</time>
-                    </div>
+                      note={n}
+                      parentId={entry.id}
+                      isNew={n.id === newNoteId}
+                      onSettled={() => setNewNoteId(null)}
+                    />
                   ))
                 )}
               </div>
@@ -788,6 +967,108 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         </aside>
       </div>
     </main>
+  )
+}
+
+function MarginNote({
+  note,
+  parentId,
+  isNew,
+  onSettled,
+}: {
+  note: Rendered
+  parentId: number
+  isNew: boolean
+  onSettled: () => void
+}) {
+  const noteAction = useNoteAction(parentId)
+  const toast = useToast()
+  const [draft, setDraft] = useState<string | null>(null)
+  const edited = note.updated_at !== note.created_at
+
+  function save(value: string) {
+    const body = value.trim()
+    setDraft(null)
+    if (!body || body === note.body) return
+    noteAction.mutate(
+      { kind: 'edit', id: note.id, body },
+      {
+        onSuccess: () =>
+          toast({ message: 'Note saved', undo: () => noteAction.mutate({ kind: 'edit', id: note.id, body: note.body }) }),
+        onError: (e) => toast({ message: e.message }),
+      },
+    )
+  }
+
+  function remove() {
+    noteAction.mutate(
+      { kind: 'delete', id: note.id },
+      {
+        onSuccess: () => toast({ message: 'Note deleted', undo: () => noteAction.mutate({ kind: 'restore', id: note.id }) }),
+        onError: (e) => toast({ message: e.message }),
+      },
+    )
+  }
+
+  return (
+    <div
+      className="en-margin-item"
+      data-new={isNew || undefined}
+      // Settled once it lands, so showing the tab again doesn't replay it.
+      onTransitionEnd={isNew ? onSettled : undefined}
+    >
+      {draft === null ? (
+        <Prose html={note.body_html} className="prose-note" />
+      ) : (
+        <Field>
+          <FieldLabel className="visually-hidden">Edit margin note</FieldLabel>
+          <Textarea
+            className="en-textarea"
+            autoResize
+            autoFocus
+            rows={2}
+            value={draft}
+            onValueChange={setDraft}
+            submitShortcut="enter"
+            onSubmit={save}
+            onKeyDown={(e) => e.key === 'Escape' && setDraft(null)}
+          />
+        </Field>
+      )}
+      <div className="en-margin-foot">
+        <time className="en-margin-time" dateTime={note.created_at}>
+          {when(note.created_at)}
+          {edited ? ' · edited' : ''}
+        </time>
+        {draft === null && (
+          <Menu
+            presentation="auto"
+            onAction={(v) => {
+              if (v === 'edit') setDraft(note.body)
+              if (v === 'delete') remove()
+            }}
+          >
+            <MenuTrigger className="icon-btn en-margin-more" aria-label="Margin note actions">
+              <MoreIcon size={14} />
+            </MenuTrigger>
+            <MenuContent side="bottom" align="end" sideOffset={4} className="en-menu">
+              <MenuItem value="edit" className="en-menu-item">
+                <MenuItemIcon>
+                  <Pencil size={14} />
+                </MenuItemIcon>
+                <span>Edit note</span>
+              </MenuItem>
+              <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
+                <MenuItemIcon>
+                  <TrashIcon size={14} />
+                </MenuItemIcon>
+                <span>Delete note</span>
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
+    </div>
   )
 }
 

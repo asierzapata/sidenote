@@ -54,6 +54,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: entries range from quick notes to wide, data-heavy reports, so reading measure, typography, and section jumping need to adapt to the document.
   <!-- 2026-12-04: "the reading experience i would want to adapt it a bit, like wider or normal and this kinds of things" + "also i would need a table of contents for sure" -->
 
+- **Edit in place, never in a form: the reader's property strip cells (Due, Labels) open their picker in a `Popover` from the value itself, and title and text edit inside the reading measure (`e`). Content an agent rewrites on its next keyed post (title, text, labels, due, kind) is shown read-only with a one-line hint pointing to the margin, never offered as an edit that will be lost.**
+  Why: "small on my side" means short, not frozen, and an edit that silently disappears on the agent's next run is worse than no edit.
+  <!-- 2026-12-05: "Make them read only first" -->
+
 - **The command palette (⌘K) shows a preview pane of the highlighted result beside the results list on desktop (an entry's excerpt and labels, the entries under a label, an agent's recent dispatches); phones (`≤ 820px`) drop the preview and keep the list.**
   Why: you can confirm it's the right entry before opening it, without leaving the palette.
   <!-- 2026-12-04: "folio much better" -->

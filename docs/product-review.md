@@ -36,6 +36,8 @@ Priorities: **P0** is broken or blocks daily use, **P1** is clearly worth doing 
 
 ### P0-1. Edit what's mine · M
 
+**Status: built** (5 Dec 2026), except body checklists (reader-review P1-4).
+
 *Principle: "small on my side" means short, not frozen.*
 
 Today a task captured with "fri" can never be moved, a typo in my own title stays forever, and a note I wish were a task stays a note. This is the most common daily friction in the app, and the API already supports all of it (`PATCH /entries/:id`; `PATCH`/`DELETE` on margin notes).
@@ -49,7 +51,7 @@ Today a task captured with "fri" can never be moved, a typo in my own title stay
 
 ### P0-2. Due dates that come back · S
 
-**Decided: yes.**
+**Decided: yes. Status: built** (5 Dec 2026).
 
 *Principle: Calm, but nothing slips.*
 

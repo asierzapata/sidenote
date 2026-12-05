@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useToast } from '../components/Toast'
 import type { Entry } from './api'
-import { when } from './format'
+import { due, when } from './format'
 import { undoLast, useEntryAction } from './queries'
 
 export function useAttention() {
@@ -36,6 +36,19 @@ export function useAttention() {
             toast({
               message: 'Dismissed. It stays in the feed.',
               undo: () => undoLast(client, entry.id, 'dismissed').catch(fail),
+            }),
+          onError: fail,
+        },
+      )
+    },
+    setDue(entry: Entry, day: string | null) {
+      action.mutate(
+        { kind: 'patch', id: entry.id, patch: { due_on: day } },
+        {
+          onSuccess: () =>
+            toast({
+              message: day ? `Due ${due(day).label}` : 'Due date removed',
+              undo: () => action.mutate({ kind: 'patch', id: entry.id, patch: { due_on: entry.due_on } }),
             }),
           onError: fail,
         },

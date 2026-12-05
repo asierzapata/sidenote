@@ -60,6 +60,15 @@ export function due(day: string, now = new Date()): { label: string; late: boole
   return { label: relativeDay(dayDate(day), now), late: false }
 }
 
+/** Why an entry asks, in two words: urgent, due, or flagged by someone. */
+export function askingLabel(e: Entry, now = new Date()) {
+  if (e.attention === 'urgent') return 'Urgent'
+  if (e.due_asking && e.owner_attention === 'none' && e.agent_attention === 'none' && e.due_on) {
+    return due(e.due_on, now).late ? 'Overdue' : 'Due today'
+  }
+  return 'Needs you'
+}
+
 export function ago(iso: string | null, now = new Date()) {
   if (!iso) return 'never'
   const minutes = Math.round((now.getTime() - new Date(iso).getTime()) / 60_000)

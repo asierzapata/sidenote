@@ -89,6 +89,8 @@ Priorities: **P0** fixes something broken or blocking, **P1** is clearly worth i
 
 ### P0-2. Edit what's mine in the reader (fixes G2) · M
 
+**Status: built**, with option (a). Due, labels, kind and the title and text (one edit mode, `e`) are editable on entries that aren't keyed; Flag (`f`) everywhere. Today's task list reschedules with a due popover on each row. Labels are a picker with create, not a free combobox.
+
 The principle "small on my side" means I don't write long bodies. It doesn't mean I can't move a due date. The property strip becomes the editor:
 
 | Property | Control | Notes |
@@ -111,6 +113,8 @@ I recommend shipping (a) and revisiting (b) once there's real usage.
 **Acceptance:** I can reschedule, relabel, flag, convert and retitle one of my tasks from the reader without leaving it, each change shows in History, and keyed agent entries never offer an edit that will be lost.
 
 ### P1-3. Margin notes that point at something (fixes G3, G4, G5) · M
+
+**Status: partly built.** Edit and delete (with Undo) and full timestamps are in. Quoting a passage is not.
 
 - **Edit and delete** a note: a `…` on hover or long-press, inline editing with the same textarea. Delete uses an Undo toast. The API already exists.
 - **Full timestamps** with `when()` ("Tue 11:22", "3 Dec, 11:22").

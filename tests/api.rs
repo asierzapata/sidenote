@@ -935,6 +935,60 @@ async fn home_shows_today_and_whatever_still_asks() {
 }
 
 #[tokio::test]
+async fn a_task_asks_from_8am_on_its_due_day_until_i_deal_with_it() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    h.ok(Method::PATCH, "/settings", &owner, Some(json!({ "timezone": "Europe/Madrid" }))).await;
+    // Wednesday 3 Dec: a task due Friday doesn't ask yet.
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Send Q4 numbers", "due_on": "2026-12-05" })).await;
+    let path = format!("/entries/{}", id(&task));
+    assert_eq!(h.get(id(&task)).await["asking"], false);
+
+    // Friday 07:59 in Madrid (06:59Z): not yet. 08:00 (07:00Z): it asks, surfaced at 08:00.
+    h.clock.set(at("2026-12-05T06:59:00Z"));
+    assert_eq!(h.get(id(&task)).await["asking"], false);
+    h.clock.set(at("2026-12-05T09:30:00Z"));
+    let e = h.get(id(&task)).await;
+    assert_eq!((e["asking"].clone(), e["due_asking"].clone(), e["attention"].clone()), (json!(true), json!(true), json!("normal")));
+    assert_eq!(e["surfaced_at"], "2026-12-05T07:00:00.000Z");
+    let feed = h.ok(Method::GET, "/home", &owner, None).await["feed"].clone();
+    assert_eq!(feed[0]["title"], "Send Q4 numbers");
+    assert_eq!(h.events(id(&task)).await.len(), 1, "asking because it's due is derived, not an event");
+
+    // Still asking on Saturday while it's overdue; a snooze silences it until it ends.
+    h.clock.set(at("2026-12-06T10:00:00Z"));
+    assert_eq!(h.get(id(&task)).await["asking"], true);
+    h.ok(Method::POST, &format!("{path}/snooze"), &owner, Some(json!({ "until": "2026-12-06T12:00:00Z" }))).await;
+    let e = h.get(id(&task)).await;
+    assert_eq!((e["asking"].clone(), e["owner_attention"].clone()), (json!(false), json!("none")), "no reminder level needed");
+    h.clock.set(at("2026-12-06T12:30:00Z"));
+    assert_eq!(h.get(id(&task)).await["asking"], true, "still due when the snooze ends");
+
+    // A dismiss quiets it; rescheduling to Monday makes it ask again on Monday morning.
+    h.ok(Method::POST, &format!("{path}/dismiss"), &owner, None).await;
+    assert_eq!(h.get(id(&task)).await["asking"], false);
+    h.ok(Method::PATCH, &path, &owner, Some(json!({ "due_on": "2026-12-08" }))).await;
+    h.clock.set(at("2026-12-08T07:30:00Z"));
+    assert_eq!(h.get(id(&task)).await["asking"], true, "an older dismiss doesn't hold past the new due morning");
+
+    // Done ends it.
+    h.ok(Method::PATCH, &path, &owner, Some(json!({ "done": true }))).await;
+    assert_eq!(h.get(id(&task)).await["asking"], false);
+}
+
+#[tokio::test]
+async fn only_open_tasks_ask_for_being_due() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    let (_, note) = h.post(&owner, json!({ "kind": "note", "title": "Lena's birthday", "due_on": "2026-12-03" })).await;
+    assert_eq!(h.get(id(&note)).await["asking"], false);
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Was due", "due_on": "2026-12-03" })).await;
+    assert_eq!(h.get(id(&task)).await["asking"], true, "UTC 08:00 has passed at 09:00");
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &owner, Some(json!({ "kind": "note" }))).await;
+    assert_eq!(h.get(id(&task)).await["asking"], false);
+}
+
+#[tokio::test]
 async fn home_starts_my_day_at_my_midnight() {
     let h = Harness::new();
     let ci = h.agent("ci").await;

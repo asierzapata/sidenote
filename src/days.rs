@@ -107,7 +107,7 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
          ORDER BY e.done_at IS NOT NULL, e.id",
         with_label("e.id", 2)
     ))?;
-    let due = stmt.query_map(params![day, label], stored_from_row)?.map(|r| r.map(|s| s.view(now))).collect::<Result<_, _>>()?;
+    let due = stmt.query_map(params![day, label], stored_from_row)?.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?;
 
     let mut returning = Vec::new();
     let mut stmt = conn.prepare(&format!(
@@ -119,7 +119,7 @@ pub fn day(conn: &Connection, now: &str, tz: Tz, date: NaiveDate, label: Option<
     for stored in stmt.query_map(params![start, end, now, label], stored_from_row)? {
         let stored = stored?;
         let at = stored.snoozed_until().unwrap_or_default().to_string();
-        returning.push(Returning { at, entry: stored.view(now) });
+        returning.push(Returning { at, entry: stored.view(now, tz) });
     }
 
     Ok(Day { date: day, happened, due, returning })

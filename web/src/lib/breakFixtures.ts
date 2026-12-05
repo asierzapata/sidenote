@@ -105,6 +105,7 @@ const WORST_ENTRIES: Entry[] = [
     agent_attention: 'urgent',
     owner_attention: 'none',
     asking: true,
+    due_asking: false,
     dismissed_at: null,
     snoozed_until: null,
     read_at: null,
@@ -128,6 +129,7 @@ const WORST_ENTRIES: Entry[] = [
     agent_attention: 'none',
     owner_attention: 'normal',
     asking: true,
+    due_asking: false,
     dismissed_at: null,
     snoozed_until: null,
     read_at: '2026-09-23T14:00:00Z',
@@ -151,6 +153,7 @@ const WORST_ENTRIES: Entry[] = [
     agent_attention: 'none',
     owner_attention: 'none',
     asking: false,
+    due_asking: false,
     dismissed_at: null,
     snoozed_until: null,
     read_at: null,
@@ -174,6 +177,7 @@ const WORST_ENTRIES: Entry[] = [
     agent_attention: 'none',
     owner_attention: 'none',
     asking: false,
+    due_asking: false,
     dismissed_at: null,
     snoozed_until: '2026-10-14T08:00:00Z',
     read_at: '2026-09-23T08:15:00Z',
@@ -193,6 +197,7 @@ const WORST_TASKS: Entry[] = [
     due_on: '2026-09-22',
     author: { kind: 'agent', id: 1, name: 'enterprise-billing-reconciler-v2', color: '#c94a38' },
     asking: false,
+    due_asking: false,
   },
   {
     ...WORST_ENTRIES[1]!,
@@ -200,6 +205,7 @@ const WORST_TASKS: Entry[] = [
     title: 'J',
     due_on: null,
     asking: false,
+    due_asking: false,
   },
   {
     ...WORST_ENTRIES[1]!,
@@ -207,6 +213,7 @@ const WORST_TASKS: Entry[] = [
     title: 'Done task with Đặng Thị Ngọc Hân',
     done_at: '2026-09-23T10:00:00Z',
     asking: false,
+    due_asking: false,
   },
 ]
 
@@ -217,6 +224,7 @@ const WORST_UPCOMING: Entry[] = [
     title: 'Q3 Board Deck — FINAL (revised) v12 [approved by legal].pdf',
     snoozed_until: '2028-03-15T08:00:00Z',
     asking: false,
+    due_asking: false,
   },
   {
     ...WORST_ENTRIES[1]!,
@@ -224,6 +232,7 @@ const WORST_UPCOMING: Entry[] = [
     title: 'Benachrichtigungseinstellungen',
     due_on: '2026-09-24',
     asking: false,
+    due_asking: false,
   },
 ]
 
@@ -366,6 +375,7 @@ export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
         labels: [],
         due_on: null,
         asking: false,
+    due_asking: false,
         edited_since_read: false,
         read_at: '2026-09-23T09:05:00Z',
         notes: [],
@@ -387,6 +397,7 @@ export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
         labels: ['a'],
         due_on: '2026-09-23',
         asking: true,
+    due_asking: false,
         attention: 'normal',
         read_at: '2026-09-23T09:00:00Z',
         edited_since_read: true,

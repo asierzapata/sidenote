@@ -22,6 +22,7 @@ import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
 import type { Entry, Kind } from '../lib/api'
 import {
+  askingLabel,
   authorColor,
   authorName,
   dayDate,
@@ -587,9 +588,9 @@ function SearchScreen() {
                     <span
                       className="sr-kind"
                       data-asking={entry.asking ? (urgent ? 'urgent' : 'normal') : undefined}
-                      title={entry.asking ? (urgent ? 'Urgent' : 'Needs you') : (state ?? entry.kind)}
+                      title={entry.asking ? askingLabel(entry) : (state ?? entry.kind)}
                     >
-                      {entry.asking ? (urgent ? 'Urgent' : 'Needs you') : (state ?? entry.kind)}
+                      {entry.asking ? askingLabel(entry) : (state ?? entry.kind)}
                     </span>
                   </div>
                   {entry.asking && (

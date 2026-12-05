@@ -27,6 +27,8 @@ export interface Entry {
   agent_attention: Level
   owner_attention: Level
   asking: boolean
+  /** Asking because it's an open task whose due day has come. */
+  due_asking: boolean
   dismissed_at: string | null
   snoozed_until: string | null
   read_at: string | null

@@ -1368,3 +1368,127 @@ body:has(.en-root) {
     }
   }
 }
+
+/* ---- Editing what's mine ---------------------------------------------------------- */
+
+.en-prop-edit {
+  border: 0;
+  background: transparent;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.en-prop-edit:hover,
+.en-prop-edit:focus-visible,
+.en-prop-edit[data-open] {
+  background: var(--color-surface-raised);
+}
+
+.en-prop-due [data-late] {
+  color: var(--color-danger);
+}
+
+.en-label-edit {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  margin: 0;
+  color: var(--color-text-tertiary);
+}
+
+.en-prop-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  border-right: 0;
+  border-top: 1px solid var(--color-hairline);
+  color: var(--color-text-tertiary);
+}
+
+.en-title-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.en-title-input {
+  width: 100%;
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  outline: 0;
+}
+
+.en-title-input:focus-visible {
+  border-bottom-color: var(--color-text-secondary);
+}
+
+.en-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.en-edit-body {
+  width: 100%;
+  min-height: 200px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: 400 14px/22px var(--font-mono);
+  resize: vertical;
+}
+
+.en-edit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.en-edit-foot .en-composer-help {
+  margin-right: auto;
+}
+
+.en-margin-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.en-margin-more {
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+
+.en-margin-item:hover .en-margin-more,
+.en-margin-more:focus-visible,
+.en-margin-more[data-open] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .en-margin-more {
+    opacity: 1;
+  }
+}
+
+.en-mobile-due [data-late] {
+  color: var(--color-danger);
+}
+
+.en-mobile-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--color-text-tertiary);
+}

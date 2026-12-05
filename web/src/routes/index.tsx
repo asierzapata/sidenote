@@ -13,6 +13,7 @@ import { Separator } from '@ui-sdk/react/separator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
+import { DuePopover } from '../components/DuePopover'
 import { ArrowDown, Calendar, Check, Clock } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
@@ -20,6 +21,7 @@ import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
 import type { Entry } from '../lib/api'
 import {
+  askingLabel,
   authorColor,
   authorName,
   dayDate,
@@ -382,7 +384,7 @@ function LedgerRow({
                 {minutes && <span className="meta-quiet">· {minutes}</span>}
                 {entry.asking && (
                   <span className="lg-row-badge" data-urgent={urgent || undefined}>
-                    {urgent ? 'Urgent' : 'Needs you'}
+                    {askingLabel(entry)}
                   </span>
                 )}
                 <span className="lg-inline-time">
@@ -578,6 +580,17 @@ function TaskRow({
               </span>
             )}
           </Link>
+          {!done && !t.key && (
+            <DuePopover
+              title={t.title}
+              value={t.due_on}
+              onPick={(day) => attention.setDue(t, day)}
+              triggerClassName="icon-btn lg-task-due-btn"
+              align="end"
+            >
+              <Calendar size={13} />
+            </DuePopover>
+          )}
         </div>
       </div>
     </li>
