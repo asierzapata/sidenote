@@ -90,3 +90,4 @@ POST  /context/revisions/:id/restore                                     owner
 - A weekly "review your context" nudge from Sidenote, if staleness in the list isn't enough.
 - Let the brief open with what changed in Context since yesterday.
 - Migrate the Notion "My priorities" page and point the brief at `GET /context.md`.
+- Observations: what agents notice about my work, which I can confirm, correct or adopt. Proposed in [observations.md](observations.md).
