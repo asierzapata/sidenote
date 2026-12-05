@@ -12,6 +12,7 @@ use serde_json::json;
 
 use crate::AppState;
 use crate::agents::{self, AgentPatch};
+use crate::context::{self, Reader, Section};
 use crate::days;
 use crate::auth::{Actor, Caller, Owner};
 use crate::db::stamp;
@@ -46,6 +47,13 @@ pub fn router() -> Router<AppState> {
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
+        .route("/context", get(get_context))
+        .route("/context.md", get(context_markdown))
+        .route("/context/preview", get(context_preview))
+        .route("/context/items", post(create_context_item))
+        .route("/context/items/{id}", axum::routing::patch(patch_context_item))
+        .route("/context/items/{id}/history", get(context_history))
+        .route("/context/revisions/{id}/restore", post(restore_context_revision))
         .route("/push/vapid-key", get(vapid_key))
         .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
         .route("/push/subscriptions/{id}", axum::routing::delete(delete_push_subscription))
@@ -572,6 +580,182 @@ async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Statu
     caller.call(move |conn, _, now| agents::revoke(conn, now, id)).await?;
     caller.wake_scheduler();
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------
+// Context
+// ---------------------------------------------------------------------------------------
+
+/// Today's date in my timezone, which decides when a Now item lapses.
+fn local_today(conn: &rusqlite::Connection, now: &str) -> Result<String, ApiError> {
+    Ok(settings::local_date(now, settings::timezone(conn)?).format("%Y-%m-%d").to_string())
+}
+
+fn section(raw: &str) -> Result<Section, ApiError> {
+    Section::parse(raw.trim())
+        .ok_or_else(|| ApiError::BadRequest("section is one of now, goal, project, person, radar, direction, preference".into()))
+}
+
+fn context_status(raw: String) -> Result<String, ApiError> {
+    let status = raw.trim().to_lowercase();
+    if !is_slug(&status, 32) {
+        return bad("status must be a word like at_risk");
+    }
+    Ok(status)
+}
+
+fn context_label(raw: String) -> Result<String, ApiError> {
+    Ok(labels(vec![raw])?.remove(0))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContextQuery {
+    #[serde(default)]
+    archived: bool,
+}
+
+async fn get_context(caller: Caller, Query(q): Query<ContextQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let (items, updated_at) = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            Ok((context::list(conn, now, &today, q.archived)?, context::updated_at(conn)?))
+        })
+        .await?;
+    Ok(Json(json!({ "items": items, "updated_at": updated_at })))
+}
+
+/// The document an agent puts in its prompt: what it should see, and nothing for other agents.
+async fn context_markdown(caller: Caller) -> Result<impl IntoResponse, ApiError> {
+    let reader = match caller.actor {
+        Actor::Owner => Reader::Everyone,
+        Actor::Agent(id) => Reader::Agent(id),
+    };
+    let text = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            context::markdown(conn, now, &today, reader)
+        })
+        .await?;
+    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], text))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreviewQuery {
+    agent: Option<i64>,
+}
+
+/// What one agent (or every agent) reads, rendered, for the "As agents read it" view.
+async fn context_preview(Owner(caller): Owner, Query(q): Query<PreviewQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let reader = q.agent.map_or(Reader::Everyone, Reader::Agent);
+    let text = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            context::markdown(conn, now, &today, reader)
+        })
+        .await?;
+    let html = markdown::render(&text);
+    Ok(Json(json!({ "markdown": text, "html": html })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContextItemInput {
+    section: String,
+    title: String,
+    #[serde(default)]
+    body: String,
+    status: Option<String>,
+    label: Option<String>,
+    due_on: Option<String>,
+    agent_id: Option<i64>,
+}
+
+async fn create_context_item(
+    Owner(caller): Owner,
+    Body(input): Body<ContextItemInput>,
+) -> Result<impl IntoResponse, ApiError> {
+    let content = context::Content {
+        section: section(&input.section)?,
+        title: title(input.title)?,
+        body: body(input.body)?,
+        status: input.status.map(context_status).transpose()?,
+        label: input.label.map(context_label).transpose()?,
+        due_on: input.due_on.map(due_on).transpose()?,
+        agent_id: input.agent_id,
+    };
+    let item = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            context::create(conn, now, &today, content)
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ContextItemPatch {
+    section: Option<String>,
+    title: Option<String>,
+    body: Option<String>,
+    #[serde(default, deserialize_with = "nullable")]
+    status: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    label: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    due_on: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    agent_id: Option<Option<i64>>,
+    position: Option<f64>,
+    archived: Option<bool>,
+    #[serde(default)]
+    reviewed: bool,
+}
+
+async fn patch_context_item(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<ContextItemPatch>,
+) -> Result<Json<context::Item>, ApiError> {
+    if input.position.is_some_and(|p| !p.is_finite()) {
+        return bad("position must be a number");
+    }
+    let patch = context::Patch {
+        section: input.section.as_deref().map(section).transpose()?,
+        title: input.title.map(title).transpose()?,
+        body: input.body.map(body).transpose()?,
+        status: input.status.map(|s| s.map(context_status).transpose()).transpose()?,
+        label: input.label.map(|l| l.map(context_label).transpose()).transpose()?,
+        due_on: input.due_on.map(|d| d.map(due_on).transpose()).transpose()?,
+        agent_id: input.agent_id,
+        position: input.position,
+        archived: input.archived,
+        reviewed: input.reviewed,
+    };
+    let item = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            context::patch(conn, now, &today, id, patch)
+        })
+        .await?;
+    Ok(Json(item))
+}
+
+async fn context_history(caller: Caller, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let revisions = caller.call(move |conn, _, _| context::history(conn, id)).await?;
+    Ok(Json(json!({ "revisions": revisions })))
+}
+
+async fn restore_context_revision(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<context::Item>, ApiError> {
+    let item = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            context::restore(conn, now, &today, id)
+        })
+        .await?;
+    Ok(Json(item))
 }
 
 // ---------------------------------------------------------------------------------------

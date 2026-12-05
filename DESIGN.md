@@ -16,7 +16,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 
 ## Spacing & layout
 
-- **App navigation: on desktop (`> 820px`) a `52px` top masthead — wordmark, `Today · Days · Agents` ui-sdk `Tabs` rendered as route links with a sliding underline, then `Labels` and `Correspondents` popovers, `Archive ⌘K` and Preferences on the right. Never a left rail or collapsible sidebar. On phones (`≤ 820px`) keep the floating bottom tab bar (`Today · Days · Agents` + the round capture button) with labels as a horizontally scrolling chip strip — never a top tab strip or a page-title switcher sheet on phones.**
+- **App navigation: on desktop (`> 820px`) a `52px` top masthead — wordmark, `Today · Days · Context · Agents` ui-sdk `Tabs` rendered as route links with a sliding underline, then `Labels` and `Correspondents` popovers, `Archive ⌘K` and Preferences on the right. Never a left rail or collapsible sidebar. On phones (`≤ 820px`) keep the floating bottom tab bar (`Today · Days · Context · Agents` + the round capture button) with labels as a horizontally scrolling chip strip — never a top tab strip or a page-title switcher sheet on phones.**
   Why (inferred; approved with "write all"): the top masthead gives every desktop page the full width, and on phones the sections stay where the thumb reaches.
   <!-- 2026-12-04: "could we explore tab based navigations?" → "like for now masthead but on mobile not that good. iterate" → "mobile thumb its okay in this case. so we could combine the two right?" -->
 
@@ -28,7 +28,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: keeps metadata scannable at a glance and lets you compare diffs, outline, and margin notes side-by-side with the prose without losing reading position.
   <!-- 2026-12-04: "i like the dossier" -->
 
-- **Desktop directory/management screens (Agents, Labels) use the Roster master-detail layout inside the framed `--color-surface` canvas: a flat hairline-divided list with a tabular monospace status/time gutter paired with a recessed `--color-surface-slip` right inspector pane (inline create/edit/secret handoff rather than modal dialogs); on phones (`≤ 820px`), tapping a row opens that inspector in a mobile-only bottom `Drawer`.**
+- **Desktop directory/management screens (Agents, Context, Labels) use the Roster master-detail layout inside the framed `--color-surface` canvas: a flat hairline-divided list with a tabular monospace status/time gutter paired with a recessed `--color-surface-slip` right inspector pane (inline create/edit/secret handoff rather than modal dialogs); on phones (`≤ 820px`), tapping a row opens that inspector in a mobile-only bottom `Drawer`.**
   Why: matches Today and Entry Detail's 2-column Ledger rhythm and keeps inspecting, editing, and provisioning in context without modal interruption.
   <!-- 2026-12-04: "love the roster, use that" -->
 

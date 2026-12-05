@@ -140,6 +140,24 @@ impl Harness {
         history["events"].as_array().unwrap().clone()
     }
 
+    /// A GET that answers text, such as `/context.md`.
+    async fn text(&self, path: &str, token: &str) -> String {
+        let req = Request::builder()
+            .uri(format!("/api/v1{path}"))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+            .unwrap();
+        let res = self.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "GET {path}");
+        String::from_utf8(res.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap()
+    }
+
+    async fn context_item(&self, item: Value) -> Value {
+        let (status, created) = self.call(Method::POST, "/context/items", Some(&self.owner), Some(item)).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created
+    }
+
     async fn actions(&self, id: i64) -> Vec<String> {
         self.events(id).await.iter().map(|e| e["action"].as_str().unwrap().to_string()).collect()
     }
@@ -190,6 +208,10 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
             Some(json!({ "endpoint": "https://push.example/1", "p256dh": VALID_P256DH, "auth": VALID_AUTH })),
         ),
         (Method::DELETE, "/push/subscriptions/1".into(), None),
+        (Method::GET, "/context/preview".into(), None),
+        (Method::POST, "/context/items".into(), Some(json!({ "section": "goal", "title": "x" }))),
+        (Method::PATCH, "/context/items/1".into(), Some(json!({ "title": "x" }))),
+        (Method::POST, "/context/revisions/1/restore".into(), None),
     ]
 }
 
@@ -1315,4 +1337,122 @@ async fn join_all<F: std::future::Future>(futures: impl Iterator<Item = F>) -> V
     })
     .await;
     results.into_iter().map(Option::unwrap).collect()
+}
+
+// ---------------------------------------------------------------------------------------
+// Context
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn context_is_mine_to_write_and_every_agent_reads_it() {
+    let h = Harness::new();
+    let token = h.agent("daily-briefing").await;
+    h.context_item(json!({ "section": "goal", "title": "Ship Projections before February", "due_on": "2027-02-01" })).await;
+    h.context_item(json!({ "section": "project", "title": "Platform Initiative", "status": "at_risk", "label": "#Platform" })).await;
+    h.context_item(json!({ "section": "now", "title": "Projections demo on Thursday" })).await;
+
+    let context = h.ok(Method::GET, "/context", &token, None).await;
+    let items = context["items"].as_array().unwrap();
+    let sections: Vec<&str> = items.iter().map(|i| i["section"].as_str().unwrap()).collect();
+    assert_eq!(sections, ["now", "goal", "project"], "fastest-changing sections first");
+    assert_eq!(items[2]["label"], "platform");
+    assert_eq!(context["updated_at"], items[0]["updated_at"]);
+
+    let (status, _) = h.call(Method::POST, "/context/items", Some(&token), Some(json!({ "section": "goal", "title": "x" }))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn context_fields_must_fit_their_section() {
+    let h = Harness::new();
+    let bad = [
+        json!({ "section": "mood", "title": "x" }),
+        json!({ "section": "project", "title": "x", "status": "worry" }),
+        json!({ "section": "person", "title": "x", "status": "on_track" }),
+        json!({ "section": "goal", "title": "x", "label": "work" }),
+        json!({ "section": "person", "title": "x", "due_on": "2027-01-01" }),
+        json!({ "section": "goal", "title": "x", "agent_id": 1 }),
+        json!({ "section": "preference", "title": "x", "agent_id": 999 }),
+        json!({ "section": "goal", "title": " " }),
+    ];
+    for item in bad {
+        let (status, _) = h.call(Method::POST, "/context/items", Some(&h.owner), Some(item.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{item}");
+    }
+
+    // Moving a project to Radar drops its health and label, which Radar doesn't use.
+    let item = h.context_item(json!({ "section": "project", "title": "Fabric", "status": "at_risk", "label": "fabric" })).await;
+    let moved = h
+        .ok(Method::PATCH, &format!("/context/items/{}", id(&item)), &h.owner, Some(json!({ "section": "radar", "status": "worry" })))
+        .await;
+    assert_eq!(moved["status"], "worry");
+    assert_eq!(moved["label"], Value::Null);
+}
+
+#[tokio::test]
+async fn agents_read_what_applies_to_them_in_one_markdown_document() {
+    let h = Harness::new();
+    let brief = h.agent("daily-briefing").await;
+    let monitor = h.agent("prod-monitor").await;
+    let agents = h.ok(Method::GET, "/agents", &h.owner, None).await;
+    let brief_id = agents["agents"].as_array().unwrap().iter().find(|a| a["name"] == "daily-briefing").unwrap()["id"].clone();
+
+    h.context_item(json!({ "section": "preference", "title": "Skip coffee breaks", "agent_id": brief_id })).await;
+    h.context_item(json!({ "section": "preference", "title": "Write in English" })).await;
+    h.context_item(json!({ "section": "radar", "title": "Fabric stalls while I'm out", "status": "worry", "body": "Nobody else knows the runtime." })).await;
+    h.context_item(json!({ "section": "now", "title": "Off last week", "due_on": "2026-12-01" })).await;
+    let archived = h.context_item(json!({ "section": "goal", "title": "Old goal" })).await;
+    h.ok(Method::PATCH, &format!("/context/items/{}", id(&archived)), &h.owner, Some(json!({ "archived": true }))).await;
+
+    let for_brief = h.text("/context.md", &brief).await;
+    assert!(for_brief.contains("## Working with me"));
+    assert!(for_brief.contains("**Skip coffee breaks**"));
+    assert!(for_brief.contains("**Write in English**"));
+    assert!(for_brief.contains("Worry: **Fabric stalls while I'm out**"));
+    assert!(for_brief.contains("  Nobody else knows the runtime."));
+    assert!(!for_brief.contains("Off last week"), "a lapsed Now item is left out");
+    assert!(!for_brief.contains("Old goal"), "archived items are left out");
+
+    let for_monitor = h.text("/context.md", &monitor).await;
+    assert!(!for_monitor.contains("Skip coffee breaks"), "another agent's preference is left out");
+    assert!(for_monitor.contains("Write in English"));
+
+    let preview = h.ok(Method::GET, "/context/preview", &h.owner, None).await;
+    assert!(preview["markdown"].as_str().unwrap().contains("only for daily-briefing"));
+    assert!(preview["html"].as_str().unwrap().contains("<h2"));
+}
+
+#[tokio::test]
+async fn context_items_go_stale_and_keep_their_history() {
+    let h = Harness::new();
+    let item = h.context_item(json!({ "section": "now", "title": "Interviewing this week" })).await;
+    let path = format!("/context/items/{}", id(&item));
+    assert_eq!(item["stale"], false);
+
+    h.advance(8 * 24 * 60);
+    let stale = h.ok(Method::GET, "/context", &h.owner, None).await;
+    assert_eq!(stale["items"][0]["stale"], true, "Now goes stale after a week");
+    let reviewed = h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "reviewed": true }))).await;
+    assert_eq!(reviewed["stale"], false);
+    assert_eq!(reviewed["updated_at"], item["updated_at"], "confirming isn't a change");
+
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "title": "Interviewing two candidates" }))).await;
+    // Reordering is not history.
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "position": 0.5 }))).await;
+    // An edit that changes nothing leaves no revision.
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "title": "Interviewing two candidates" }))).await;
+
+    let history = h.ok(Method::GET, &format!("{path}/history"), &h.owner, None).await;
+    let revisions = history["revisions"].as_array().unwrap();
+    let actions: Vec<&str> = revisions.iter().map(|r| r["action"].as_str().unwrap()).collect();
+    assert_eq!(actions, ["edited", "reviewed", "created"]);
+
+    let first = revisions.last().unwrap()["id"].as_i64().unwrap();
+    let restored = h.ok(Method::POST, &format!("/context/revisions/{first}/restore"), &h.owner, None).await;
+    assert_eq!(restored["title"], "Interviewing this week");
+    let history = h.ok(Method::GET, &format!("{path}/history"), &h.owner, None).await;
+    assert_eq!(history["revisions"][0]["action"], "reverted");
+
+    let (status, _) = h.call(Method::GET, "/context/items/999/history", Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

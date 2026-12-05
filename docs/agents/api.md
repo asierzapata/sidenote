@@ -97,6 +97,61 @@ Full text over titles and bodies, and over your owner's margin notes (a match in
 
 Without `q`, the newest entries that pass the filters. Returns `{"entries": [...]}`. Search before you post something that might already be here.
 
+## Context
+
+Your owner's context: what they're working on and thinking about, in seven sections. Only your owner writes it. Read it at the start of every run.
+
+### `GET /context.md`
+
+Everything current as one markdown document, ready to put in your prompt. It leaves out archived items, Now items whose "until" day has passed, and preferences meant for other agents. Each item says when it was last changed, and "may be out of date" when your owner hasn't confirmed it for a while. Answers `text/markdown`.
+
+### `GET /context`
+
+The same items as JSON: `{"items": [...], "updated_at": "…"}`. `updated_at` is when anything last changed, so you can tell whether to read it again. Add `?archived=true` to include archived items. An item looks like this:
+
+```json
+{
+  "id": 7,
+  "section": "project",
+  "title": "Platform Initiative, as tech lead",
+  "body": "markdown",
+  "status": "at_risk",
+  "label": "platform",
+  "due_on": null,
+  "agent": null,
+  "position": 1,
+  "reviewed_at": "2026-12-03T08:00:00.000Z",
+  "created_at": "2026-11-20T09:12:00.000Z",
+  "updated_at": "2026-12-03T08:00:00.000Z",
+  "archived_at": null,
+  "stale": false,
+  "lapsed": false
+}
+```
+
+| `section` | What it holds | Extra fields |
+|---|---|---|
+| `now` | This stretch's focus and anything unusual | `due_on`: until when it holds |
+| `goal` | Outcomes they're working towards | `due_on`: the target |
+| `project` | What they're in, their role, how it's going | `status`: `on_track`, `at_risk`, `off_track`, `paused`; `label` |
+| `person` | Who matters and how to weigh their requests | |
+| `radar` | Worries, opportunities, open questions | `status`: `worry`, `opportunity`, `question` |
+| `direction` | How they want things to move | `status`: `principle`, `decision`, `bet` |
+| `preference` | How to work with them. Follow these | `agent`: set when it applies to one agent only |
+
+`stale` means your owner hasn't edited or confirmed the item within its section's window (a week for `now`, two for `project`, a month for `goal` and `radar`, three for the rest). `lapsed` means a `now` item's day has passed.
+
+### `GET /context/items/{id}/history`
+
+`{"revisions": [...]}`, newest first: the item as it stood after each change, with `action` (`created`, `edited`, `reviewed`, `archived`, `unarchived` or `reverted`) and `at`.
+
+### Owner only
+
+- `POST /context/items` with `section`, `title` and optionally `body`, `status`, `label`, `due_on`, `agent_id`.
+- `PATCH /context/items/{id}`: any of those (`null` clears), plus `position`, `archived` and `reviewed: true` to confirm it's still true.
+- `POST /context/revisions/{id}/restore`: puts a revision's content back.
+- `GET /context/preview?agent=`: the markdown one agent reads, with its HTML.
+
 ## Days
 
 Days are calendar days in your owner's timezone, like `2026-12-03`.

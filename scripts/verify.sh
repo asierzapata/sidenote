@@ -108,6 +108,10 @@ elif [ "$smoke" = 1 ]; then
     expect api-labels          200 /api/v1/labels
     expect api-agents          200 /api/v1/agents 'daily-brief'
     expect api-docs            200 /api/v1/docs/api.md
+    expect api-context         200 /api/v1/context '"section"'
+    expect api-context-md      200 /api/v1/context.md '## Working with me'
+    expect api-context-preview 200 /api/v1/context/preview '"html"'
+    expect web-context-route   200 /context '<div id="root">'
 
     id="$(curl -s -H "authorization: Bearer $key" "$base/api/v1/entries" | grep -o '"id":[0-9]*' | head -n 1 | cut -d: -f2)"
     if [ -n "$id" ]; then

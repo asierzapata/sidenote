@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Agent, Entry, Label } from '../lib/api'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
 import { useHome, useLabels, useSearch } from '../lib/queries'
-import { AgentsIcon, Calendar, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
+import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
 
 type Props = {
   open: boolean
@@ -61,6 +61,14 @@ const ACTIONS: Action[] = [
     keywords: ['ledger', 'calendar', 'history', 'journal'],
     icon: <Calendar size={14} />,
     destination: '/days',
+  },
+  {
+    id: 'context',
+    title: 'Context',
+    description: 'What you’re working on and thinking about, for your agents.',
+    keywords: ['priorities', 'goals', 'projects', 'focus', 'worries', 'direction', 'preferences'],
+    icon: <CompassIcon size={14} />,
+    destination: '/context',
   },
   {
     id: 'agents',
@@ -198,6 +206,8 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
         return navigate({ to: '/' })
       case 'days':
         return navigate({ to: '/days' })
+      case 'context':
+        return navigate({ to: '/context' })
       case 'agents':
         return navigate({ to: '/agents' })
       case 'search':

@@ -29,6 +29,8 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **History.** Every change to an entry becomes an event with the actor, the action and the fields before and after. The timeline is these events. Revert applies an event's "before" as a new change by me.
 
+**Context.** What I'm working on and thinking about, kept for my agents: my focus now, goals, projects (with health and a label), people, what's on my radar (worries, opportunities, open questions), the direction I want things to go, and how agents should work with me. Only I write it; every agent reads it on every run (`GET /context.md`) and uses it to decide what matters. Items go stale if I don't confirm them, and every change keeps a revision. The research and reasoning are in [context.md](context.md).
+
 **Day.** The way I navigate time. A past day shows what happened (its events). A future day shows what's due (tasks and snoozed entries coming back). Today is Home.
 
 ## Screens
@@ -44,6 +46,8 @@ The clickable mock is the reference for all of this: https://claude.ai/artifact/
 **Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history at the bottom with Revert on each change. If an agent edited it since I read it, a bar says so and "Show changes" opens the history with each edit's before and after. (Highlighting the diff inside the body is a later improvement.)
 
 **Agents.** One list: monogram in the agent's colour, name, what it does and when it runs, last seen. A missed run shows in amber ("Missed 07:00 · last seen yesterday"). Create an agent (name, colour, optional expected interval), see its token once with a "Copy agent instructions" prompt that sets the agent up (the server writes it, so every client hands out the same one), rotate or revoke it.
+
+**Context.** The Roster layout: seven sections down a hairline list, from what changes fastest (Now) to what changes slowest (Working with me), each item's health, kind, date or age in the gutter and "Stale" in amber when it needs a look. The inspector edits in place, confirms "Still true", reorders, archives and shows the item's history with Restore. "As agents read it" shows the exact markdown an agent gets, for every agent or one of them.
 
 **Search.** Full text over entries and margin notes, filterable by label, kind and author.
 
@@ -250,6 +254,9 @@ GET    /calendar?month=2026-12&label=   → { days: { "2026-12-03": { happened, 
 GET    /search?q=&kind=&label=&author=
 GET    /agents   POST /agents   PATCH /agents/:id   POST /agents/:id/rotate   DELETE /agents/:id   owner
 GET    /labels   PATCH /labels/:id   POST /labels/:id/merge            owner (GET for both)
+GET    /context   GET /context.md   GET /context/items/:id/history     owner and agents
+POST   /context/items   PATCH /context/items/:id                      owner
+POST   /context/revisions/:id/restore   GET /context/preview?agent=    owner
 POST   /push/subscriptions   DELETE /push/subscriptions/:id            owner
 GET    /push/vapid-key                                                owner
 GET    /docs/filing.md   GET /docs/api.md                              no token

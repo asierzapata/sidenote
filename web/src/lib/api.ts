@@ -180,3 +180,57 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 export function checkKey(key: string) {
   return request<Me>('GET', '/me', key)
 }
+
+/** Context: what I'm thinking, kept for my agents. Mirrors src/context.rs. */
+export type ContextSection = 'now' | 'goal' | 'project' | 'person' | 'radar' | 'direction' | 'preference'
+
+export interface AgentRef {
+  id: number
+  name: string
+  color: string
+}
+
+export interface ContextItem {
+  id: number
+  section: ContextSection
+  title: string
+  body: string
+  /** Health for projects, kind for radar and direction. */
+  status: string | null
+  label: string | null
+  /** "Until" for Now, the target for a goal. */
+  due_on: string | null
+  /** Set on a preference that applies to one agent only. */
+  agent: AgentRef | null
+  position: number
+  reviewed_at: string
+  created_at: string
+  updated_at: string
+  archived_at: string | null
+  stale: boolean
+  lapsed: boolean
+}
+
+export interface ContextRevision {
+  id: number
+  item_id: number
+  action: 'created' | 'edited' | 'reviewed' | 'archived' | 'unarchived' | 'reverted'
+  section: ContextSection
+  title: string
+  body: string
+  status: string | null
+  label: string | null
+  due_on: string | null
+  agent: AgentRef | null
+  at: string
+}
+
+export interface ContextInput {
+  section: ContextSection
+  title: string
+  body: string
+  status: string | null
+  label: string | null
+  due_on: string | null
+  agent_id: number | null
+}

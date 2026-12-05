@@ -51,6 +51,13 @@ export const Desk = ({ size = 16 }: { size?: number }) => (
   </svg>
 )
 
+export const CompassIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="m15.2 8.8-1.9 4.5-4.5 1.9 1.9-4.5z" />
+  </svg>
+)
+
 export const AgentsIcon = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}>
     <circle cx="9" cy="8.5" r="3" />

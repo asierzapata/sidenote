@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
+import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -14,6 +14,9 @@ export const keys = {
   months: ['month'] as const,
   search: (q: SearchParams) => ['search', q] as const,
   labels: ['labels'] as const,
+  context: ['context'] as const,
+  contextHistory: (id: number) => ['context', 'history', id] as const,
+  contextPreview: (agent: number | null) => ['context', 'preview', agent] as const,
 }
 
 export interface SearchParams {
@@ -252,5 +255,45 @@ export function useAgentAction() {
       client.invalidateQueries({ queryKey: keys.agents })
       client.invalidateQueries({ queryKey: keys.home })
     },
+  })
+}
+
+export const useContextItems = (archived: boolean) =>
+  useQuery({
+    queryKey: [...keys.context, 'items', archived],
+    queryFn: () =>
+      api<{ items: ContextItem[]; updated_at: string | null }>('GET', `/context${archived ? '?archived=true' : ''}`),
+  })
+
+export const useContextHistory = (id: number) =>
+  useQuery({
+    queryKey: keys.contextHistory(id),
+    queryFn: async () => (await api<{ revisions: ContextRevision[] }>('GET', `/context/items/${id}/history`)).revisions,
+  })
+
+/** The markdown every agent (or one agent) reads, rendered. */
+export const useContextPreview = (agent: number | null, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.contextPreview(agent),
+    enabled,
+    queryFn: () => api<{ markdown: string; html: string }>('GET', `/context/preview${agent ? `?agent=${agent}` : ''}`),
+  })
+
+export type ContextAction =
+  | { kind: 'create'; input: ContextInput }
+  | { kind: 'patch'; id: number; patch: Partial<ContextInput> & { position?: number; archived?: boolean; reviewed?: boolean } }
+  | { kind: 'restore'; revision: number }
+
+/** Every Context change refetches the list, the open item's history and the preview. */
+export function useContextAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (a: ContextAction) =>
+      a.kind === 'create'
+        ? api<ContextItem>('POST', '/context/items', a.input)
+        : a.kind === 'patch'
+          ? api<ContextItem>('PATCH', `/context/items/${a.id}`, a.patch)
+          : api<ContextItem>('POST', `/context/revisions/${a.revision}/restore`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.context }),
   })
 }

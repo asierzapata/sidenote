@@ -139,3 +139,35 @@ const brief = await api(owner, 'GET', `/entries/${briefs[0].id}`)
 if (brief.notes.length === 0) {
   await api(owner, 'POST', `/entries/${brief.id}/notes`, { body: 'Ask Lena whether section 3 still applies after the CDN change.' })
 }
+
+// Context: what I'm thinking, once per title.
+const { agents: live } = await api(owner, 'GET', '/agents')
+const briefId = live.find((a) => a.name === 'daily-brief')?.id
+const context = [
+  { section: 'now', title: 'Skyframe beta goes to the first ten teams on Thursday', due_on: inDays(5),
+    body: 'Anything that touches onboarding or the export flow matters more than usual this week.' },
+  { section: 'now', title: 'Out Friday afternoon', due_on: inDays(6) },
+  { section: 'goal', title: 'Skyframe in front of 50 teams by the end of January', due_on: inDays(55),
+    body: 'Measured by teams that export at least once a week, not signups.' },
+  { section: 'goal', title: 'Hand the caching work to Lena so it runs without me' },
+  { section: 'project', title: 'Skyframe beta, as tech lead', status: 'at_risk', label: 'skyframe',
+    body: 'The export flow is the risk: two bugs from the last cohort are still open.' },
+  { section: 'project', title: 'Caching RFC, reviewing for Lena', status: 'on_track', label: 'work' },
+  { section: 'person', title: 'Lena: her reviews and questions come first',
+    body: 'She is taking over caching. Unblocking her is worth more than my own tasks.' },
+  { section: 'radar', title: 'Export bugs could sink the beta’s first impression', status: 'worry' },
+  { section: 'radar', title: 'The brief could open the PRs it mentions straight in review', status: 'opportunity' },
+  { section: 'radar', title: 'Do we keep two renderers through Q1?', status: 'question' },
+  { section: 'direction', title: 'New UI goes into components, never the legacy views', status: 'principle',
+    body: 'If a change needs a legacy view, it moves that view to components first.' },
+  { section: 'direction', title: 'No new endpoints in the monolith', status: 'decision' },
+  { section: 'preference', title: 'Skip coffee breaks and optional all-hands in the brief', agent_id: briefId },
+  { section: 'preference', title: 'Put design sessions and talks I give first' },
+  { section: 'preference', title: 'Write in English, short sentences, the conclusion first' },
+]
+const { items: ownContext } = await api(owner, 'GET', '/context?archived=true')
+for (const item of context) {
+  if (ownContext.some((i) => i.title === item.title)) continue
+  const saved = await api(owner, 'POST', '/context/items', item)
+  console.log(`context ${saved.section}: ${saved.title}`)
+}

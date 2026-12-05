@@ -1,0 +1,395 @@
+/* Context ("Roster" master-detail like Agents: sections down a hairline list, inspector on
+ * the right). Reuses the ag-* Roster classes; only what differs lives here. */
+
+/* ---- Sections ---------------------------------------------------------------- */
+
+.cx-section + .cx-section {
+  border-top: 1px solid var(--color-hairline-strong);
+}
+
+.cx-sec-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 18px 8px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.cx-sec-title {
+  margin: 0;
+  flex-shrink: 0;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+
+.cx-sec-hint {
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--color-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-sec-add {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* An empty section is one quiet line that shows the kind of thing that belongs there. */
+.cx-blank {
+  width: 100%;
+  height: auto;
+  padding: 12px 18px 12px 102px;
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline);
+  border-radius: 0;
+  background: transparent;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  font-size: 13.5px;
+  line-height: 19px;
+  color: var(--color-text-tertiary);
+}
+
+.cx-blank-eg {
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  margin-right: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cx-blank:hover {
+    color: var(--color-text-secondary);
+    background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+  }
+}
+
+/* ---- Rows -------------------------------------------------------------------- */
+
+.cx-row {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+.cx-row[data-dim] .cx-row-title,
+.cx-row[data-dim] .cx-row-sub {
+  color: var(--color-text-tertiary);
+}
+
+.cx-gutter[data-tone='strong'],
+.cx-inline-gutter[data-tone='strong'] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Titles wrap to two lines: the line itself is the content. */
+.cx-row-title {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--color-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cx-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cx-row-excerpt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Amber means "needs you": a stale line needs a look, like an agent that missed its run. */
+.cx-stale {
+  flex-shrink: 0;
+  font: 600 11px/16px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: var(--type-label-tracking);
+  color: var(--color-needs);
+}
+
+.cx-agent {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 12px/16px var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
+.cx-archived .cx-sec-title {
+  color: var(--color-text-tertiary);
+}
+
+/* ---- Inspector --------------------------------------------------------------- */
+
+.cx-pane-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cx-pane-when {
+  font: 500 12px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-notice {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline-strong);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+
+.cx-form {
+  gap: 14px;
+}
+
+.ag-input.cx-title-input {
+  height: auto;
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 14.5px;
+  line-height: 20px;
+  font-weight: 600;
+  resize: none;
+}
+
+.ag-input.cx-body-input {
+  height: auto;
+  min-height: 72px;
+  padding: 8px 10px;
+  line-height: 19px;
+  resize: none;
+}
+
+.ag-input.cx-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-status-seg {
+  display: grid;
+  width: 100%;
+}
+
+.cx-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.cx-review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cx-review-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cx-review-head {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cx-review[data-stale] .cx-review-head {
+  color: var(--color-needs);
+}
+
+.cx-review-sub {
+  font: 500 12px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.cx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cx-archive {
+  margin-left: auto;
+}
+
+.cx-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cx-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cx-history-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.cx-history-when {
+  font: 500 12px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cx-history-what {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cx-history-action {
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.cx-history-title {
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cx-history-more {
+  align-self: flex-start;
+}
+
+/* ---- As agents read it ------------------------------------------------------- */
+
+.cx-preview {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cx-preview-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-surface-slip);
+}
+
+.cx-preview-picker {
+  width: 200px;
+}
+
+.cx-preview-help {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--color-text-tertiary);
+}
+
+.cx-preview-help code {
+  font: 500 12px/16px var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
+.cx-preview-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 24px 96px;
+}
+
+.cx-preview-prose {
+  max-width: 68ch;
+  margin: 0 auto;
+}
+
+/* The drawer's title already names the section. */
+.ag-mobile-drawer .cx-pane-meta .ag-eyebrow {
+  display: none;
+}
+
+/* ---- Narrow ------------------------------------------------------------------ */
+
+@media (max-width: 820px) {
+  .cx-sec-head {
+    padding: 14px 16px 8px;
+  }
+
+  .cx-sec-hint {
+    display: none;
+  }
+
+  .cx-blank {
+    padding: 12px 16px;
+  }
+
+  .cx-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-row .ag-row-top {
+    align-items: flex-start;
+  }
+
+  .cx-preview-bar {
+    padding: 10px 16px;
+  }
+
+  .cx-preview-picker {
+    flex: 1 1 160px;
+    width: auto;
+  }
+
+  .cx-preview-help {
+    display: none;
+  }
+
+  .cx-preview-scroll {
+    padding: 20px 16px calc(120px + env(safe-area-inset-bottom));
+  }
+}

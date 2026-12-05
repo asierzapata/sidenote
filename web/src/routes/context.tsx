@@ -1,0 +1,943 @@
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Separator } from '@ui-sdk/react/separator'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { useEffect, useMemo, useState } from 'react'
+
+import { Check, Close, Plus } from '../components/Icons'
+import { Prose } from '../components/Prose'
+import { useToast } from '../components/Toast'
+import type { Agent, ContextInput, ContextItem, ContextRevision, ContextSection } from '../lib/api'
+import { ago, dayDate, due, formatCount, relativeDay, shortDate, when } from '../lib/format'
+import { useKeys } from '../lib/keyboard'
+import {
+  useAgents,
+  useContextAction,
+  useContextHistory,
+  useContextItems,
+  useContextPreview,
+  useLabels,
+} from '../lib/queries'
+
+export const Route = createFileRoute('/context')({ component: ContextScreen })
+
+interface SectionSpec {
+  id: ContextSection
+  title: string
+  /** One line under the heading: what goes here. */
+  hint: string
+  /** A placeholder that shows the kind of line that belongs here. */
+  example: string
+  statuses?: { value: string; label: string; short: string }[]
+  date?: 'Until' | 'Target'
+  label?: boolean
+  agent?: boolean
+}
+
+/** Same order as the server's: what changes fastest first. */
+const SECTIONS: SectionSpec[] = [
+  {
+    id: 'now',
+    title: 'Now',
+    hint: 'What this stretch is about, and anything unusual',
+    example: 'Projections demo on Thursday',
+    date: 'Until',
+  },
+  {
+    id: 'goal',
+    title: 'Goals',
+    hint: 'Outcomes you’re working towards',
+    example: 'Ship Projections before leave in February',
+    date: 'Target',
+  },
+  {
+    id: 'project',
+    title: 'Projects',
+    hint: 'What you’re in, your role, how it’s going',
+    example: 'Platform Initiative · tech lead',
+    label: true,
+    statuses: [
+      { value: 'on_track', label: 'On track', short: 'on track' },
+      { value: 'at_risk', label: 'At risk', short: 'at risk' },
+      { value: 'off_track', label: 'Off track', short: 'off track' },
+      { value: 'paused', label: 'Paused', short: 'paused' },
+    ],
+  },
+  {
+    id: 'person',
+    title: 'People',
+    hint: 'Who matters, and how to weigh their requests',
+    example: 'Albert and Thais: their requests come first',
+  },
+  {
+    id: 'radar',
+    title: 'Radar',
+    hint: 'Worries, opportunities, questions still open',
+    example: 'Fabric’s migration stalls while I’m out',
+    statuses: [
+      { value: 'worry', label: 'Worry', short: 'worry' },
+      { value: 'opportunity', label: 'Opportunity', short: 'opportunity' },
+      { value: 'question', label: 'Question', short: 'question' },
+    ],
+  },
+  {
+    id: 'direction',
+    title: 'Direction',
+    hint: 'How you want things to move: principles, decisions, bets',
+    example: 'New UI goes into components, never legacy views',
+    statuses: [
+      { value: 'principle', label: 'Principle', short: 'principle' },
+      { value: 'decision', label: 'Decision', short: 'decision' },
+      { value: 'bet', label: 'Bet', short: 'bet' },
+    ],
+  },
+  {
+    id: 'preference',
+    title: 'Working with me',
+    hint: 'How agents should work with you. They follow these',
+    example: 'Skip coffee breaks in the brief',
+    agent: true,
+  },
+]
+
+const spec = (id: ContextSection) => SECTIONS.find((s) => s.id === id)!
+
+const NO_LABEL = '__none__'
+const ALL_AGENTS = '__all__'
+
+function emptyInput(section: ContextSection): ContextInput {
+  return { section, title: '', body: '', status: null, label: null, due_on: null, agent_id: null }
+}
+
+function inputOf(item: ContextItem): ContextInput {
+  return {
+    section: item.section,
+    title: item.title,
+    body: item.body,
+    status: item.status,
+    label: item.label,
+    due_on: item.due_on,
+    agent_id: item.agent?.id ?? null,
+  }
+}
+
+/** Drops fields the section doesn't use, so a section change never sends something invalid. */
+function fitSection(input: ContextInput): ContextInput {
+  const s = spec(input.section)
+  return {
+    ...input,
+    status: s.statuses?.some((o) => o.value === input.status) ? input.status : null,
+    label: s.label ? input.label : null,
+    due_on: s.date ? input.due_on : null,
+    agent_id: s.agent ? input.agent_id : null,
+  }
+}
+
+function sameInput(a: ContextInput, b: ContextInput) {
+  return (
+    a.section === b.section &&
+    a.title.trim() === b.title.trim() &&
+    a.body === b.body &&
+    a.status === b.status &&
+    a.label === b.label &&
+    a.due_on === b.due_on &&
+    a.agent_id === b.agent_id
+  )
+}
+
+function compactAgo(iso: string) {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+  if (days < 1) return 'new'
+  if (days < 14) return `${days}d`
+  if (days < 70) return `${Math.floor(days / 7)}w`
+  return `${Math.floor(days / 30)}mo`
+}
+
+/** The left gutter: the one fact that matters most for the item's section. */
+function gutter(item: ContextItem): { text: string; tone?: 'strong' | 'needs' } {
+  if (item.archived_at) return { text: 'archived' }
+  if (item.lapsed) return { text: 'lapsed' }
+  const s = spec(item.section)
+  if (s.statuses && item.status) {
+    const short = s.statuses.find((o) => o.value === item.status)?.short ?? item.status
+    return { text: short, tone: item.status === 'at_risk' || item.status === 'off_track' ? 'strong' : undefined }
+  }
+  if (item.due_on && s.date === 'Until') return { text: `til ${relativeDay(dayDate(item.due_on))}` }
+  if (item.due_on && s.date === 'Target') {
+    const d = due(item.due_on)
+    return { text: d.late ? 'overdue' : shortDate(item.due_on).split(', ')[1]!, tone: d.late ? 'strong' : undefined }
+  }
+  return { text: compactAgo(item.updated_at) }
+}
+
+function excerpt(body: string) {
+  const line = body
+    .split('\n')
+    .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+    .find(Boolean)
+  return line ?? ''
+}
+
+function ContextScreen() {
+  const { data, isPending, error } = useContextItems(true)
+  const { data: agents = [] } = useAgents()
+  const action = useContextAction()
+  const toast = useToast()
+
+  const [view, setView] = useState<'sheet' | 'agents'>('sheet')
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [creating, setCreating] = useState<ContextSection | null>(null)
+  const [showArchived, setShowArchived] = useState(false)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 820px)')
+    const onChange = () => {
+      setIsMobile(mq.matches)
+      if (!mq.matches) setDrawerOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const all = data?.items ?? []
+  const live = useMemo(() => all.filter((i) => !i.archived_at), [all])
+  const archived = useMemo(() => all.filter((i) => i.archived_at), [all])
+  const staleCount = useMemo(() => live.filter((i) => i.stale && !i.lapsed).length, [live])
+  // Keyboard order: sections top to bottom, then archived when shown.
+  const ordered = useMemo(() => (showArchived ? [...live, ...archived] : live), [live, archived, showArchived])
+  const selected = useMemo(
+    () => ordered.find((i) => i.id === selectedId) ?? (creating ? null : ordered[0] ?? null),
+    [ordered, selectedId, creating],
+  )
+
+  function select(item: ContextItem) {
+    setCreating(null)
+    setSelectedId(item.id)
+    if (isMobile) setDrawerOpen(true)
+  }
+
+  function openCreate(section: ContextSection) {
+    setView('sheet')
+    setCreating(section)
+    if (isMobile) setDrawerOpen(true)
+  }
+
+  useKeys({
+    j: () => {
+      if (view !== 'sheet' || ordered.length === 0) return
+      const idx = selected ? ordered.findIndex((i) => i.id === selected.id) : -1
+      const next = ordered[Math.min(ordered.length - 1, idx + 1)]
+      if (next) select(next)
+    },
+    k: () => {
+      if (view !== 'sheet' || ordered.length === 0) return
+      const idx = selected ? ordered.findIndex((i) => i.id === selected.id) : 0
+      const prev = ordered[Math.max(0, idx - 1)]
+      if (prev) select(prev)
+    },
+    n: () => openCreate(selected?.section ?? 'now'),
+  })
+
+  if (isPending) return <main className="lg-loading" aria-busy="true" />
+  if (error) {
+    return (
+      <main className="ag-error">
+        <p className="quiet">{error.message}</p>
+      </main>
+    )
+  }
+
+  /** Swaps an item with its neighbour in the same section. */
+  function move(item: ContextItem, dir: -1 | 1) {
+    const siblings = live.filter((i) => i.section === item.section)
+    const idx = siblings.findIndex((i) => i.id === item.id)
+    const other = siblings[idx + dir]
+    if (!other) return
+    action.mutate({ kind: 'patch', id: item.id, patch: { position: other.position } })
+    action.mutate({ kind: 'patch', id: other.id, patch: { position: item.position } })
+  }
+
+  const pane = creating ? (
+    <ItemForm
+      key={`new-${creating}`}
+      mode="create"
+      initial={emptyInput(creating)}
+      agents={agents}
+      autoFocus={!isMobile}
+      busy={action.isPending}
+      onCancel={live.length > 0 ? () => setCreating(null) : undefined}
+      onSubmit={(input) =>
+        action.mutate(
+          { kind: 'create', input },
+          {
+            onSuccess: (item) => {
+              setCreating(null)
+              setSelectedId(item.id)
+              toast({ message: `Added to ${spec(item.section).title}` })
+            },
+            onError: (err) => toast({ message: err.message }),
+          },
+        )
+      }
+    />
+  ) : selected ? (
+    <ItemInspector
+      key={selected.id}
+      item={selected}
+      agents={agents}
+      busy={action.isPending}
+      canMoveUp={live.filter((i) => i.section === selected.section)[0]?.id !== selected.id}
+      canMoveDown={live.filter((i) => i.section === selected.section).at(-1)?.id !== selected.id}
+      onMove={(dir) => move(selected, dir)}
+      onPatch={(patch, message) =>
+        action.mutate(
+          { kind: 'patch', id: selected.id, patch },
+          {
+            onSuccess: () => message && toast({ message }),
+            onError: (err) => toast({ message: err.message }),
+          },
+        )
+      }
+      onRestore={(revision) =>
+        action.mutate(
+          { kind: 'restore', revision },
+          {
+            onSuccess: () => toast({ message: 'Restored that version' }),
+            onError: (err) => toast({ message: err.message }),
+          },
+        )
+      }
+    />
+  ) : (
+    <div className="ag-pane-empty">
+      <span className="ag-eyebrow">Context</span>
+      <p className="ag-pane-lede">
+        Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses
+        it to decide what matters.
+      </p>
+      <Button className="pill pill-small pill-primary" onClick={() => openCreate('now')}>
+        <Plus size={13} />
+        <span>Start with Now</span>
+      </Button>
+    </div>
+  )
+
+  const viewSwitch = (className: string, itemClass: string, indClass: string) => (
+    <SegmentedControl
+      aria-label="View"
+      className={className}
+      value={view}
+      onValueChange={(v) => {
+        if (v === 'sheet' || v === 'agents') setView(v)
+      }}
+    >
+      <SegmentedControlIndicator className={indClass} />
+      <SegmentedControlItem value="sheet" className={itemClass}>
+        Sheet
+      </SegmentedControlItem>
+      <SegmentedControlItem value="agents" className={itemClass}>
+        As agents read it
+      </SegmentedControlItem>
+    </SegmentedControl>
+  )
+
+  return (
+    <main className="ag-root cx-root">
+      <header className="lg-bar ag-bar">
+        <div className="lg-bar-left ag-bar-left">
+          <h1 className="lg-title">Context</h1>
+          <span className="ag-bar-meta">
+            {data?.updated_at ? `Changed ${ago(data.updated_at)}` : 'Nothing written yet'}
+            {staleCount > 0 ? ` · ${formatCount(staleCount)} to review` : ''}
+          </span>
+        </div>
+        <div className="lg-bar-right ag-bar-actions">
+          {viewSwitch('ag-seg ag-desktop-filter', 'ag-seg-item', 'ag-seg-ind')}
+          <Button className="pill pill-small pill-primary ag-new-btn" onClick={() => openCreate(selected?.section ?? 'now')}>
+            <Plus size={13} />
+            <span>New</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="lg-mobile-switch-wrap">
+        {viewSwitch('lg-mobile-switch', 'lg-mobile-switch-item', 'lg-mobile-switch-ind')}
+      </div>
+
+      {view === 'agents' ? (
+        <AgentsPreview agents={agents} />
+      ) : (
+        <div className="ag-split">
+          <section className="ag-list-pane" aria-label="Context">
+            {SECTIONS.map((s) => {
+              const items = live.filter((i) => i.section === s.id)
+              return (
+                <section key={s.id} className="cx-section" aria-labelledby={`cx-${s.id}`}>
+                  <header className="cx-sec-head">
+                    <h2 id={`cx-${s.id}`} className="cx-sec-title">
+                      {s.title}
+                    </h2>
+                    <span className="cx-sec-hint">{s.hint}</span>
+                    <Button className="ag-text-btn cx-sec-add" aria-label={`Add to ${s.title}`} onClick={() => openCreate(s.id)}>
+                      <Plus size={12} />
+                      <span>Add</span>
+                    </Button>
+                  </header>
+                  {items.length === 0 ? (
+                    <Button className="cx-blank" onClick={() => openCreate(s.id)}>
+                      <span className="cx-blank-eg">e.g.</span> {s.example}
+                    </Button>
+                  ) : (
+                    <ul className="ag-rows">
+                      {items.map((item) => (
+                        <Row
+                          key={item.id}
+                          item={item}
+                          selected={!creating && selected?.id === item.id}
+                          onSelect={() => select(item)}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })}
+
+            {archived.length > 0 && (
+              <section className="cx-section cx-archived" aria-label="Archived">
+                <header className="cx-sec-head">
+                  <h2 className="cx-sec-title">Archived</h2>
+                  <span className="cx-sec-hint">Done or no longer true. Agents don’t read these</span>
+                  <Button className="ag-text-btn cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
+                    {showArchived ? 'Hide' : `Show ${formatCount(archived.length)}`}
+                  </Button>
+                </header>
+                {showArchived && (
+                  <ul className="ag-rows">
+                    {archived.map((item) => (
+                      <Row
+                        key={item.id}
+                        item={item}
+                        selected={!creating && selected?.id === item.id}
+                        onSelect={() => select(item)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+          </section>
+
+          <aside className="ag-inspector" aria-label="Context item">
+            {pane}
+          </aside>
+        </div>
+      )}
+
+      {isMobile && (
+        <Drawer
+          side="bottom"
+          open={drawerOpen}
+          onOpenChange={(open) => {
+            setDrawerOpen(open)
+            if (!open) setCreating(null)
+          }}
+        >
+          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerContent initialFocus="content" className="ag-mobile-drawer">
+            <div className="ag-drawer-head">
+              <DrawerTitle className="ag-drawer-title">
+                {creating ? `Add to ${spec(creating).title}` : selected ? spec(selected.section).title : 'Context'}
+              </DrawerTitle>
+              <DrawerDescription className="visually-hidden">Edit what your agents know about your work</DrawerDescription>
+              <DrawerClose className="icon-btn" aria-label="Close">
+                <Close size={15} />
+              </DrawerClose>
+            </div>
+            <div className="ag-drawer-body">{pane}</div>
+          </DrawerContent>
+        </Drawer>
+      )}
+    </main>
+  )
+}
+
+function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolean; onSelect: () => void }) {
+  const g = gutter(item)
+  const sub = [
+    item.label ? `#${item.label}` : null,
+    excerpt(item.body) || null,
+  ].filter(Boolean)
+  const flagged = item.stale && !item.lapsed && !item.archived_at
+  return (
+    <li className="ag-row-wrap">
+      <Button
+        className="ag-row cx-row"
+        data-selected={selected || undefined}
+        data-dim={item.lapsed || item.archived_at ? '' : undefined}
+        onClick={onSelect}
+      >
+        <span className="ag-gutter-time cx-gutter" data-tone={g.tone}>
+          {g.text}
+        </span>
+        <span className="ag-row-body">
+          <span className="ag-row-top">
+            <span className="cx-row-title" dir="auto">
+              {item.title}
+            </span>
+            <span className="ag-inline-seen cx-inline-gutter" data-tone={g.tone}>
+              {g.text}
+            </span>
+          </span>
+          {(sub.length > 0 || item.agent || flagged) && (
+            <span className="ag-row-sub cx-row-sub">
+              {flagged && <span className="cx-stale">Stale</span>}
+              {item.agent && (
+                <span className="cx-agent">
+                  <span className="dot" style={{ background: item.agent.color }} aria-hidden="true" />
+                  only {item.agent.name}
+                </span>
+              )}
+              {sub.length > 0 && <span className="cx-row-excerpt">{sub.join(' · ')}</span>}
+            </span>
+          )}
+        </span>
+      </Button>
+    </li>
+  )
+}
+
+function ItemInspector({
+  item,
+  agents,
+  busy,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+  onPatch,
+  onRestore,
+}: {
+  item: ContextItem
+  agents: Agent[]
+  busy: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onMove: (dir: -1 | 1) => void
+  onPatch: (patch: Partial<ContextInput> & { archived?: boolean; reviewed?: boolean }, message?: string) => void
+  onRestore: (revision: number) => void
+}) {
+  const s = spec(item.section)
+  return (
+    <div className="ag-pane-section">
+      <div className="cx-pane-meta">
+        <span className="ag-eyebrow">{s.title}</span>
+        <span className="cx-pane-when">
+          {item.archived_at ? `Archived ${ago(item.archived_at)}` : `Changed ${ago(item.updated_at)}`}
+        </span>
+      </div>
+
+      {item.lapsed && !item.archived_at && (
+        <p className="cx-notice">
+          Its “until” day has passed, so agents no longer read it. Archive it, or move the date if it still holds.
+        </p>
+      )}
+
+      <ItemForm
+        mode="edit"
+        initial={inputOf(item)}
+        agents={agents}
+        busy={busy}
+        onSubmit={(input) => onPatch(input, 'Saved')}
+      />
+
+      <Separator className="lg-sep" />
+
+      {!item.archived_at && (
+        <div className="cx-review" data-stale={item.stale || undefined}>
+          <div className="cx-review-text">
+            <span className="cx-review-head">{item.stale ? 'Is this still true?' : 'Up to date'}</span>
+            <span className="cx-review-sub">Confirmed {ago(item.reviewed_at)}</span>
+          </div>
+          <Button
+            className="pill pill-small"
+            disabled={busy}
+            onClick={() => onPatch({ reviewed: true }, 'Marked as still true')}
+          >
+            <Check size={12} />
+            <span>Still true</span>
+          </Button>
+        </div>
+      )}
+
+      <div className="cx-actions">
+        {!item.archived_at && (
+          <>
+            <Button className="pill pill-quiet pill-small" disabled={!canMoveUp || busy} onClick={() => onMove(-1)}>
+              Move up
+            </Button>
+            <Button className="pill pill-quiet pill-small" disabled={!canMoveDown || busy} onClick={() => onMove(1)}>
+              Move down
+            </Button>
+          </>
+        )}
+        <Button
+          className="pill pill-quiet pill-small cx-archive"
+          disabled={busy}
+          onClick={() =>
+            onPatch(
+              { archived: !item.archived_at },
+              item.archived_at ? `Back in ${s.title}` : 'Archived. Agents won’t read it',
+            )
+          }
+        >
+          {item.archived_at ? 'Unarchive' : 'Archive'}
+        </Button>
+      </div>
+
+      <Separator className="lg-sep" />
+
+      <History item={item} onRestore={onRestore} busy={busy} />
+    </div>
+  )
+}
+
+const ACTION_WORDS: Record<ContextRevision['action'], string> = {
+  created: 'Written',
+  edited: 'Edited',
+  reviewed: 'Confirmed',
+  archived: 'Archived',
+  unarchived: 'Unarchived',
+  reverted: 'Restored',
+}
+
+function History({ item, onRestore, busy }: { item: ContextItem; onRestore: (id: number) => void; busy: boolean }) {
+  const { data: revisions = [] } = useContextHistory(item.id)
+  const [all, setAll] = useState(false)
+  // The newest revision with content is what the item says now; older ones can be restored.
+  const currentId = revisions.find((r) => r.action !== 'reviewed' && r.action !== 'archived' && r.action !== 'unarchived')?.id
+  const shown = all ? revisions : revisions.slice(0, 5)
+  if (revisions.length === 0) return null
+  return (
+    <section className="cx-history" aria-label="History">
+      <span className="ag-eyebrow">History</span>
+      <ol className="cx-history-list">
+        {shown.map((r) => {
+          const restorable =
+            r.id !== currentId && r.action !== 'reviewed' && r.action !== 'archived' && r.action !== 'unarchived'
+          const changed = restorable && r.title !== item.title
+          return (
+            <li key={r.id} className="cx-history-row">
+              <span className="cx-history-when">{when(r.at)}</span>
+              <span className="cx-history-what">
+                <span className="cx-history-action">{ACTION_WORDS[r.action]}</span>
+                {changed && (
+                  <span className="cx-history-title" dir="auto">
+                    “{r.title}”
+                  </span>
+                )}
+              </span>
+              {restorable && (
+                <Button className="ag-text-btn" disabled={busy} onClick={() => onRestore(r.id)}>
+                  Restore
+                </Button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {revisions.length > 5 && (
+        <Button className="ag-text-btn cx-history-more" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show less' : `Show all ${formatCount(revisions.length)}`}
+        </Button>
+      )}
+    </section>
+  )
+}
+
+function ItemForm({
+  mode,
+  initial,
+  agents,
+  busy,
+  autoFocus,
+  onSubmit,
+  onCancel,
+}: {
+  mode: 'create' | 'edit'
+  initial: ContextInput
+  agents: Agent[]
+  busy: boolean
+  autoFocus?: boolean
+  onSubmit: (input: ContextInput) => void
+  onCancel?: () => void
+}) {
+  const [draft, setDraft] = useState(initial)
+  const { data: labels = [] } = useLabels()
+
+  // A save or a restore changes the item underneath; show what it says now.
+  useEffect(() => setDraft(initial), [initial.section, initial.title, initial.body, initial.status, initial.label, initial.due_on, initial.agent_id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const s = spec(draft.section)
+  const dirty = !sameInput(draft, initial)
+  const valid = draft.title.trim().length > 0
+  const set = (patch: Partial<ContextInput>) => setDraft((d) => fitSection({ ...d, ...patch }))
+
+  function submit() {
+    if (!valid || busy || (mode === 'edit' && !dirty)) return
+    onSubmit({ ...draft, title: draft.title.trim() })
+  }
+
+  const labelItems = useMemo(() => {
+    const names = labels.map((l) => l.name)
+    if (draft.label && !names.includes(draft.label)) names.push(draft.label)
+    return [{ value: NO_LABEL, label: 'No label' }, ...names.map((n) => ({ value: n, label: `#${n}` }))]
+  }, [labels, draft.label])
+
+  const agentItems = useMemo(
+    () => [{ value: ALL_AGENTS, label: 'Every agent' }, ...agents.map((a) => ({ value: String(a.id), label: a.name }))],
+    [agents],
+  )
+
+  return (
+    <form
+      className="ag-form-stack cx-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault()
+          submit()
+        }
+      }}
+    >
+      {mode === 'create' && (
+        <div className="ag-pane-head">
+          <div className="ag-pane-heading">
+            <span className="ag-eyebrow">New line</span>
+            <h2 className="ag-pane-title">{s.title}</h2>
+          </div>
+          {onCancel && (
+            <Button className="ag-text-btn" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      )}
+      {mode === 'create' && <p className="ag-pane-lede">{s.hint}.</p>}
+
+      <Field className="ag-field">
+        <FieldLabel className="ag-field-label">In a line</FieldLabel>
+        <Textarea
+          autoFocus={autoFocus}
+          className="ag-input cx-title-input"
+          rows={1}
+          autoResize
+          value={draft.title}
+          placeholder={s.example}
+          onValueChange={(v) => set({ title: v.replace(/\n/g, ' ') })}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+              e.preventDefault()
+              submit()
+            }
+          }}
+        />
+      </Field>
+
+      {s.statuses && (
+        <div className="ag-field">
+          <span className="ag-field-label">{draft.section === 'project' ? 'Health' : 'Kind'}</span>
+          <SegmentedControl
+            aria-label={draft.section === 'project' ? 'Health' : 'Kind'}
+            className="ag-seg cx-status-seg"
+            value={draft.status ?? ''}
+            onValueChange={(v) => set({ status: v ? String(v) : null })}
+          >
+            <SegmentedControlIndicator className="ag-seg-ind" />
+            {s.statuses.map((o) => (
+              <SegmentedControlItem key={o.value} value={o.value} className="ag-seg-item">
+                {o.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+      )}
+
+      {(s.date || s.label || s.agent) && (
+        <div className="cx-field-row">
+          {s.date && (
+            <Field className="ag-field">
+              <FieldLabel className="ag-field-label">{s.date}</FieldLabel>
+              <Input
+                type="date"
+                className="ag-input cx-date"
+                value={draft.due_on ?? ''}
+                onValueChange={(v) => set({ due_on: v || null })}
+              />
+            </Field>
+          )}
+          {s.label && (
+            <Field className="ag-field">
+              <FieldLabel className="ag-field-label">Label</FieldLabel>
+              <Picker
+                items={labelItems}
+                value={draft.label ?? NO_LABEL}
+                onChange={(v) => set({ label: v === NO_LABEL ? null : v })}
+              />
+            </Field>
+          )}
+          {s.agent && (
+            <Field className="ag-field">
+              <FieldLabel className="ag-field-label">For</FieldLabel>
+              <Picker
+                items={agentItems}
+                value={draft.agent_id ? String(draft.agent_id) : ALL_AGENTS}
+                onChange={(v) => set({ agent_id: v === ALL_AGENTS ? null : Number(v) })}
+              />
+            </Field>
+          )}
+        </div>
+      )}
+
+      <Field className="ag-field">
+        <FieldLabel className="ag-field-label">Why, and what else agents should know</FieldLabel>
+        <Textarea
+          className="ag-input cx-body-input"
+          rows={3}
+          autoResize
+          value={draft.body}
+          placeholder="Optional. Markdown works."
+          onValueChange={(v) => set({ body: v })}
+        />
+      </Field>
+
+      {mode === 'edit' && (
+        <Field className="ag-field">
+          <FieldLabel className="ag-field-label">Section</FieldLabel>
+          <Picker
+            items={SECTIONS.map((o) => ({ value: o.id, label: o.title }))}
+            value={draft.section}
+            onChange={(v) => set({ section: v as ContextSection })}
+          />
+        </Field>
+      )}
+
+      {(mode === 'create' || dirty) && (
+        <div className="ag-pane-actions">
+          {mode === 'edit' && (
+            <Button className="pill pill-quiet pill-small" onClick={() => setDraft(initial)}>
+              Reset
+            </Button>
+          )}
+          <Button type="submit" className="pill pill-small pill-primary" disabled={!valid || busy}>
+            {busy ? 'Saving…' : mode === 'create' ? 'Add' : 'Save'}
+          </Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+function Picker({
+  items,
+  value,
+  onChange,
+}: {
+  items: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <Select items={items} value={value} onValueChange={(v) => v != null && onChange(String(v))} presentation="auto">
+      <SelectTrigger className="ag-select-trigger">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+        {items.map((o) => (
+          <SelectItem key={o.value} value={o.value} className="ag-select-item">
+            <span>{o.label}</span>
+            <SelectItemIndicator className="ag-select-check">
+              <Check size={12} />
+            </SelectItemIndicator>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** Exactly what an agent puts in its prompt, for every agent or one of them. */
+function AgentsPreview({ agents }: { agents: Agent[] }) {
+  const [agent, setAgent] = useState<number | null>(null)
+  const { data, isPending } = useContextPreview(agent, true)
+  const toast = useToast()
+  const items = [{ value: ALL_AGENTS, label: 'Every agent' }, ...agents.map((a) => ({ value: String(a.id), label: a.name }))]
+
+  return (
+    <div className="cx-preview">
+      <div className="cx-preview-bar">
+        <span className="ag-eyebrow">Reading as</span>
+        <div className="cx-preview-picker">
+          <Picker
+            items={items}
+            value={agent ? String(agent) : ALL_AGENTS}
+            onChange={(v) => setAgent(v === ALL_AGENTS ? null : Number(v))}
+          />
+        </div>
+        <span className="cx-preview-help">
+          Agents get this from <code>GET /api/v1/context.md</code> on every run.{' '}
+          <Link to="/agents" className="ag-link">
+            Agents
+          </Link>
+        </span>
+        <Button
+          className="pill pill-small"
+          disabled={!data}
+          onClick={() =>
+            data &&
+            navigator.clipboard.writeText(data.markdown).then(
+              () => toast({ message: 'Copied the markdown' }),
+              () => toast({ message: 'Couldn’t copy. Select the text instead.' }),
+            )
+          }
+        >
+          Copy markdown
+        </Button>
+      </div>
+      <div className="cx-preview-scroll">
+        {isPending ? (
+          <div className="lg-loading" aria-busy="true" />
+        ) : (
+          data && <Prose html={data.html} className="cx-preview-prose" />
+        )}
+      </div>
+    </div>
+  )
+}

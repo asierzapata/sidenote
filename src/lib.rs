@@ -3,6 +3,7 @@ mod agents;
 mod api;
 mod auth;
 mod capture;
+mod context;
 mod days;
 pub mod db;
 mod entries;
