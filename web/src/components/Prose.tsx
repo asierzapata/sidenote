@@ -17,7 +17,7 @@ export function prepareProse(rawHtml: string): { html: string; headings: TocHead
 
   doc.body.querySelectorAll('h1, h2, h3').forEach((el, idx) => {
     const text = el.textContent?.trim() ?? ''
-    if (!text) return
+    if (!text || el.closest('[data-diff="removed"]')) return
     const tag = el.tagName.toLowerCase()
     const level = (tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3) as 1 | 2 | 3
     let id = el.getAttribute('id')

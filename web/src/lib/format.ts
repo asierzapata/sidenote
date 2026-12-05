@@ -96,6 +96,7 @@ const FIELD_NAMES: Record<string, string> = {
   kind: 'the kind',
   attention: 'its attention',
   owner_attention: 'your flag',
+  done_at: 'whether it is done',
 }
 
 /** What an event did, as the history and Days say it: "changed the title". */
@@ -128,6 +129,56 @@ export function describe(e: EntryEvent): string {
       return 'restored it'
   }
 }
+
+const LEVEL_NAMES: Record<string, string> = { none: 'none', normal: 'needs you', urgent: 'urgent' }
+
+/** The non-body fields a change touched, as short lines: "Labels +incident −deploys". */
+export function changeSummary(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  { title = true }: { title?: boolean } = {},
+): string[] {
+  const lines: string[] = []
+  const day = (d: unknown) => (typeof d === 'string' ? shortDate(d) : 'none')
+  for (const field of Object.keys(before)) {
+    const was = before[field]
+    const is = after[field]
+    switch (field) {
+      case 'title':
+        if (title) lines.push(`Title “${String(was ?? '')}” → “${String(is ?? '')}”`)
+        break
+      case 'labels': {
+        const a = Array.isArray(was) ? (was as string[]) : []
+        const b = Array.isArray(is) ? (is as string[]) : []
+        const parts = [...b.filter((l) => !a.includes(l)).map((l) => `+${l}`), ...a.filter((l) => !b.includes(l)).map((l) => `−${l}`)]
+        if (parts.length) lines.push(`Labels ${parts.join(' ')}`)
+        break
+      }
+      case 'due_on':
+        lines.push(`Due ${day(was)} → ${day(is)}`)
+        break
+      case 'kind':
+        lines.push(`Kind ${String(was)} → ${String(is)}`)
+        break
+      case 'done_at':
+        lines.push(is ? 'Completed' : 'Reopened')
+        break
+      case 'attention':
+        lines.push(`Attention ${LEVEL_NAMES[String(was)] ?? was} → ${LEVEL_NAMES[String(is)] ?? is}`)
+        break
+      case 'owner_attention':
+        lines.push(`Your flag ${LEVEL_NAMES[String(was)] ?? was} → ${LEVEL_NAMES[String(is)] ?? is}`)
+        break
+    }
+  }
+  return lines
+}
+
+/** "a", "a and b", "a, b and c". */
+export const listOf = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+
+export const fieldName = (field: string) => FIELD_NAMES[field] ?? field
 
 /** Created, deleted and restored are undone by deleting or restoring, not by revert. */
 export const revertable = (e: EntryEvent) => !['created', 'deleted', 'restored'].includes(e.action)

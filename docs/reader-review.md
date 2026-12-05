@@ -52,6 +52,8 @@ Priorities: **P0** fixes something broken or blocking, **P1** is clearly worth i
 
 ### P0-1. "What changed", rebuilt (fixes G1) · L
 
+**Status: built.** Everything below except collapsing long removed blocks and diffing changes that arrive while the entry is open without a refetch (the app refreshes when you come back to it, never on a timer; live updates wait for server-sent events). Keyed agent entries follow option (a) in P0-2.
+
 **Goal:** within 5 seconds of opening an edited entry, I know what the agent changed, I can see it where it happened, and I can undo it safely.
 
 **In the reader canvas.** The strip stays where it is and gets specific:

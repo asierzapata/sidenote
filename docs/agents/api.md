@@ -78,7 +78,7 @@ Returns `{"entries": [...], "next_cursor": 17}`. `next_cursor` is `null` on the 
 
 ### `GET /entries/{id}`
 
-One entry, plus `body_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first.
+One entry, plus `body_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first. `unseen_changes` is what agents changed since your owner last looked at the changes, or `null`: `since`, `events` (the ids of those history events), `before` (the fields that differ from the entry as it was then, named as in history) and `before_body_html`.
 
 ### `PATCH /entries/{id}`
 
@@ -87,6 +87,10 @@ Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`
 ### `GET /entries/{id}/history`
 
 `{"events": [...]}`, oldest first. Each event has `actor` (same shape as `author`), `action` (`created`, `edited`, `completed`, `reopened`, `raised`, `dismissed`, `snoozed`, `reverted`, `deleted` or `restored`), `before` and `after` with the fields that changed, and `at`.
+
+### `GET /events/{id}`
+
+One history event, with `before_body_html` and `after_body_html` when it changed the body.
 
 ### `GET /search`
 
@@ -128,6 +132,7 @@ Add `?label=skyframe` to see only entries with that label. A row for a margin no
 - `DELETE /entries/{id}` and `POST /entries/{id}/restore`
 - `POST /entries/{id}/notes` with `{"body": "..."}`: a margin note.
 - `POST /entries/{id}/read`, `/unread`, `/dismiss`
+- `POST /entries/{id}/changes-seen`: your owner has looked at what changed; `unseen_changes` goes back to `null`. Reading alone doesn't do this.
 - `POST /entries/{id}/snooze` with `{"until": "2026-12-04T08:00:00+01:00"}`
 - `POST /events/{id}/revert`: puts back the fields that event changed.
 - `GET /home?label=`, `POST /capture`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
