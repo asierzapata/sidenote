@@ -39,7 +39,7 @@ import { useToast } from '../components/Toast'
 import type { Agent } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
-import { useAgentAction, useAgents, type NewToken } from '../lib/queries'
+import { useAgentAction, useAgents, useScorecard, type NewToken } from '../lib/queries'
 
 export const Route = createFileRoute('/agents')({ component: AgentsScreen })
 
@@ -500,6 +500,10 @@ function AgentInspector({
 
       <Separator className="lg-sep" />
 
+      <AgentScorecard agentId={agent.id} />
+
+      <Separator className="lg-sep" />
+
       <form
         className="ag-form-stack"
         onSubmit={(e) => {
@@ -549,6 +553,55 @@ function AgentInspector({
         </div>
       </div>
     </div>
+  )
+}
+
+const pct = (part: number, whole: number) => (whole ? ` (${Math.round((part / whole) * 100)}%)` : '')
+
+function AgentScorecard({ agentId }: { agentId: number }) {
+  const { data: card } = useScorecard(agentId)
+  if (!card) return null
+  return (
+    <section className="ag-score" aria-labelledby={`score-${agentId}`}>
+      <h3 id={`score-${agentId}`} className="ag-eyebrow">
+        Last 30 days
+      </h3>
+      {card.filed === 0 && card.edits === 0 ? (
+        <p className="ag-score-empty">Nothing filed or edited.</p>
+      ) : (
+        <dl className="ag-kv-list">
+          <div className="ag-kv">
+            <dt>Filed</dt>
+            <dd className="ag-mono">{formatCount(card.filed)}</dd>
+          </div>
+          <div className="ag-kv">
+            <dt>You opened</dt>
+            <dd className="ag-mono">
+              {formatCount(card.opened)}
+              {pct(card.opened, card.filed)}
+            </dd>
+          </div>
+          <div className="ag-kv">
+            <dt>Dismissed unopened</dt>
+            <dd className="ag-mono">{formatCount(card.dismissed_unopened)}</dd>
+          </div>
+          <div className="ag-kv">
+            <dt>Urgent</dt>
+            <dd className="ag-mono">
+              {formatCount(card.urgent)}
+              {card.urgent_dismissed_unopened > 0 && ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}
+            </dd>
+          </div>
+          <div className="ag-kv">
+            <dt>Edits</dt>
+            <dd className="ag-mono">
+              {formatCount(card.edits)}
+              {card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}
+            </dd>
+          </div>
+        </dl>
+      )}
+    </section>
   )
 }
 

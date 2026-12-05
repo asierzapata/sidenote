@@ -788,3 +788,15 @@ body:has(.ag-root) {
     transform: none;
   }
 }
+
+.ag-score {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ag-score-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text-tertiary);
+}

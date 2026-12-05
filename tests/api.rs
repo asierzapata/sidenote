@@ -193,6 +193,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, format!("/entries/{entry}/changes-seen"), None),
         (Method::POST, format!("/events/{event}/revert"), None),
         (Method::GET, "/home".into(), None),
+        (Method::GET, "/search?deleted=true".into(), None),
         (Method::GET, "/live".into(), None),
         (Method::POST, "/capture".into(), Some(json!({ "text": "x" }))),
         (Method::PATCH, "/settings".into(), Some(json!({ "timezone": "Europe/Madrid" }))),
@@ -200,6 +201,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, "/agents".into(), Some(json!({ "name": "sneaky" }))),
         (Method::PATCH, format!("/agents/{agent}"), Some(json!({ "name": "renamed" }))),
         (Method::POST, format!("/agents/{agent}/rotate"), None),
+        (Method::GET, format!("/agents/{agent}/scorecard"), None),
         (Method::DELETE, format!("/agents/{agent}"), None),
         (Method::PATCH, "/labels/1".into(), Some(json!({ "name": "renamed" }))),
         (Method::POST, "/labels/1/merge".into(), Some(json!({ "into": 2 }))),
@@ -810,6 +812,41 @@ async fn an_agent_that_misses_its_interval_is_quiet() {
 }
 
 #[tokio::test]
+async fn a_scorecard_counts_how_an_agents_entries_landed() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let agent_id = h.ok(Method::GET, "/agents", &owner, None).await["agents"][0]["id"].as_i64().unwrap();
+
+    let (_, opened) = h.post(&ci, report("a", "Read and kept", "none")).await;
+    h.ok(Method::POST, &format!("/entries/{}/read", id(&opened)), &owner, None).await;
+    let (_, skimmed) = h.post(&ci, report("b", "Opened then dismissed", "normal")).await;
+    h.ok(Method::POST, &format!("/entries/{}/read", id(&skimmed)), &owner, None).await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&skimmed)), &owner, None).await;
+    let (_, ignored) = h.post(&ci, report("c", "Dismissed unopened", "urgent")).await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&ignored)), &owner, None).await;
+    // An edit of my task by the agent, which I revert.
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Mine" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &ci, Some(json!({ "title": "Renamed by ci" }))).await;
+    let edit = h.events(id(&task)).await.last().unwrap()["id"].as_i64().unwrap();
+    h.ok(Method::POST, &format!("/events/{edit}/revert"), &owner, None).await;
+
+    let card = h.ok(Method::GET, &format!("/agents/{agent_id}/scorecard"), &owner, None).await;
+    assert_eq!(card["filed"], 3);
+    assert_eq!(card["opened"], 2, "dismissing marks read but isn't opening");
+    assert_eq!(card["dismissed_unopened"], 1);
+    assert_eq!(card["urgent"], 1);
+    assert_eq!(card["urgent_dismissed_unopened"], 1);
+    assert_eq!(card["edits"], 1);
+    assert_eq!(card["reverted"], 1);
+
+    // A month on, none of it counts.
+    h.advance(31 * 24 * 60);
+    let card = h.ok(Method::GET, &format!("/agents/{agent_id}/scorecard"), &owner, None).await;
+    assert_eq!((card["filed"].clone(), card["reverted"].clone()), (json!(0), json!(0)));
+}
+
+#[tokio::test]
 async fn agent_names_are_unique_among_live_agents() {
     let h = Harness::new();
     h.agent("ci").await;
@@ -1056,6 +1093,32 @@ async fn search_finds_words_in_titles_bodies_and_my_margin_notes() {
     let note = h.ok(Method::POST, &format!("/entries/{}/notes", id(&checkout)), &owner, Some(json!({ "body": "giraffe" }))).await;
     h.ok(Method::DELETE, &format!("/entries/{}", id(&note)), &owner, None).await;
     assert!(search(&h, &owner, "q=giraffe").await.is_empty(), "a deleted note");
+}
+
+#[tokio::test]
+async fn the_trash_lists_deleted_entries_for_me_only() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let (_, kept) = h.post(&owner, json!({ "kind": "note", "title": "Kept lighthouse note" })).await;
+    let (_, gone) = h.post(&owner, json!({ "kind": "note", "title": "Deleted lighthouse note" })).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&gone)), &owner, None).await;
+
+    let trash = h.ok(Method::GET, "/search?deleted=true", &owner, None).await;
+    let ids: Vec<i64> = trash["entries"].as_array().unwrap().iter().map(id).collect();
+    assert_eq!(ids, [id(&gone)]);
+    assert!(trash["entries"][0]["deleted_at"].is_string());
+    let found = h.ok(Method::GET, "/search?deleted=true&q=lighthouse", &owner, None).await;
+    assert_eq!(found["entries"].as_array().unwrap().len(), 1, "words search the trash too");
+    let live = h.ok(Method::GET, "/search?q=lighthouse", &owner, None).await;
+    assert_eq!(live["entries"][0]["id"], json!(id(&kept)));
+    assert_eq!(live["entries"].as_array().unwrap().len(), 1);
+    assert!(live["entries"][0]["deleted_at"].is_null());
+
+    let (status, _) = h.call(Method::GET, "/search?deleted=true", Some(&ci), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = h.call(Method::GET, "/entries?deleted=true", Some(&owner), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "the trash is only on search");
 }
 
 #[tokio::test]

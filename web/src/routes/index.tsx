@@ -19,7 +19,7 @@ import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
-import type { Entry } from '../lib/api'
+import type { ContextItem, Entry } from '../lib/api'
 import {
   askingLabel,
   authorColor,
@@ -36,7 +36,7 @@ import {
   time,
   when,
 } from '../lib/format'
-import { useCapture, useHome } from '../lib/queries'
+import { useCapture, useContextItems, useHome } from '../lib/queries'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -260,6 +260,8 @@ function HomeScreen() {
         </section>
 
         <aside className="lg-side-pane" aria-label="Your tasks and upcoming">
+          <NowBlock label={label} />
+          <Separator className="lg-sep" />
           <section className="lg-side-block" aria-labelledby="tasks-title">
             <div className="lg-side-head">
               <h2 id="tasks-title" className="lg-side-title">
@@ -317,6 +319,68 @@ function HomeScreen() {
         </aside>
       </div>
     </main>
+  )
+}
+
+const HEALTH: Record<string, string> = { on_track: 'on track', at_risk: 'at risk', off_track: 'off track', paused: 'paused' }
+
+/** What I said this week is about, and the project a label filter is on, so I see them every morning and keep them true. */
+function NowBlock({ label }: { label?: string }) {
+  const { data } = useContextItems(false)
+  const items = data?.items ?? []
+  const now = items.filter((i) => i.section === 'now' && !i.lapsed && !i.archived_at)
+  const project = label ? items.find((i) => i.section === 'project' && i.label === label && !i.archived_at) : undefined
+  if (!data) return null
+
+  return (
+    <section className="lg-side-block" aria-labelledby="now-title">
+      <div className="lg-side-head">
+        <h2 id="now-title" className="lg-side-title">
+          Now
+        </h2>
+        <Link to="/context" className="lg-side-sub lg-side-link">
+          Context
+        </Link>
+      </div>
+      {project && (
+        <ul className="lg-up-list">
+          <NowRow item={project} gutter={project.status ? HEALTH[project.status] ?? project.status : 'project'} />
+        </ul>
+      )}
+      {now.length === 0 ? (
+        <p className="rail-empty">
+          Nothing in Now. <Link to="/context">Say what this week is about</Link> so your agents know.
+        </p>
+      ) : (
+        <ul className="lg-up-list">
+          {now.map((i) => (
+            <NowRow key={i.id} item={i} gutter={i.due_on ? `until ${relativeDay(dayDate(i.due_on))}` : ''} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function NowRow({ item, gutter }: { item: ContextItem; gutter: string }) {
+  const tone = item.status === 'at_risk' || item.status === 'off_track'
+  return (
+    <li className="lg-now-item">
+      <Link to="/context" className="lg-up-row lg-now-row" title={item.title}>
+        <span className="lg-up-title" dir="auto">
+          {item.title}
+        </span>
+        {item.stale ? (
+          <span className="lg-now-stale">Stale</span>
+        ) : (
+          gutter && (
+            <span className="lg-now-meta" data-strong={tone || undefined}>
+              {gutter}
+            </span>
+          )
+        )}
+      </Link>
+    </li>
   )
 }
 

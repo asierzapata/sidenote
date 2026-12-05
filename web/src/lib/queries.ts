@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
+import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Month, type Parsed, type Rendered, type Scorecard } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -24,6 +24,8 @@ export interface SearchParams {
   kind?: Kind
   label?: string
   author?: string
+  /** The trash: deleted entries. */
+  deleted?: boolean
 }
 
 export const useDay = (date: string, label?: string) =>
@@ -292,6 +294,12 @@ export function useAgentAction() {
     },
   })
 }
+
+export const useScorecard = (agentId: number) =>
+  useQuery({
+    queryKey: [...keys.agents, 'scorecard', agentId],
+    queryFn: () => api<Scorecard>('GET', `/agents/${agentId}/scorecard`),
+  })
 
 export const useContextItems = (archived: boolean) =>
   useQuery({

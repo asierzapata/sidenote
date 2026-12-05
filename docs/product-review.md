@@ -75,6 +75,8 @@ Build step 5, the `sn` terminal command, isn't built. Neither is the iOS Shortcu
 
 ### P1-1. Agent scorecards: is each agent earning its place? · M
 
+**Status: built** (5 Dec 2026). `GET /agents/:id/scorecard`, shown in the Agents inspector. "Opened" is the first time I read an entry (a new `opened_at`, since dismissing also marks read), and each revert records which event it undid.
+
 *Principle: Calm needs a way to keep noisy agents in check, without a channel back.*
 
 The app shows whether an agent *ran*, not whether it's *useful*. Yet everything needed to judge usefulness is already in the data: how often I dismiss an agent's entries without opening them, how often its urgent entries were warranted (opened or acted on within the hour, versus dismissed), how many times it edits a keyed entry, and how often I revert it.
@@ -84,6 +86,8 @@ Proposal: in the Agents inspector, a quiet 30-day panel with a sentence for each
 This is the single feature that most strengthens my oversight of agents, and it does so without adding any channel back.
 
 ### P1-2. Bring Context into Today · S
+
+**Status: built** (5 Dec 2026): Now and the filtered project at the top of Today's side column. The *Working with me* items in the Agents inspector are not built.
 
 *Principle: staleness is only calm if I actually see it.*
 
@@ -95,6 +99,8 @@ Context is the deepest feature in the app, yet it lives on its own tab. The "Lat
 Showing an agent's *Working with me* items in its Agents inspector is a smaller third.
 
 ### P1-3. A recoverable safety net · S
+
+**Status: Trash built** (5 Dec 2026), as a Deleted scope in Search. Scheduled backups are not built.
 
 *Principle: "history is the safety net" should cover delete too.*
 
@@ -128,6 +134,8 @@ From `reader-review.md` P1-5 and still unbuilt: `j`/`k` next and previous in the
 From `reader-review.md` P2-6: `[[#42]]` links and a "Mentioned in" list. This matters more once agents keep incidents in keyed entries and file follow-ups. The filing doc should then say "link the entry you build on".
 
 ### P2-3. Live updates over server-sent events · M
+
+**Status: built** on `main` (`GET /api/v1/live`).
 
 Already in "Future improvements". Today the app refetches on focus. With an urgent modal that has to "open in any open tab", that works only because the scheduler pushes. A desk-side tab that never loses focus won't see a normal "Needs you" until I click it. SSE on one endpoint (`/events/stream`, broadcasting entry ids that changed) also covers "changes while you read" (reader-review §2.4), which is still open.
 

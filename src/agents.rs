@@ -146,3 +146,60 @@ pub fn revoke(conn: &Connection, now: &str, id: i64) -> Result<(), ApiError> {
     }
     Ok(())
 }
+
+/// How an agent's entries have landed with me over the last 30 days. For me only: agents
+/// never see it, so it stays my judgement and not a number they tune for.
+#[derive(Debug, Serialize)]
+pub struct Scorecard {
+    pub since: String,
+    /// Entries it filed, margin notes aside.
+    pub filed: i64,
+    /// Of those, ones I opened.
+    pub opened: i64,
+    /// Of those, ones I dismissed without ever opening.
+    pub dismissed_unopened: i64,
+    /// Entries it filed or raised as urgent.
+    pub urgent: i64,
+    /// Of the urgent ones, those I dismissed without opening.
+    pub urgent_dismissed_unopened: i64,
+    /// Its edits to entries, its own or anyone's.
+    pub edits: i64,
+    /// Its changes I reverted.
+    pub reverted: i64,
+}
+
+pub fn scorecard(conn: &Connection, now: &str, id: i64) -> Result<Scorecard, ApiError> {
+    get(conn, now, id)?;
+    let since: String = conn.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '-30 days')", params![now], |r| r.get(0))?;
+    conn.query_row(
+        "WITH filed AS (
+             SELECT e.id, e.opened_at, e.dismissed_at,
+                    EXISTS (SELECT 1 FROM entry_events v WHERE v.entry_id = e.id AND v.agent_id = ?1
+                            AND json_extract(v.after, '$.attention') = 'urgent') AS urgent
+             FROM entries e
+             WHERE e.agent_id = ?1 AND e.parent_id IS NULL AND e.created_at >= ?2)
+         SELECT
+             (SELECT COUNT(*) FROM filed),
+             (SELECT COUNT(*) FROM filed WHERE opened_at IS NOT NULL),
+             (SELECT COUNT(*) FROM filed WHERE dismissed_at IS NOT NULL AND opened_at IS NULL),
+             (SELECT COUNT(*) FROM filed WHERE urgent),
+             (SELECT COUNT(*) FROM filed WHERE urgent AND dismissed_at IS NOT NULL AND opened_at IS NULL),
+             (SELECT COUNT(*) FROM entry_events WHERE agent_id = ?1 AND action = 'edited' AND at >= ?2),
+             (SELECT COUNT(*) FROM entry_events r JOIN entry_events v ON v.id = r.reverts_event_id
+              WHERE r.action = 'reverted' AND r.at >= ?2 AND v.agent_id = ?1)",
+        params![id, since],
+        |r| {
+            Ok(Scorecard {
+                since: since.clone(),
+                filed: r.get(0)?,
+                opened: r.get(1)?,
+                dismissed_unopened: r.get(2)?,
+                urgent: r.get(3)?,
+                urgent_dismissed_unopened: r.get(4)?,
+                edits: r.get(5)?,
+                reverted: r.get(6)?,
+            })
+        },
+    )
+    .map_err(Into::into)
+}

@@ -103,10 +103,13 @@ elif [ "$smoke" = 1 ]; then
     expect api-home            200 /api/v1/home '"date"'
     expect api-entries         200 /api/v1/entries '"id"'
     expect api-search          200 "/api/v1/search?q=caching" '"entries"'
+    expect api-trash           200 "/api/v1/search?deleted=true" '"entries"'
     expect api-day             200 "/api/v1/days/$today"
     expect api-calendar        200 "/api/v1/calendar?month=${today:0:7}" '"days"'
     expect api-labels          200 /api/v1/labels
     expect api-agents          200 /api/v1/agents 'daily-brief'
+    agent=$(curl -s -H "Authorization: Bearer $key" "$base/api/v1/agents" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+    [ -n "$agent" ] && expect api-scorecard 200 "/api/v1/agents/$agent/scorecard" '"filed"'
     expect api-docs            200 /api/v1/docs/api.md
     expect api-context         200 /api/v1/context '"section"'
     expect api-context-md      200 /api/v1/context.md '## Working with me'

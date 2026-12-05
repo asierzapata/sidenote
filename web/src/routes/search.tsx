@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
@@ -34,9 +35,10 @@ import {
   time,
   when,
 } from '../lib/format'
-import { useAgents, useLabels, useSearch, type SearchParams } from '../lib/queries'
+import { useToast } from '../components/Toast'
+import { useAgents, useEntryAction, useLabels, useSearch, type SearchParams } from '../lib/queries'
 
-type QuickScope = 'all' | 'asking' | 'open-tasks'
+type QuickScope = 'all' | 'asking' | 'open-tasks' | 'deleted'
 
 const KIND_ITEMS: { value: string; label: string }[] = [
   { value: '__any__', label: 'Any kind' },
@@ -143,7 +145,21 @@ function SearchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
 
-  const { data: results, isPending, error } = useSearch(params)
+  const { data: results, isPending, error } = useSearch(scope === 'deleted' ? { ...params, deleted: true } : params)
+  const action = useEntryAction()
+  const toast = useToast()
+  const client = useQueryClient()
+  const restore = (entry: Entry) =>
+    action.mutate(
+      { kind: 'restore', id: entry.id },
+      {
+        onSuccess: () => {
+          client.invalidateQueries({ queryKey: ['search'] })
+          toast({ message: `Restored “${entry.title}”` })
+        },
+        onError: (e) => toast({ message: e.message }),
+      },
+    )
   const { data: agents } = useAgents()
   const { data: labels } = useLabels()
   const today = localDay(new Date())
@@ -180,7 +196,7 @@ function SearchScreen() {
         document.getElementById(`entry-${entries[next]!.id}`)?.scrollIntoView({ block: 'nearest' })
       } else if (e.key === 'Enter' && clampedFocus >= 0) {
         const entry = entries[clampedFocus]
-        if (entry) {
+        if (entry && !entry.deleted_at) {
           e.preventDefault()
           navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
         }
@@ -233,7 +249,7 @@ function SearchScreen() {
 
   const countText = isPending && !results
     ? 'Searching…'
-    : scope === 'all'
+    : scope === 'all' || scope === 'deleted'
       ? `${formatCount(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'}`
       : `${formatCount(entries.length)} of ${formatCount(rawEntries.length)}`
 
@@ -254,7 +270,7 @@ function SearchScreen() {
             className="sr-seg sr-scope-desktop"
             value={scope}
             onValueChange={(val) => {
-              if (val === 'all' || val === 'asking' || val === 'open-tasks') setScope(val)
+              if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
             }}
           >
             <SegmentedControlIndicator className="sr-seg-ind" />
@@ -267,6 +283,9 @@ function SearchScreen() {
             <SegmentedControlItem value="open-tasks" className="sr-seg-item">
               Open tasks
             </SegmentedControlItem>
+            <SegmentedControlItem value="deleted" className="sr-seg-item">
+              Deleted
+            </SegmentedControlItem>
           </SegmentedControl>
         </div>
       </header>
@@ -277,7 +296,7 @@ function SearchScreen() {
           className="sr-seg sr-scope-mobile"
           value={scope}
           onValueChange={(val) => {
-            if (val === 'all' || val === 'asking' || val === 'open-tasks') setScope(val)
+            if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
           }}
         >
           <SegmentedControlIndicator className="sr-seg-ind" />
@@ -289,6 +308,9 @@ function SearchScreen() {
           </SegmentedControlItem>
           <SegmentedControlItem value="open-tasks" className="sr-seg-item">
             Open tasks
+          </SegmentedControlItem>
+          <SegmentedControlItem value="deleted" className="sr-seg-item">
+            Deleted
           </SegmentedControlItem>
         </SegmentedControl>
       </div>
@@ -454,10 +476,12 @@ function SearchScreen() {
         ) : entries.length === 0 ? (
           <div className="sr-empty">
             <p className="sr-empty-title">
-              {filtered ? 'No archive rows match' : 'Nothing recorded yet'}
+              {scope === 'deleted' ? 'Nothing deleted' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
             </p>
             <p className="sr-empty-sub">
-              {filtered
+              {scope === 'deleted'
+                ? 'Deleted entries are kept here for good, so you can always bring one back.'
+                : filtered
                 ? 'Broaden your query or reset active filters.'
                 : 'Notes, tasks, and agent reports will accumulate here.'}
             </p>
@@ -528,7 +552,7 @@ function SearchScreen() {
                 </div>
 
                 <div className="sr-col-entry">
-                  {entry.kind === 'task' && (
+                  {entry.kind === 'task' && !entry.deleted_at && (
                     <Checkbox
                       className="lg-check lg-row-check"
                       checked={!!entry.done_at}
@@ -540,6 +564,45 @@ function SearchScreen() {
                       </CheckboxIndicator>
                     </Checkbox>
                   )}
+                  {entry.deleted_at ? (
+                    <div className="sr-entry-link" data-deleted>
+                    <span className="sr-entry-line">
+                      <span
+                        className="sr-entry-title"
+                        dir="auto"
+                        data-unread={unread || undefined}
+                        data-done={entry.done_at ? true : undefined}
+                      >
+                        <HighlightText text={entry.title} query={params.q} />
+                      </span>
+                      {entry.labels.length > 0 && (
+                        <span className="sr-inline-tags">
+                          {entry.labels.slice(0, 3).map((l) => (
+                            <span key={l} className="sr-tag" title={`#${l}`}>
+                              #{l}
+                            </span>
+                          ))}
+                          {entry.labels.length > 3 && (
+                            <span
+                              className="sr-tag-more"
+                              title={entry.labels
+                                .slice(3)
+                                .map((l) => `#${l}`)
+                                .join(', ')}
+                            >
+                              +{entry.labels.length - 3}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </span>
+                    {snip && (
+                      <span className="sr-entry-snippet" dir="auto">
+                        <HighlightText text={snip} query={params.q} />
+                      </span>
+                    )}
+                    </div>
+                  ) : (
                   <Link to="/entries/$id" params={{ id: String(entry.id) }} className="sr-entry-link">
                     <span className="sr-entry-line">
                       <span
@@ -577,6 +640,7 @@ function SearchScreen() {
                       </span>
                     )}
                   </Link>
+                  )}
                 </div>
 
                 <div
@@ -593,7 +657,19 @@ function SearchScreen() {
                       {entry.asking ? askingLabel(entry) : (state ?? entry.kind)}
                     </span>
                   </div>
-                  {entry.asking && (
+                  {entry.deleted_at && (
+                    <div className="sr-row-actions">
+                      <span className="sr-kind">Deleted {when(entry.deleted_at)}</span>
+                      <Button
+                        className="pill pill-small lg-action-btn"
+                        aria-label={`Restore ${entry.title}`}
+                        onClick={() => restore(entry)}
+                      >
+                        Restore
+                      </Button>
+                    </div>
+                  )}
+                  {entry.asking && !entry.deleted_at && (
                     <div className="sr-row-actions">
                       {entry.kind === 'task' && (
                         <Button

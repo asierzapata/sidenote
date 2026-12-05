@@ -250,6 +250,8 @@ pub struct Entry {
     pub surfaced_at: String,
     pub created_at: String,
     pub updated_at: String,
+    /// Only set on entries listed from the trash: every other read answers 404 for them.
+    pub deleted_at: Option<String>,
 }
 
 pub(crate) struct Stored {
@@ -302,6 +304,7 @@ impl Stored {
             surfaced_at: s.surfaced_at,
             created_at: self.created_at,
             updated_at: self.updated_at,
+            deleted_at: s.deleted_at,
         }
     }
 }
@@ -740,6 +743,9 @@ pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result
     write(&tx, id, Writer::Owner, now, false, None, |old| {
         Ok(State { read_at: read.then(|| now.to_string()), changes_seen_at: seen, ..old.clone() })
     })?;
+    if read {
+        tx.execute("UPDATE entries SET opened_at = COALESCE(opened_at, ?2) WHERE id = ?1", params![id, now])?;
+    }
     finish(tx, id, now)
 }
 
@@ -859,6 +865,7 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
         _ => {}
     }
     load_live(&tx, entry_id)?;
+    let last_event: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM entry_events", [], |row| row.get(0))?;
     let before: Map<String, Value> = serde_json::from_str(before.as_deref().unwrap_or("{}"))
         .map_err(|e| ApiError::Internal(e.into()))?;
     write(&tx, entry_id, Writer::Owner, now, false, Some(Action::Reverted), |old| {
@@ -879,6 +886,10 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
             ..reverted
         })
     })?;
+    tx.execute(
+        "UPDATE entry_events SET reverts_event_id = ?1 WHERE id > ?2 AND entry_id = ?3 AND action = 'reverted'",
+        params![event_id, last_event, entry_id],
+    )?;
     finish(tx, entry_id, now)
 }
 
@@ -909,6 +920,9 @@ pub struct Filter {
     /// The `next_cursor` of the previous page.
     pub cursor: Option<i64>,
     pub limit: Option<u32>,
+    /// The trash instead of live entries. Owner only; never from the query string.
+    #[serde(skip)]
+    pub deleted: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -923,7 +937,7 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
     let limit = filter.limit.unwrap_or(50).clamp(1, 200);
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
-         WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
+         WHERE (e.deleted_at IS NOT NULL) = ?7 AND e.parent_id IS NULL
            AND (?1 IS NULL OR e.kind = ?1)
            AND (?2 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
                                       WHERE el.entry_id = e.id AND l.name = ?2))
@@ -934,7 +948,7 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
          LIMIT ?6"
     ))?;
     let rows = stmt.query_map(
-        params![filter.kind.map(Kind::as_str), filter.label, filter.author, filter.open, filter.cursor, limit + 1],
+        params![filter.kind.map(Kind::as_str), filter.label, filter.author, filter.open, filter.cursor, limit + 1, filter.deleted],
         stored_from_row,
     )?;
     let mut entries: Vec<Entry> = rows.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?;
@@ -957,6 +971,9 @@ pub struct SearchQuery {
     /// `owner`, `system`, or an agent's name.
     pub author: Option<String>,
     pub limit: Option<u32>,
+    /// Search the trash: deleted entries, newest first. Owner only.
+    #[serde(default)]
+    pub deleted: bool,
 }
 
 /// Turns what I typed into an FTS5 query that can't be a syntax error: each word quoted,
@@ -983,6 +1000,7 @@ pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<E
             label: query.label.clone(),
             author: query.author.clone(),
             limit: Some(limit),
+            deleted: query.deleted,
             ..Filter::default()
         };
         return Ok(list(conn, now, &filter)?.entries);
@@ -991,10 +1009,10 @@ pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<E
         "WITH hits AS (
              SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
              FROM search JOIN entries h ON h.id = search.rowid
-             WHERE search MATCH ?1 AND h.deleted_at IS NULL
+             WHERE search MATCH ?1 AND (h.deleted_at IS NULL OR (?6 AND h.parent_id IS NULL))
              GROUP BY top)
          {SELECT} JOIN hits ON hits.top = e.id
-         WHERE e.deleted_at IS NULL
+         WHERE (e.deleted_at IS NOT NULL) = ?6
            AND (?2 IS NULL OR e.kind = ?2)
            AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
                                       WHERE el.entry_id = e.id AND l.name = ?3))
@@ -1003,7 +1021,7 @@ pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<E
          LIMIT ?5"
     ))?;
     let rows = stmt.query_map(
-        params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit],
+        params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit, query.deleted],
         stored_from_row,
     )?;
     Ok(rows.map(|r| r.map(|s| s.view(now, tz))).collect::<Result<_, _>>()?)

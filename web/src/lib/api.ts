@@ -37,6 +37,8 @@ export interface Entry {
   surfaced_at: string
   created_at: string
   updated_at: string
+  /** Set only on entries listed from the trash. */
+  deleted_at?: string | null
 }
 
 export interface Rendered extends Entry {
@@ -120,6 +122,18 @@ export interface Month {
   /** Days with something on them: how many rows happened (edits folded), who was active, and
    * whether an open task is due or a snooze ends. */
   days: Record<string, { happened: number; actors: Author[]; ahead: boolean }>
+}
+
+/** How an agent's entries landed over the last 30 days. Mine only; agents never see it. */
+export interface Scorecard {
+  since: string
+  filed: number
+  opened: number
+  dismissed_unopened: number
+  urgent: number
+  urgent_dismissed_unopened: number
+  edits: number
+  reverted: number
 }
 
 export interface Label {

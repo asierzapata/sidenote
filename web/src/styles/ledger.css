@@ -1626,3 +1626,37 @@ body:has(.lg-home:not(.dy)) {
     opacity: 1;
   }
 }
+
+.lg-side-link {
+  color: var(--color-text-tertiary);
+  text-decoration: none;
+}
+
+.lg-side-link:hover {
+  color: var(--color-text);
+}
+
+.lg-now-item {
+  list-style: none;
+}
+
+.lg-now-meta {
+  flex-shrink: 0;
+  font: 500 11px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.lg-now-meta[data-strong] {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+/* Amber means "needs you", as on the Context page. */
+.lg-now-stale {
+  flex-shrink: 0;
+  font: 600 11px/16px var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: var(--type-label-tracking);
+  color: var(--color-needs);
+}

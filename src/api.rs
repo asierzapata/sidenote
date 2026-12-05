@@ -51,6 +51,7 @@ pub fn router() -> Router<AppState> {
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
+        .route("/agents/{id}/scorecard", get(agent_scorecard))
         .route("/context", get(get_context))
         .route("/context.md", get(context_markdown))
         .route("/context/preview", get(context_preview))
@@ -486,7 +487,14 @@ async fn calendar(caller: Caller, Query(q): Query<CalendarQuery>) -> Result<Json
 }
 
 async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let entries = caller.call(move |conn, _, now| entries::search(conn, now, &query)).await?;
+    let entries = caller
+        .call(move |conn, actor, now| {
+            if query.deleted && actor != Actor::Owner {
+                return Err(ApiError::Forbidden);
+            }
+            entries::search(conn, now, &query)
+        })
+        .await?;
     Ok(Json(json!({ "entries": entries })))
 }
 
@@ -613,6 +621,10 @@ async fn patch_agent(
     let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
     caller.wake_scheduler();
     Ok(Json(agent))
+}
+
+async fn agent_scorecard(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<agents::Scorecard>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| agents::scorecard(conn, now, id)).await?))
 }
 
 async fn rotate_agent(
