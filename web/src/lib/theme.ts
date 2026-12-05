@@ -17,11 +17,29 @@ function readStored(): ThemeChoice {
   return 'system'
 }
 
+// The desk colour at the top of the page, which the status bar and browser chrome
+// should match. Keep in step with the theme-color metas in index.html.
+const DESK = { light: '#EFECE5', dark: '#12110F' } as const
+
 export function applyThemeMeta(choice: ThemeChoice) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
   if (meta) {
     meta.content = choice === 'system' ? 'light dark' : choice
   }
+  // index.html ships one theme-color per prefers-color-scheme. An override pins both
+  // to the chosen theme (so Dark on a light-mode phone gets a dark status bar);
+  // 'system' puts each back on its own scheme.
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
+  metas.forEach((m, i) => {
+    const scheme: keyof typeof DESK =
+      m.dataset.scheme === 'dark' || m.dataset.scheme === 'light'
+        ? m.dataset.scheme
+        : i === 0
+          ? 'light'
+          : 'dark'
+    m.dataset.scheme = scheme
+    m.content = DESK[choice === 'system' ? scheme : choice]
+  })
 }
 
 export function initTheme() {

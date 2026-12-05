@@ -1,100 +1,304 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+// Labels, as a Roster: a hairline list with the entry count in a mono gutter, and a recessed
+// inspector on the right where a label is renamed or merged in place. On phones the inspector
+// opens in a bottom Drawer when a row is tapped.
 
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Drawer,
+  DrawerBackdrop,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+} from '@ui-sdk/react/drawer'
+import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Separator } from '@ui-sdk/react/separator'
+import { useEffect, useMemo, useState } from 'react'
+
+import { Check, Close } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import type { Label } from '../lib/api'
+import { formatCount } from '../lib/format'
+import { useKeys } from '../lib/keyboard'
 import { useLabelAction, useLabels } from '../lib/queries'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
+const PHONE = '(max-width: 820px)'
+const entries = (n: number) => (n === 1 ? '1 entry' : `${formatCount(n)} entries`)
+
 function LabelsScreen() {
-  const { data: labels, isPending, error } = useLabels()
-  return (
-    <main className="page narrow">
-      <div className="page-heading">
-        <h1 className="page-title">Labels</h1>
-        <p className="lede">Renaming or merging changes every entry that carries the label. An agent that keeps using the old name brings it back.</p>
-      </div>
-      {isPending ? (
-        <div aria-busy="true" />
-      ) : error ? (
+  const { data: labels = [], isPending, error } = useLabels()
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(PHONE).matches)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE)
+    const onChange = () => {
+      setIsMobile(mq.matches)
+      if (!mq.matches) setDrawerOpen(false)
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const selected = useMemo(
+    () => labels.find((l) => l.id === selectedId) ?? labels[0] ?? null,
+    [labels, selectedId],
+  )
+
+  useKeys({
+    j: () => {
+      const idx = selected ? labels.findIndex((l) => l.id === selected.id) : -1
+      const next = labels[Math.min(labels.length - 1, idx + 1)]
+      if (next) setSelectedId(next.id)
+    },
+    k: () => {
+      const idx = selected ? labels.findIndex((l) => l.id === selected.id) : 0
+      const prev = labels[Math.max(0, idx - 1)]
+      if (prev) setSelectedId(prev.id)
+    },
+  })
+
+  if (isPending) return <main className="lg-loading" aria-busy="true" />
+  if (error) {
+    return (
+      <main className="ag-error">
         <p className="quiet">{error.message}</p>
-      ) : labels.length === 0 ? (
-        <p className="quiet">No labels yet.</p>
-      ) : (
-        <ul className="agent-list label-list">
-          {labels.map((l) => <LabelRow key={l.id} label={l} labels={labels} />)}
-        </ul>
+      </main>
+    )
+  }
+
+  // After a merge the selected label is gone; the inspector falls back to the first row.
+  const inspector = selected ? (
+    <LabelInspector
+      key={selected.id}
+      label={selected}
+      labels={labels}
+      onMerged={() => {
+        setSelectedId(null)
+        setDrawerOpen(false)
+      }}
+    />
+  ) : (
+    <div className="ag-pane-empty">
+      <p className="ag-pane-lede">No labels yet. Labels appear here once an entry carries one.</p>
+    </div>
+  )
+
+  return (
+    <main className="ag-root">
+      <header className="lg-bar ag-bar">
+        <div className="lg-bar-left ag-bar-left">
+          <h1 className="lg-title">Labels</h1>
+          <span className="ag-bar-meta lb-bar-meta">
+            {formatCount(labels.length)} {labels.length === 1 ? 'label' : 'labels'}
+          </span>
+        </div>
+      </header>
+
+      <div className="ag-split">
+        <section className="ag-list-pane" aria-label="Labels">
+          {labels.length === 0 ? (
+            <div className="ag-empty">
+              <p>No labels yet. Labels appear here once an entry carries one.</p>
+            </div>
+          ) : (
+            <ul className="ag-rows">
+              {labels.map((l) => (
+                <li key={l.id} className="ag-row-wrap">
+                  <Button
+                    className="ag-row lb-row"
+                    data-selected={((!isMobile || drawerOpen) && selected?.id === l.id) || undefined}
+                    onClick={() => {
+                      setSelectedId(l.id)
+                      if (isMobile) setDrawerOpen(true)
+                    }}
+                  >
+                    <span className="ag-gutter-time lb-gutter">{formatCount(l.count)}</span>
+                    <span className="ag-row-body">
+                      <span className="ag-row-top">
+                        <span className="ag-row-name" title={`#${l.name}`} dir="auto">
+                          #{l.name}
+                        </span>
+                        <span className="ag-inline-seen lb-inline-count">{formatCount(l.count)}</span>
+                      </span>
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <aside className="ag-inspector" aria-label="Label details">
+          {inspector}
+        </aside>
+      </div>
+
+      {isMobile && (
+        <Drawer side="bottom" open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerContent initialFocus="content" className="ag-mobile-drawer">
+            <div className="ag-drawer-head">
+              <DrawerTitle className="ag-drawer-title" title={selected ? `#${selected.name}` : undefined}>
+                {selected ? `#${selected.name}` : 'Label'}
+              </DrawerTitle>
+              <DrawerDescription className="visually-hidden">Rename or merge this label</DrawerDescription>
+              <DrawerClose className="icon-btn" aria-label="Close">
+                <Close size={15} />
+              </DrawerClose>
+            </div>
+            <div className="ag-drawer-body">{inspector}</div>
+          </DrawerContent>
+        </Drawer>
       )}
     </main>
   )
 }
 
-function LabelRow({ label, labels }: { label: Label; labels: Label[] }) {
-  const [mode, setMode] = useState<'rename' | 'merge' | null>(null)
+function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Label[]; onMerged: () => void }) {
   const [name, setName] = useState(label.name)
-  const [into, setInto] = useState<number | ''>('')
-  const action = useLabelAction()
+  const [into, setInto] = useState<string | null>(null)
+  const rename = useLabelAction()
+  const merge = useLabelAction()
   const toast = useToast()
-  const done = (message: string) => {
-    setMode(null)
-    toast({ message })
-  }
+
+  useEffect(() => setName(label.name), [label.name])
+
+  const others = labels.filter((l) => l.id !== label.id)
+  const target = others.find((l) => String(l.id) === into)
+  const clean = name.trim()
+  const renameDirty = !!clean && clean !== label.name
 
   return (
-    <li className="label-item">
-      <div className="label-line">
-        <Link to="/search" search={{ label: label.name }} className="label-name">#{label.name}</Link>
-        <span className="meta-quiet">{label.count === 1 ? '1 entry' : `${label.count} entries`}</span>
-        <span className="meta-spacer" />
-        <button type="button" className="pill pill-quiet" aria-expanded={mode === 'rename'} onClick={() => setMode(mode === 'rename' ? null : 'rename')}>Rename</button>
-        {labels.length > 1 && (
-          <button type="button" className="pill pill-quiet" aria-expanded={mode === 'merge'} onClick={() => setMode(mode === 'merge' ? null : 'merge')}>Merge</button>
-        )}
+    <div className="ag-pane-section">
+      <div className="ag-pane-head">
+        <div className="ag-pane-ident">
+          <h2 className="ag-pane-title" title={`#${label.name}`} dir="auto">
+            #{label.name}
+          </h2>
+        </div>
+        <Link to="/search" search={{ label: label.name }} className="ag-link">
+          View entries →
+        </Link>
       </div>
-      {mode === 'rename' && (
-        <form
-          className="label-form reveal"
-          onSubmit={(e) => {
-            e.preventDefault()
-            action.mutate({ kind: 'rename', id: label.id, name }, { onSuccess: (l) => done(`Renamed to #${l.name}`) })
-          }}
-        >
-          <label className="field">
-            <span className="field-label">New name</span>
-            <input autoFocus value={name} autoCapitalize="off" spellCheck={false} onChange={(e) => setName(e.target.value.toLowerCase())} />
-          </label>
-          {action.error && <p className="field-error" role="alert">{action.error.message}</p>}
-          <div className="form-actions">
-            <button type="button" className="pill pill-quiet" onClick={() => setMode(null)}>Cancel</button>
-            <button type="submit" className="pill pill-primary" disabled={!name.trim() || name === label.name || action.isPending}>Rename</button>
+
+      <dl className="ag-kv-list">
+        <div className="ag-kv">
+          <dt>Carried by</dt>
+          <dd className="ag-num">{entries(label.count)}</dd>
+        </div>
+      </dl>
+
+      <p className="ag-pane-lede">
+        Renaming or merging changes every entry that carries the label. An agent that keeps using the old name
+        brings it back.
+      </p>
+
+      <Separator className="lg-sep" />
+
+      <form
+        className="ag-form-stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!renameDirty || rename.isPending) return
+          rename.mutate(
+            { kind: 'rename', id: label.id, name: clean },
+            { onSuccess: (l) => toast({ message: `Renamed to #${l.name}` }) },
+          )
+        }}
+      >
+        <Field className="ag-field" invalid={!!rename.error}>
+          <FieldLabel className="ag-field-label">Name</FieldLabel>
+          <Input
+            className="ag-input"
+            value={name}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            onValueChange={(v) => setName(v.toLowerCase())}
+          />
+          {rename.error && <FieldError match>{rename.error.message}</FieldError>}
+        </Field>
+        {renameDirty && (
+          <div className="ag-pane-actions">
+            <Button className="pill pill-quiet pill-small" onClick={() => setName(label.name)}>
+              Reset
+            </Button>
+            <Button type="submit" className="pill pill-small pill-primary" disabled={rename.isPending}>
+              {rename.isPending ? 'Renaming…' : 'Rename'}
+            </Button>
           </div>
-        </form>
+        )}
+      </form>
+
+      {others.length > 0 && (
+        <>
+          <Separator className="lg-sep" />
+          <form
+            className="ag-form-stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!target || merge.isPending) return
+              merge.mutate(
+                { kind: 'merge', id: label.id, into: target.id },
+                {
+                  onSuccess: () => {
+                    toast({ message: `Merged into #${target.name}` })
+                    onMerged()
+                  },
+                },
+              )
+            }}
+          >
+            <Field className="ag-field" invalid={!!merge.error}>
+              <FieldLabel className="ag-field-label">Merge into</FieldLabel>
+              <Select
+                items={others.map((l) => ({ value: String(l.id), label: `#${l.name}` }))}
+                value={into}
+                onValueChange={(v) => setInto(v ?? null)}
+                placeholder="Choose a label"
+                presentation="auto"
+              >
+                <SelectTrigger className="ag-select-trigger">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+                  {others.map((l) => (
+                    <SelectItem key={l.id} value={String(l.id)} className="ag-select-item">
+                      <span className="lb-select-name">#{l.name}</span>
+                      <span className="lb-select-count">{formatCount(l.count)}</span>
+                      <SelectItemIndicator className="ag-select-check">
+                        <Check size={12} />
+                      </SelectItemIndicator>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {merge.error && <FieldError match>{merge.error.message}</FieldError>}
+            </Field>
+            {target && (
+              <div className="ag-pane-actions">
+                <Button type="submit" className="pill pill-small pill-primary" disabled={merge.isPending}>
+                  {merge.isPending ? 'Merging…' : `Merge and remove #${label.name}`}
+                </Button>
+              </div>
+            )}
+          </form>
+        </>
       )}
-      {mode === 'merge' && (
-        <form
-          className="label-form reveal"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (into === '') return
-            const target = labels.find((l) => l.id === into)
-            action.mutate({ kind: 'merge', id: label.id, into }, { onSuccess: () => done(`Merged into #${target?.name ?? ''}`) })
-          }}
-        >
-          <label className="field">
-            <span className="field-label">Move its entries to</span>
-            <select autoFocus value={into} onChange={(e) => setInto(e.target.value ? Number(e.target.value) : '')}>
-              <option value="">Choose a label</option>
-              {labels.filter((l) => l.id !== label.id).map((l) => <option key={l.id} value={l.id}>#{l.name}</option>)}
-            </select>
-          </label>
-          {action.error && <p className="field-error" role="alert">{action.error.message}</p>}
-          <div className="form-actions">
-            <button type="button" className="pill pill-quiet" onClick={() => setMode(null)}>Cancel</button>
-            <button type="submit" className="pill pill-primary" disabled={into === '' || action.isPending}>Merge and remove #{label.name}</button>
-          </div>
-        </form>
-      )}
-    </li>
+    </div>
   )
 }

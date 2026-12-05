@@ -200,6 +200,12 @@
   border-radius: 50%;
 }
 
+/* A leading dot sits centred in the same 16px slot as a row icon, so Recent and
+ * Go to titles start on one text column. */
+.cp-row > .cp-dot:first-child {
+  margin-inline: 4.5px;
+}
+
 .cp-dot-lg {
   width: 10px;
   height: 10px;
@@ -406,11 +412,14 @@
 /* ---- Phones: no room for the preview ------------------------------------- */
 
 @media (max-width: 820px) {
+  /* Sized to its results (ui-sdk's inset: 0 would stretch it to the bottom), and
+   * capped to the visible viewport so the list and foot stay above the keyboard. */
   .cp-shell {
     top: 8px;
+    bottom: auto;
     width: calc(100vw - 16px);
     height: auto;
-    max-height: calc(100dvh - 16px);
+    max-height: calc(var(--visual-viewport-height, 100dvh) - 16px);
   }
 
   .cp-split {

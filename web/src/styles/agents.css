@@ -21,6 +21,14 @@ body:has(.ag-root) {
   min-height: 0;
 }
 
+/* Every Roster screen (Labels too) sits on the framed sheet, even where the shell hasn't
+   listed its route as a sheet route. */
+.lg-canvas:not([data-sheet]):has(> .ag-root) {
+  background: var(--color-surface);
+  border-color: var(--color-hairline-strong);
+  box-shadow: var(--shadow-sheet);
+}
+
 .ag-root {
   flex: 1 1 0;
   min-height: 0;
@@ -420,6 +428,15 @@ body:has(.ag-root) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Relative phrases ("12 min ago") stay in the sans of their neighbours; only the digits align. */
+.ag-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-score[aria-busy] .ag-kv dd {
+  color: var(--color-text-tertiary);
+}
+
 .ag-form-stack {
   display: flex;
   flex-direction: column;
@@ -496,6 +513,13 @@ body:has(.ag-root) {
   justify-content: space-between;
   gap: 8px;
   text-align: left;
+  transition:
+    border-color 150ms ease,
+    transform 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+.ag-select-trigger:active {
+  transform: scale(0.97);
 }
 
 .ag-select-content {
@@ -635,6 +659,11 @@ body:has(.ag-root) {
   transform: scale(0.96);
 }
 
+/* Exits snap: leaving should never feel slower than arriving. */
+.ag-alert-dialog[data-ending-style] {
+  transition-duration: 150ms;
+}
+
 .ag-dialog-title {
   margin: 0;
   font: 600 18px/24px var(--font-serif);
@@ -669,7 +698,27 @@ body:has(.ag-root) {
   border-radius: 18px 18px 0 0;
   display: flex;
   flex-direction: column;
-  padding-bottom: env(safe-area-inset-bottom);
+  /* The head and body carry their own 16px gutters; drop ui-sdk's 24px drawer padding so
+     content lines up with the page. The bottom inset lives on the scrolling body. */
+  padding: 0;
+  gap: 0;
+}
+
+/* The popup takes focus on open so keyboard users land inside; the ring around the whole
+   sheet edge is noise, the first focusable control shows focus instead. */
+.ag-mobile-drawer:focus-visible {
+  outline: none;
+}
+
+/* Grab handle: tells a thumb the sheet can be pulled down. */
+.ag-mobile-drawer::before {
+  content: '';
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: var(--color-hairline-strong);
 }
 
 .ag-drawer-head {
@@ -694,7 +743,8 @@ body:has(.ag-root) {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  overscroll-behavior: contain;
+  padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
 }
 
 .ag-mobile-drawer .ag-pane-ident {
@@ -721,7 +771,7 @@ body:has(.ag-root) {
 
 @media (max-width: 820px) {
   .ag-bar {
-    padding: 10px 14px;
+    padding: 10px 16px;
     gap: 8px;
   }
 
@@ -771,7 +821,8 @@ body:has(.ag-root) {
   }
 
   .ag-text-btn:active,
-  .ag-swatch:active {
+  .ag-swatch:active,
+  .ag-select-trigger:active {
     transform: none;
   }
 
@@ -789,6 +840,20 @@ body:has(.ag-root) {
   }
 }
 
+/* Inputs under 16px make iOS zoom the page on focus (and jolt an open bottom drawer). */
+@media (pointer: coarse) {
+  .ag-input,
+  .ag-select-trigger {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 820px) {
+  .ag-mobile-drawer :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
+
 .ag-score {
   display: flex;
   flex-direction: column;
@@ -799,4 +864,30 @@ body:has(.ag-root) {
   margin: 0;
   font-size: 13px;
   color: var(--color-text-tertiary);
+}
+
+/* ---- Labels (same Roster, count in the gutter) ------------------------------- */
+
+.lb-row {
+  align-items: center;
+}
+
+.lb-gutter {
+  padding-top: 0;
+  text-align: right;
+}
+
+.lb-select-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-select-count {
+  font: 500 11.5px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }

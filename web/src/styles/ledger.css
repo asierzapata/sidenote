@@ -72,6 +72,11 @@ body::before {
     transform var(--motion-press) var(--ease-out);
 }
 
+.lg-mast-tab:focus-visible {
+  outline-offset: -8px;
+  border-radius: 8px;
+}
+
 .lg-mast-tab:active {
   transform: scale(var(--motion-press-scale));
 }
@@ -673,7 +678,8 @@ body:has(.lg-home:not(.dy)) {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
   gap: 12px;
-  padding: 12px 18px;
+  /* 3px attention edge + 15px = the 18px every other screen's content starts at. */
+  padding: 12px 18px 12px 15px;
   scroll-margin-top: 72px;
   border-bottom: 1px solid var(--color-hairline);
   border-left: 3px solid transparent;
@@ -734,7 +740,33 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-row-check {
+  position: relative;
+  z-index: 1;
   margin-top: 3px;
+}
+
+/* Task rows: the actions line up under the title they act on (17px check + 9px gap). */
+.lg-row-top:has(.lg-row-check) + .lg-row-actions {
+  padding-left: 26px;
+}
+
+/* One focus shape per row: the keyboard ring is drawn on the row, not tight on the link. */
+.lg-row-link:focus-visible {
+  outline: none;
+}
+
+.lg-row:has(.lg-row-link:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+}
+
+/* Instant press feedback on finger-down; navigation comes after. No transition, no scale. */
+.lg-row:has(.lg-row-link:active) {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.lg-row-link:active .lg-row-title {
+  color: var(--color-accent);
 }
 
 .lg-row-link {
@@ -820,6 +852,7 @@ body:has(.lg-home:not(.dy)) {
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
   transition: color 150ms ease;
 }
 
@@ -891,6 +924,11 @@ body:has(.lg-home:not(.dy)) {
   gap: 8px;
 }
 
+/* Hold the block's height while it loads so the lists below don't jump. */
+.lg-side-block[aria-busy='true'] {
+  min-height: 98px;
+}
+
 .lg-side-head {
   display: flex;
   align-items: center;
@@ -903,6 +941,7 @@ body:has(.lg-home:not(.dy)) {
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--color-text-secondary);
+  text-wrap: balance;
 }
 
 .lg-side-sub {
@@ -919,6 +958,13 @@ body:has(.lg-home:not(.dy)) {
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   font-size: 13px;
+}
+
+/* Under 16px, iOS zooms the page into the field and never zooms back out. */
+@media (pointer: coarse) {
+  .lg-side-add input {
+    font-size: 16px;
+  }
 }
 
 .lg-side-add input:focus {
@@ -982,6 +1028,10 @@ body:has(.lg-home:not(.dy)) {
   margin-top: 2px;
 }
 
+.lg-task:has(.lg-task-btn:active) {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
 .lg-task-btn {
   flex: 1 1 auto;
   min-width: 0;
@@ -996,6 +1046,7 @@ body:has(.lg-home:not(.dy)) {
   font-size: 13.5px;
   line-height: 18px;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .lg-task[data-done] .lg-task-title {
@@ -1082,6 +1133,7 @@ body:has(.lg-home:not(.dy)) {
 /* ---- ui-sdk Checkbox, Snooze Popover, Dialog, Toast ------------------------- */
 
 .lg-check {
+  position: relative;
   flex-shrink: 0;
   width: 17px;
   height: 17px;
@@ -1109,6 +1161,20 @@ body:has(.lg-home:not(.dy)) {
   transform: scale(0.95);
 }
 
+/* Touch: keep the 17px circle, give the thumb a 43px target. Task rows get taller so
+ * the target isn't clipped by .lg-task-clip and doesn't reach the next row. */
+@media (pointer: coarse) {
+  .lg-check::after {
+    content: '';
+    position: absolute;
+    inset: -13px;
+  }
+
+  .lg-task {
+    padding-block: 9px;
+  }
+}
+
 .lg-check[data-checked] {
   border-color: var(--color-positive);
   background: var(--color-positive);
@@ -1125,7 +1191,7 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-check-ind:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
-  transform: scale(0.85);
+  transform: scale(0.9);
 }
 
 .snooze-popover {
@@ -1150,19 +1216,51 @@ body:has(.lg-home:not(.dy)) {
   transform: scale(0.95);
 }
 
+/* ui-sdk slides the sheet itself (with `translate`); a transform here would double it. */
 .snooze-popover[data-presentation='sheet'] {
   width: 100%;
   max-width: none;
   border-radius: 18px 18px 0 0;
   border-bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom);
-  transform-origin: bottom center;
-  transition: transform 380ms var(--ease-drawer);
+  padding: 8px 0 calc(12px + env(safe-area-inset-bottom));
+  transition: none;
 }
 
 .snooze-popover[data-presentation='sheet']:is([data-starting-style], [data-ending-style]) {
   opacity: 1;
-  transform: translateY(100%);
+  transform: none;
+}
+
+/* Grab handle: the sheet can be swiped down. */
+.snooze-popover[data-presentation='sheet']::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 8px;
+  border-radius: 999px;
+  background: var(--color-hairline-strong);
+}
+
+/* The sheet is the frame; the command list inside draws no second box. */
+.snooze-popover [data-slot='command'] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.snooze-popover[data-presentation='sheet'] [data-slot='command'] {
+  width: 100%;
+}
+
+.snooze-popover[data-presentation='sheet'] .snooze-typed {
+  font-size: 16px;
+}
+
+/* Opened from the keyboard (`s`): no animation. */
+.snooze-popover[data-instant] {
+  transition: none;
 }
 
 .snooze-popover .menu-item[data-highlighted] {
@@ -1195,11 +1293,16 @@ body:has(.lg-home:not(.dy)) {
   background: var(--color-scrim);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
-  transition: opacity 250ms var(--ease-out);
+  transition: opacity 200ms var(--ease-out);
 }
 
 .ui-dialog-backdrop:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
+}
+
+/* Exit faster than entry, in step with the urgent modal's 150ms close. */
+.ui-dialog-backdrop[data-ending-style] {
+  transition-duration: 150ms;
 }
 
 .mobile-capture-sheet {
@@ -1215,12 +1318,7 @@ body:has(.lg-home:not(.dy)) {
   background: var(--color-background);
   color: var(--color-text);
   box-shadow: var(--shadow-raised);
-  transform: translateY(0);
-  transition: transform 420ms var(--ease-drawer);
-}
-
-.mobile-capture-sheet:is([data-starting-style], [data-ending-style]) {
-  transform: translateY(100%);
+  /* No transform/transition: ui-sdk slides the sheet with `translate`. */
 }
 
 .mobile-capture-head {
@@ -1354,7 +1452,9 @@ body:has(.lg-home:not(.dy)) {
 
   .lg-mobile-labels {
     display: block;
-    padding: 0 16px 10px;
+    /* 4px of top room (pulled back with the margin) so the chips' touch targets aren't clipped by the scroller. */
+    margin-top: -4px;
+    padding: 4px 16px 10px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -1376,25 +1476,25 @@ body:has(.lg-home:not(.dy)) {
     isolation: isolate;
   }
 
+  /* A full-width pill clipped to the checked chip: chips differ in width, and
+   * clip-path slides between them without animating layout. */
   .lg-mobile-label-ind {
     position: absolute;
     z-index: -1;
-    top: 0;
+    top: var(--segmented-control-indicator-top);
     left: 0;
-    width: var(--segmented-control-indicator-width);
+    right: 0;
+    width: auto;
     height: var(--segmented-control-indicator-height);
-    transform: translate3d(
-      var(--segmented-control-indicator-left),
-      var(--segmented-control-indicator-top),
-      0
-    );
     border: 0;
-    border-radius: 999px;
+    border-radius: 0;
     background: var(--color-text);
     box-shadow: none;
-    transition:
-      transform 200ms var(--ease-in-out),
-      width 200ms var(--ease-in-out);
+    clip-path: inset(
+      0 calc(100% - var(--segmented-control-indicator-left) - var(--segmented-control-indicator-width)) 0
+        var(--segmented-control-indicator-left) round 999px
+    );
+    transition: clip-path 200ms var(--ease-in-out);
   }
 
   .lg-mobile-label-ind:not([data-visible]) {
@@ -1418,6 +1518,13 @@ body:has(.lg-home:not(.dy)) {
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
+    position: relative;
+    transition: transform var(--motion-press, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+  }
+
+  .lg-mobile-label-item:active,
+  .lg-mobile-switch-item:active {
+    transform: scale(0.97);
   }
 
   .lg-mobile-label-text {
@@ -1488,6 +1595,7 @@ body:has(.lg-home:not(.dy)) {
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: transform var(--motion-press, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
   }
 
   .lg-mobile-switch-item[data-checked] {
@@ -1521,7 +1629,7 @@ body:has(.lg-home:not(.dy)) {
   /* Fold left timestamp gutter into row header on phones */
   .lg-row {
     grid-template-columns: minmax(0, 1fr);
-    padding: 13px 16px;
+    padding: 13px 16px 13px 13px;
   }
 
   .lg-gutter {
@@ -1563,7 +1671,30 @@ body:has(.lg-home:not(.dy)) {
   }
 }
 
+/* Touch: grow the hit area, not the look. Chips in a horizontal strip only grow
+ * vertically so neighbours don't steal each other's taps. */
+@media (pointer: coarse) {
+  .lg-status-pill,
+  .lg-mobile-label-item {
+    position: relative;
+  }
+
+  .lg-status-pill::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .lg-mobile-label-item::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0 -8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .lg-mobile-label-item,
+  .lg-mobile-switch-item,
   .lg-rail-indicator,
   .lg-mobile-label-ind,
   .lg-mobile-switch-ind,
@@ -1581,8 +1712,6 @@ body:has(.lg-home:not(.dy)) {
 
   .lg-mast-pop,
   .snooze-popover,
-  .snooze-popover[data-presentation='sheet'],
-  .mobile-capture-sheet,
   .ui-dialog-backdrop,
   .toast,
   .lg-check-ind,
@@ -1598,8 +1727,6 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .snooze-popover:is([data-starting-style], [data-ending-style]),
-  .snooze-popover[data-presentation='sheet']:is([data-starting-style], [data-ending-style]),
-  .mobile-capture-sheet:is([data-starting-style], [data-ending-style]),
   .toast:is([data-starting-style], [data-ending-style]),
   .lg-check-ind:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
@@ -1608,6 +1735,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-task-due-btn {
+  position: relative;
   width: 24px;
   height: 24px;
   flex-shrink: 0;
@@ -1621,9 +1749,16 @@ body:has(.lg-home:not(.dy)) {
   opacity: 1;
 }
 
-@media (hover: none) {
+/* Touch and mouse aren't exclusive: any coarse pointer gets the button visible. */
+@media (hover: none), (pointer: coarse) {
   .lg-task-due-btn {
     opacity: 1;
+  }
+
+  .lg-task-due-btn::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
   }
 }
 
@@ -1632,8 +1767,10 @@ body:has(.lg-home:not(.dy)) {
   text-decoration: none;
 }
 
-.lg-side-link:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .lg-side-link:hover {
+    color: var(--color-text);
+  }
 }
 
 .lg-now-item {

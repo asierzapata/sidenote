@@ -8,9 +8,27 @@
   box-sizing: border-box;
 }
 
+/* App, not document: no pull-to-refresh or page rubber-band on any route (inner
+ * panes use overscroll-behavior: contain), and no grey tap flash. Every tappable
+ * control carries its own :active state instead. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-color: var(--color-hairline-strong) transparent;
+}
+
+/* Desktop panes draw a thin bar in the paper's own hairline tone instead of the
+ * default grey 15px one (overlay scrollbars on touch are left alone). */
+@media (hover: hover) and (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+  }
 }
 
 body {
@@ -20,7 +38,6 @@ body {
   font: var(--type-callout);
   letter-spacing: var(--type-callout-tracking);
   -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
 }
 
 /* Whisper-subtle cotton paper tooth across the viewport (CSP-safe static SVG) */
@@ -57,6 +74,18 @@ button {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  color: inherit;
+}
+
+/* The native WebKit clear button doubles the app's own clear control. */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 kbd {
@@ -188,24 +217,6 @@ code {
 
 /* ---- Shared Pieces ------------------------------------------------------------- */
 
-.ghost {
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition: background var(--motion-fast), color var(--motion-fast);
-}
-
-.ghost:hover {
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-}
-
 .meta {
   margin: 0;
   display: flex;
@@ -228,15 +239,6 @@ code {
 
 .meta-spacer {
   flex-grow: 1;
-}
-
-.meta-link {
-  text-decoration: none;
-}
-
-.meta-link:hover {
-  color: var(--color-text);
-  text-decoration: underline;
 }
 
 .dot {
@@ -420,7 +422,6 @@ code {
   color: var(--color-background);
   box-shadow: var(--shadow-raised);
   font-size: 14px;
-  animation: rise var(--motion-base) var(--ease-spring);
 }
 
 .toast-undo {
@@ -430,44 +431,21 @@ code {
   background: color-mix(in srgb, var(--color-background) 14%, transparent);
   color: var(--color-background);
   font-weight: 500;
+  -webkit-user-select: none;
+  user-select: none;
+  transition:
+    transform var(--motion-press) var(--ease-out),
+    background-color var(--motion-fast) ease;
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.sheet-backdrop {
-  display: none;
+/* Undo is a time-pressed tap: confirm it registered the instant the finger lands. */
+.toast-undo:active {
+  transform: scale(var(--motion-press-scale));
+  background: color-mix(in srgb, var(--color-background) 24%, transparent);
 }
 
 .sheet-handle {
   display: none;
-}
-
-.snooze-anchor {
-  position: relative;
-}
-
-.snooze-menu {
-  position: absolute;
-  left: 16px;
-  top: calc(100% - 4px);
-  z-index: 30;
-  width: 316px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-raised);
-  overflow: hidden;
-  animation: rise var(--motion-fast) var(--ease-spring);
-}
-
-.snooze-anchor .snooze-menu {
-  left: 0;
-  top: calc(100% + 6px);
 }
 
 .snooze-menu-search {
@@ -534,10 +512,16 @@ code {
   flex-shrink: 0;
 }
 
-.menu-item:hover,
 .menu-item:focus-visible,
-.menu-item[data-active] {
+.menu-item[data-active],
+.menu-item:active {
   background: var(--color-surface-raised);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .menu-item:hover {
+    background: var(--color-surface-raised);
+  }
 }
 
 .menu-item-label {
@@ -592,38 +576,6 @@ code {
   margin: 2px 0 0;
   font: var(--type-footnote);
   color: var(--color-text-tertiary);
-}
-
-.jump-pill {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--color-needs-line);
-  border-radius: var(--radius-pill);
-  background: var(--color-needs-muted);
-  color: var(--color-needs);
-  font-size: 13px;
-  font-weight: 550;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  transition: transform var(--motion-press), background var(--motion-fast);
-}
-
-.jump-pill:hover {
-  background: color-mix(in srgb, var(--color-needs-mark) 16%, transparent);
-}
-
-.jump-pill[data-urgent] {
-  border-color: var(--color-urgent-line);
-  background: var(--color-danger-muted);
-  color: var(--color-danger);
-}
-
-.jump-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: currentColor;
 }
 
 /* Tactile Capture Slip */
@@ -785,149 +737,6 @@ code {
   color: var(--color-text-tertiary);
 }
 
-.card {
-  position: relative;
-  scroll-margin-top: 90px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sheet);
-  transition: box-shadow var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
-}
-
-.card:hover {
-  border-color: var(--color-hairline-strong);
-  box-shadow: var(--shadow-sheet-hover);
-}
-
-/* Archetype: Your quick note — lighter recessed stationery slip */
-.card[data-kind='note'][data-author='owner']:not([data-asking]) {
-  background: var(--color-surface-slip);
-  box-shadow: var(--shadow-slip);
-}
-
-.card[data-kind='note'][data-author='owner']:not([data-asking]) .card-body {
-  padding: 12px 16px;
-}
-
-.card[data-kind='note'][data-author='owner']:not([data-asking]) .card-title {
-  font: 500 16px/22px var(--font-serif);
-}
-
-/* Archetype: Attention cards — crisp 3px letterpress left rule */
-.card[data-asking='normal'] {
-  border-color: var(--color-needs-line);
-  border-left: 3px solid var(--color-needs-mark);
-}
-
-.card[data-asking='urgent'] {
-  border-color: var(--color-urgent-line);
-  border-left: 3px solid var(--color-danger);
-  box-shadow: 0 2px 14px rgba(184, 51, 34, 0.1), var(--shadow-sheet);
-}
-
-/* Quiet / Dismissed / Snoozed / Done — gently recessed into desk */
-.card[data-quiet] {
-  background: transparent;
-  box-shadow: none;
-  border-color: var(--color-hairline);
-}
-
-.card[data-quiet]:hover {
-  background: color-mix(in srgb, var(--color-surface) 55%, transparent);
-  box-shadow: none;
-}
-
-.card-main {
-  display: flex;
-  align-items: flex-start;
-}
-
-.card-check {
-  margin: 16px 0 0 16px;
-}
-
-.card-body {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 15px 18px;
-  color: inherit;
-  text-decoration: none;
-  border-radius: var(--radius-lg);
-}
-
-.card-check + .card-body {
-  padding-left: 12px;
-}
-
-.card-body:hover .card-title {
-  color: var(--color-accent);
-}
-
-.card-author {
-  font-weight: 550;
-  color: var(--color-text-secondary);
-}
-
-.card-tag {
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-}
-
-.card-stamp {
-  font: 500 11.5px/16px var(--font-mono);
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--color-surface-raised);
-  color: var(--color-text-secondary);
-}
-
-.card-title {
-  font: 500 18.5px/24px var(--font-serif);
-  letter-spacing: -0.25px;
-  color: var(--color-text);
-  transition: color var(--motion-fast);
-}
-
-.card-title[data-unread],
-.card[data-asking] .card-title {
-  font-weight: 600;
-}
-
-.card-title[data-kind='task'] {
-  font: 500 15.5px/22px var(--font-sans);
-  letter-spacing: -0.15px;
-}
-
-.card-title[data-done] {
-  color: var(--color-text-tertiary);
-  text-decoration: line-through;
-}
-
-.card[data-quiet] .card-title {
-  color: var(--color-text-secondary);
-}
-
-.card-snippet {
-  font-size: 14.5px;
-  line-height: 21px;
-  color: var(--color-text-secondary);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.card-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 14px 13px 18px;
-}
-
 /* Right Margin Rail: Tasks, Coming up, Correspondents */
 .rail {
   flex: 1 1 250px;
@@ -951,34 +760,6 @@ code {
 
 .rail-head .rail-title {
   margin-bottom: 0;
-}
-
-.rail-action {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rail-action:hover {
-  border-color: var(--color-hairline-strong);
-  color: var(--color-text);
-}
-
-.rail-more-link {
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-  text-decoration: none;
-}
-
-.rail-more-link:hover {
-  color: var(--color-accent);
 }
 
 .rail-empty {
@@ -1022,37 +803,6 @@ code {
   border-radius: var(--radius-sm);
 }
 
-.task:hover,
-.rail-row:hover {
-  background: color-mix(in srgb, var(--color-text) 4%, transparent);
-}
-
-.task-box {
-  flex-shrink: 0;
-  margin-top: 2px;
-  width: 17px;
-  height: 17px;
-  padding: 0;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid color-mix(in srgb, var(--color-text) 30%, transparent);
-  background: var(--color-surface);
-  color: var(--color-surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background var(--motion-fast), border-color var(--motion-fast);
-}
-
-.task-box:hover {
-  border-color: var(--color-accent);
-}
-
-.task[data-done] .task-box,
-.task-box[data-done] {
-  border-color: var(--color-positive);
-  background: var(--color-positive);
-}
-
 .task-text {
   flex-grow: 1;
   min-width: 0;
@@ -1081,22 +831,6 @@ code {
 
 .task-meta[data-late] {
   color: var(--color-danger);
-}
-
-.rail-done-wrap {
-  margin-top: 8px;
-}
-
-.rail-done-toggle {
-  border: 0;
-  padding: 2px 0;
-  background: transparent;
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-}
-
-.rail-done-toggle:hover {
-  color: var(--color-text-secondary);
 }
 
 .rail-row {
@@ -1207,21 +941,6 @@ code {
 
 .agent + .agent {
   border-top: 1px solid var(--color-hairline);
-}
-
-.agent-row {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 15px 18px;
-  text-align: left;
-}
-
-.agent-row:hover {
-  background: color-mix(in srgb, var(--color-text) 3%, transparent);
 }
 
 .monogram {
@@ -1390,9 +1109,11 @@ code {
   text-decoration: none;
 }
 
-.label-name:hover {
-  color: var(--color-accent);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .label-name:hover {
+    color: var(--color-accent);
+    text-decoration: underline;
+  }
 }
 
 .label-form {
@@ -1475,7 +1196,8 @@ code {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px
+      max(16px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--color-background) 88%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
@@ -1503,7 +1225,8 @@ code {
   }
 
   .page {
-    padding: 20px 16px calc(108px + env(safe-area-inset-bottom));
+    padding: 20px max(16px, env(safe-area-inset-right)) calc(108px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
   }
 
   .home,
@@ -1573,13 +1296,13 @@ code {
   /* Floating frosted-paper pill tabbar + circular capture button */
   .tabbar-wrap {
     position: fixed;
-    left: 16px;
-    right: 16px;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
     bottom: calc(14px + env(safe-area-inset-bottom));
     z-index: 20;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 10px;
     pointer-events: none;
   }
@@ -1587,7 +1310,9 @@ code {
   .tabbar {
     pointer-events: auto;
     flex: 1 1 auto;
+    min-width: 0;
     max-width: 310px;
+    margin-inline: auto;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -1600,8 +1325,13 @@ code {
     box-shadow: var(--shadow-pill);
   }
 
+  /* Sized by content and sharing the rest, so the bar never spills past its gutter.
+   * The weight stays 500 when active (colour and the raised pill mark it), so
+   * switching tabs never nudges the neighbouring labels. */
   .tabbar-item {
-    flex: 1;
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
     height: 44px;
     display: flex;
     align-items: center;
@@ -1612,12 +1342,43 @@ code {
     text-decoration: none;
     font-size: 13.5px;
     font-weight: 500;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    transition:
+      transform var(--motion-press) var(--ease-out),
+      background-color var(--motion-fast) ease,
+      color var(--motion-fast) ease;
+  }
+
+  .tabbar-item svg {
+    flex-shrink: 0;
+  }
+
+  .tabbar-item span:not(.urgent-dot) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tabbar-item:active {
+    background: var(--color-surface-raised);
+    transform: scale(var(--motion-press-scale));
   }
 
   .tabbar-item[data-status='active'] {
     color: var(--color-text);
     background: var(--color-surface-raised);
-    font-weight: 600;
+  }
+
+  /* Out of the flow: the dot arriving with the attention data must not widen Today
+   * and push the other tabs sideways. */
+  .tabbar-item .urgent-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
   }
 
   .tabbar-add {
@@ -1633,21 +1394,15 @@ code {
     display: flex;
     align-items: center;
     justify-content: center;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
     transition: transform var(--motion-press) var(--ease-out);
   }
 
   .tabbar-add:active {
-    transform: scale(0.97);
-  }
-
-  .sheet-backdrop {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    background: var(--color-scrim);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
+    transform: scale(var(--motion-press-scale));
   }
 
   .sheet-handle {
@@ -1659,33 +1414,29 @@ code {
     background: var(--color-hairline-strong);
   }
 
-  .sheet,
-  .snooze-menu,
-  .snooze-anchor .snooze-menu {
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
-    z-index: 31;
-    width: auto;
-    border-radius: 20px 20px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-    animation: rise var(--motion-base) var(--ease-spring);
-  }
-
-  .sheet {
-    padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
-    background: var(--color-background);
-    border-top: 1px solid var(--color-hairline-strong);
-  }
-
-  .snooze-menu {
-    padding-top: 10px;
-  }
-
   .menu-item {
     min-height: 46px;
+  }
+
+  /* Phones: icon over label, so four sections fit a 320–380px screen untruncated. */
+  @media (max-width: 380px) {
+    .tabbar-item {
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 11px;
+      line-height: 13px;
+    }
+
+    .tabbar-item svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .tabbar-item .urgent-dot {
+      top: 4px;
+      right: calc(50% - 16px);
+    }
   }
 
   .toast-region {
@@ -1707,24 +1458,29 @@ code {
 
 @media (prefers-reduced-motion: reduce) {
   /* Motion that bridges a change keeps its fade and drops the movement. */
-  .prefs-dialog,
-  .prefs-dialog[open],
   .reveal {
     transform: none;
   }
 
   @starting-style {
-    .prefs-dialog[open],
     .reveal {
       transform: none;
     }
   }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms;
-    transition-duration: 0.01ms;
+  /* Presses keep their colour change and drop the scale. */
+  .pill,
+  .tabbar-add,
+  .tabbar-item,
+  .toast-undo {
+    transition-property: background-color, border-color, color;
+  }
+
+  .pill:active,
+  .tabbar-add:active,
+  .tabbar-item:active,
+  .toast-undo:active {
+    transform: none;
   }
 }
 

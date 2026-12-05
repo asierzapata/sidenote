@@ -9,8 +9,8 @@
 }
 
 .dy-eyebrow {
-  font: 500 10.5px/14px var(--font-mono);
-  letter-spacing: 0.8px;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--color-text-tertiary);
 }
@@ -157,8 +157,8 @@
   position: absolute;
   top: 7px;
   right: 7px;
-  font: 500 9px/12px var(--font-mono);
-  letter-spacing: 0.5px;
+  font: 500 10px/12px var(--font-mono);
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
 }
 
@@ -256,7 +256,8 @@
 }
 
 .dy-row {
-  grid-template-columns: 48px minmax(0, 1fr);
+  /* Same 64px time gutter as Today, so switching tabs doesn't move the title column. */
+  grid-template-columns: 64px minmax(0, 1fr);
 }
 
 .dy-row-top {
@@ -293,7 +294,7 @@
 @media (hover: hover) and (pointer: fine) {
   .dy-revert {
     opacity: 0;
-    transition: opacity 140ms ease-out;
+    transition: opacity 140ms ease;
   }
 
   .dy-row:hover .dy-revert,
@@ -376,6 +377,26 @@
 
   .dy-cal-head {
     margin-bottom: 8px;
+  }
+
+  /* One set of arrows on phones: the week strip's. Tapping a day already opens it. */
+  .dy-step {
+    display: none;
+  }
+
+  .dy-cal-head .icon-btn,
+  .dy-today {
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .dy-cal-head .icon-btn {
+    width: 36px;
+  }
+
+  .dy-page .lg-task {
+    min-height: 40px;
+    padding-block: 6px;
   }
 
   .dy-cal-toggle {

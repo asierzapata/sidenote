@@ -248,7 +248,12 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
             <CommandInput
               className="cp-input"
               aria-label="Search entries, labels, correspondents, and actions"
-              placeholder="Search entries, #labels, @agents, or jump anywhere…"
+              placeholder={
+                // A phone-width field truncates the long hint mid-word.
+                window.matchMedia('(max-width: 820px)').matches
+                  ? 'Search or jump…'
+                  : 'Search entries, #labels, @agents, or jump anywhere…'
+              }
             />
             {query && (
               <Button className="cp-text-btn" aria-label="Clear search" onClick={() => {
@@ -404,7 +409,7 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
               </span>
             ))}
           </div>
-          <p className="cp-excerpt">{snippet(entry.body) || 'No body. A one-line entry.'}</p>
+          {snippet(entry.body) && <p className="cp-excerpt">{snippet(entry.body)}</p>}
           <PaneFoot left={`Entry #${entry.id}`} right="Open entry" />
         </div>
       )

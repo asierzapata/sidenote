@@ -313,6 +313,16 @@ body:has(.sr-root) {
   transform: scale(0.96);
 }
 
+.sr-select-content[data-presentation='sheet'] {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  max-height: min(70dvh, var(--available-height, 70dvh));
+  border-radius: 18px 18px 0 0;
+  border-bottom: 0;
+  padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
+}
+
 .sr-select-item {
   display: flex;
   align-items: center;
@@ -414,7 +424,9 @@ body:has(.sr-root) {
   grid-template-columns: 92px 140px minmax(0, 1fr) 236px;
   gap: 14px;
   align-items: center;
-  padding: 7px 20px;
+  /* Same 3px edge as .sr-row, so header labels sit over their cells. */
+  padding: 7px 20px 7px 17px;
+  border-left: 3px solid transparent;
   border-bottom: 1px solid var(--color-hairline-strong);
   background: color-mix(in srgb, var(--color-surface) 92%, var(--color-surface-slip));
   font: var(--type-label);
@@ -432,7 +444,7 @@ body:has(.sr-root) {
   grid-template-columns: 92px 140px minmax(0, 1fr) 236px;
   gap: 14px;
   align-items: start;
-  padding: 10px 20px;
+  padding: 10px 20px 10px 17px;
   border-bottom: 1px solid var(--color-hairline);
   border-left: 3px solid transparent;
   scroll-margin-top: 34px;
@@ -652,7 +664,7 @@ body:has(.sr-root) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
 }
 
@@ -679,6 +691,19 @@ body:has(.sr-root) {
   color: var(--color-text);
 }
 
+/* The toolbar's Reset chip is in view on desktop; on phones it can sit past the edge of the
+   scrolling filter strip, so the empty state keeps its own. */
+@media (min-width: 821px) {
+  .sr-empty .sr-reset-btn {
+    display: none;
+  }
+}
+
+/* No rows: the column header has nothing to label. */
+.sr-table-wrap:has(> .sr-empty) .sr-head {
+  display: none;
+}
+
 .sr-empty-sub {
   margin: 0;
   font-size: 13px;
@@ -695,7 +720,7 @@ body:has(.sr-root) {
 
   .sr-head,
   .sr-row {
-    grid-template-columns: 82px 120px minmax(0, 1fr) 224px;
+    grid-template-columns: 82px 120px minmax(0, 1fr) 236px;
     gap: 12px;
   }
 }
@@ -710,16 +735,24 @@ body:has(.sr-root) {
     overflow: visible;
   }
 
+  /* The page scrolls on phones: let the stage grow with the rows (the desktop
+     min-height: 0 would hold it at one screen and the canvas would clip the rest). */
+  .shell:has(.sr-root) .lg-stage {
+    min-height: auto;
+  }
+
   .lg-canvas:has(> .sr-root) {
     height: auto;
+    min-height: calc(100dvh - 56px);
   }
 
   .sr-root {
+    flex: 1 0 auto;
     overflow: visible;
   }
 
   .sr-bar {
-    padding: 10px 14px;
+    padding: 10px 16px;
   }
 
   .sr-scope-desktop,
@@ -735,7 +768,7 @@ body:has(.sr-root) {
   .sr-scope-mobile-wrap {
     display: block;
     flex-shrink: 0;
-    padding: 8px 14px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--color-hairline);
     background: var(--color-surface);
   }
@@ -745,7 +778,7 @@ body:has(.sr-root) {
   }
 
   .sr-input-row {
-    padding: 10px 14px;
+    padding: 10px 16px;
   }
 
   .sr-input {
@@ -753,7 +786,7 @@ body:has(.sr-root) {
   }
 
   .sr-token-row {
-    padding: 7px 14px;
+    padding: 7px 16px;
     flex-wrap: nowrap;
   }
 
@@ -775,6 +808,7 @@ body:has(.sr-root) {
   }
 
   .sr-table-wrap {
+    flex: 1 0 auto;
     overflow-y: visible;
     padding-bottom: 110px;
   }
@@ -786,7 +820,7 @@ body:has(.sr-root) {
   .sr-row {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
-    padding: 12px 14px;
+    padding: 12px 16px 12px 13px;
   }
 
   .sr-col-date,
@@ -829,12 +863,36 @@ body:has(.sr-root) {
     flex-shrink: 0;
   }
 
+  /* Every row keeps one rhythm on phones: meta line (with the state, like Today's badge),
+     title, then actions on their own line under the title. */
+  .sr-mobile-state {
+    flex-shrink: 0;
+    font-weight: 550;
+    color: var(--color-text-secondary);
+  }
+
+  .sr-mobile-state[data-asking='normal'] {
+    color: var(--color-needs);
+  }
+
+  .sr-mobile-state[data-asking='urgent'] {
+    color: var(--color-danger);
+  }
+
+  .sr-mobile-edited {
+    margin-left: 2px;
+  }
+
+  .sr-status-line {
+    display: none;
+  }
+
   .sr-col-status {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 6px;
+    align-items: stretch;
+  }
+
+  .sr-col-status[data-indent] {
+    padding-left: 25px;
   }
 
   .sr-col-status[data-mobile-empty] {
@@ -843,6 +901,13 @@ body:has(.sr-root) {
 
   .sr-row-actions {
     justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  /* Select sheets on phones: thumb-sized rows. */
+  .sr-select-item {
+    min-height: 44px;
+    font-size: 15px;
   }
 }
 

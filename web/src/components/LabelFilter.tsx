@@ -14,7 +14,7 @@ import { useLabels } from '../lib/queries'
 const ALL = '__all__'
 
 export function MobileLabelFilter({ label, onChange }: { label?: string; onChange: (label?: string) => void }) {
-  const { data: labels } = useLabels()
+  const { data: labels, isPending } = useLabels()
   const row = useRef<HTMLDivElement>(null)
   const names = labels?.map((l) => l.name) ?? []
   if (label && !names.includes(label)) names.unshift(label)
@@ -30,7 +30,9 @@ export function MobileLabelFilter({ label, onChange }: { label?: string; onChang
     if (at.left < box.left || at.right > box.right) el.scrollLeft += at.left - box.left - 16
   }, [label, labels])
 
-  if (names.length === 0) return null
+  // While labels load, keep the strip (with just All) so the Feed | Tasks switch and the list
+  // below don't jump 38px when the chips arrive. Only drop it once we know there are none.
+  if (!isPending && names.length === 0) return null
 
   return (
     <div className="lg-mobile-labels" ref={row}>

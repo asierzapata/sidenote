@@ -326,7 +326,7 @@ function SearchScreen() {
               ref={inputRef}
               type="search"
               className="sr-input"
-              placeholder="Filter the archive by phrase, title, or margin note…"
+              placeholder="Search entries and margin notes…"
               value={text}
               onValueChange={setText}
               onKeyDown={(e) => e.key === 'Escape' && inputRef.current?.blur()}
@@ -545,6 +545,18 @@ function SearchScreen() {
                   <span className="sr-mobile-author" dir="auto" title={authorLabel}>{authorLabel}</span>
                   <span className="sr-mobile-sep" aria-hidden="true">·</span>
                   <span className="sr-mobile-kind">{entry.kind}</span>
+                  {(entry.asking || state) && (
+                    <>
+                      <span className="sr-mobile-sep" aria-hidden="true">·</span>
+                      <span
+                        className="sr-mobile-state"
+                        data-asking={entry.asking ? (urgent ? 'urgent' : 'normal') : undefined}
+                      >
+                        {entry.asking ? askingLabel(entry) : state}
+                      </span>
+                    </>
+                  )}
+                  {entry.edited_since_read && <span className="sr-edited-stamp sr-mobile-edited">edited</span>}
                   <span className="sr-mobile-date">
                     <time>{dateLabel}</time>
                     {unread && <span className="unread-dot" aria-label="Unread" />}
@@ -645,7 +657,8 @@ function SearchScreen() {
 
                 <div
                   className="sr-col-status"
-                  data-mobile-empty={(!entry.asking && !state && !entry.edited_since_read) || undefined}
+                  data-mobile-empty={(!entry.asking && !entry.deleted_at) || undefined}
+                  data-indent={(entry.kind === 'task' && !entry.deleted_at) || undefined}
                 >
                   <div className="sr-status-line">
                     {entry.edited_since_read && <span className="sr-edited-stamp">edited</span>}

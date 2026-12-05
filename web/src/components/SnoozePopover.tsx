@@ -28,6 +28,7 @@ export function SnoozePopover({
   onOpenChange,
   align = 'start',
   size = 'sm',
+  instant = false,
 }: {
   entryTitle: string
   onPick: (until: Date) => void
@@ -35,6 +36,8 @@ export function SnoozePopover({
   onOpenChange?: (open: boolean) => void
   align?: 'start' | 'end'
   size?: 'sm' | 'md'
+  /** Opened from the keyboard: skip the enter/exit animation. */
+  instant?: boolean
 }) {
   const [internalOpen, setInternalOpen] = useState(false)
   const [typed, setTyped] = useState('')
@@ -76,7 +79,13 @@ export function SnoozePopover({
         <Clock size={size === 'sm' ? 12 : 13} />
         <span>Snooze</span>
       </PopoverTrigger>
-      <PopoverContent side="bottom" align={align} sideOffset={6} className="snooze-popover">
+      <PopoverContent
+        side="bottom"
+        align={align}
+        sideOffset={6}
+        className="snooze-popover"
+        data-instant={instant || undefined}
+      >
         <PopoverTitle className="visually-hidden">Snooze {entryTitle}</PopoverTitle>
         <Command
           filter={false}

@@ -518,3 +518,13 @@
     padding: 20px 16px calc(120px + env(safe-area-inset-bottom));
   }
 }
+
+/* Inputs under 16px make iOS zoom on focus, which jolts the open bottom drawer. These beat
+   the plain .ag-input sizes above on specificity, so they need their own touch rule. */
+@media (pointer: coarse), (max-width: 820px) {
+  .ag-input.cx-title-input,
+  .ag-input.cx-body-input,
+  .ag-input.cx-date {
+    font-size: 16px;
+  }
+}

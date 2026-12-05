@@ -170,6 +170,30 @@
     padding-left: 16px;
     padding-right: 16px;
   }
+
+  /* Three equal thumb-sized answers on one row, then Open entry as its own full-width
+   * row, instead of a 32px label wrapping alone under them. */
+  .urgent-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .urgent-actions .pill {
+    height: 40px;
+    justify-content: center;
+  }
+
+  .urgent-actions .meta-spacer {
+    display: none;
+  }
+
+  .urgent-actions .urgent-text-btn {
+    grid-column: 1 / -1;
+    height: 40px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

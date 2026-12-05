@@ -4,7 +4,6 @@ import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
 import {
   Menu,
   MenuContent,
@@ -32,6 +31,7 @@ import {
   Back,
   Calendar,
   Check,
+  Chevron,
   ListIcon,
   MailUnreadIcon,
   MoreIcon,
@@ -754,7 +754,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
                 <Collapsible className="en-mobile-details">
                   <CollapsibleTrigger className="en-mobile-tool-btn">
-                    {(s) => (s.open ? 'Hide details' : 'Details')}
+                    {(s) => (
+                      <>
+                        <span>Details</span>
+                        <Chevron open={s.open} />
+                      </>
+                    )}
                   </CollapsibleTrigger>
                   <CollapsiblePanel className="en-mobile-details-panel">
                     <div className="en-mobile-details-body">
@@ -810,13 +815,20 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               {editing ? (
                 <Field className="en-title-field">
                   <FieldLabel className="visually-hidden">Title</FieldLabel>
-                  <Input
+                  {/* A one-row textarea so a long title wraps like the heading it replaces. */}
+                  <Textarea
                     className="en-title en-title-input"
                     value={editing.title}
                     autoFocus
-                    onValueChange={(title) => setEditing((e) => (e ? { ...e, title } : e))}
+                    autoResize
+                    rows={1}
+                    enterKeyHint="done"
+                    onValueChange={(title) => setEditing((e) => (e ? { ...e, title: title.replace(/\n/g, ' ') } : e))}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveEditing()
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        saveEditing()
+                      }
                       if (e.key === 'Escape') setEditing(null)
                     }}
                   />

@@ -67,6 +67,8 @@ function HomeScreen() {
   const captureRef = useRef<HTMLTextAreaElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
   const [snoozeOpenId, setSnoozeOpenId] = useState<number | null>(null)
+  // Opened with the `s` key: show it without animation.
+  const [snoozeByKey, setSnoozeByKey] = useState(false)
   const [jumpIdx, setJumpIdx] = useState(-1)
   const [mobileView, setMobileView] = useState<'feed' | 'tasks'>('feed')
 
@@ -132,6 +134,7 @@ function HomeScreen() {
         const entry = feed[clampedFocus]
         if (entry?.asking) {
           e.preventDefault()
+          setSnoozeByKey(true)
           setSnoozeOpenId((id) => (id === entry.id ? null : entry.id))
         }
       }
@@ -250,8 +253,12 @@ function HomeScreen() {
                   today={home.date}
                   focused={idx === clampedFocus}
                   snoozeOpen={snoozeOpenId === entry.id}
+                  snoozeInstant={snoozeByKey}
                   onFocusRow={() => setFocusedIndex(idx)}
-                  onSnoozeOpenChange={(open) => setSnoozeOpenId(open ? entry.id : null)}
+                  onSnoozeOpenChange={(open) => {
+                    if (open) setSnoozeByKey(false)
+                    setSnoozeOpenId(open ? entry.id : null)
+                  }}
                 />
               ))}
               <p className="lg-feed-end">That’s everything since this morning.</p>
@@ -330,7 +337,18 @@ function NowBlock({ label }: { label?: string }) {
   const items = data?.items ?? []
   const now = items.filter((i) => i.section === 'now' && !i.lapsed && !i.archived_at)
   const project = label ? items.find((i) => i.section === 'project' && i.label === label && !i.archived_at) : undefined
-  if (!data) return null
+  if (!data) {
+    // Hold the block's place while it loads so Your tasks doesn't jump down after.
+    return (
+      <section className="lg-side-block" aria-labelledby="now-title" aria-busy="true">
+        <div className="lg-side-head">
+          <h2 id="now-title" className="lg-side-title">
+            Now
+          </h2>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section className="lg-side-block" aria-labelledby="now-title">
@@ -389,6 +407,7 @@ function LedgerRow({
   today,
   focused,
   snoozeOpen,
+  snoozeInstant,
   onFocusRow,
   onSnoozeOpenChange,
 }: {
@@ -396,6 +415,7 @@ function LedgerRow({
   today: string
   focused: boolean
   snoozeOpen: boolean
+  snoozeInstant?: boolean
   onFocusRow: () => void
   onSnoozeOpenChange: (open: boolean) => void
 }) {
@@ -507,6 +527,7 @@ function LedgerRow({
               entryTitle={entry.title}
               size="sm"
               open={snoozeOpen}
+              instant={snoozeInstant}
               onOpenChange={onSnoozeOpenChange}
               onPick={(until) => attention.snooze(entry, until)}
             />
@@ -554,6 +575,8 @@ function QuickTask({ label }: { label?: string }) {
           value={text}
           onValueChange={setText}
           placeholder="+ Add task (e.g. call Lena fri)"
+          enterKeyHint="done"
+          autoCapitalize="sentences"
         />
       </Field>
     </form>

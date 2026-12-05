@@ -191,6 +191,10 @@ body:has(.en-root) {
   cursor: pointer;
 }
 
+.en-menu:has([data-slot='menu-item-icon']) .en-menu-item:not(:has([data-slot='menu-item-icon'])) {
+  padding-left: 33px;
+}
+
 .en-menu-item[data-highlighted] {
   background: var(--color-surface-raised);
 }
@@ -342,8 +346,8 @@ body:has(.en-root) {
 }
 
 .en-prop-k {
-  font: 500 10.5px/14px var(--font-mono);
-  letter-spacing: 0.7px;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--color-text-tertiary);
   flex-shrink: 0;
@@ -709,6 +713,30 @@ body:has(.en-root) {
   color: var(--color-text-tertiary);
 }
 
+/* Sheets are thumb-driven: 44px rows, phone-sized text, room above the screen edge. */
+.en-menu[data-presentation='sheet'] {
+  padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
+}
+
+.en-menu[data-presentation='sheet'] .en-menu-item {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+
+.en-menu[data-presentation='sheet']:has([data-slot='menu-item-icon'])
+  .en-menu-item:not(:has([data-slot='menu-item-icon'])) {
+  padding-left: 36px;
+}
+
+.en-toc-popover[data-presentation='sheet'] .en-toc-link {
+  min-height: 44px;
+  align-items: center;
+  padding: 0 12px;
+  font-size: 15px;
+  line-height: 20px;
+}
+
 /* ---- Right Sidecar (Outline | Margin | History) ------------------------------ */
 
 .en-side {
@@ -958,6 +986,14 @@ body:has(.en-root) {
   transition: border-color 140ms ease;
 }
 
+/* Under 16px, iOS zooms the page into the field and never zooms back out. */
+@media (pointer: coarse) {
+  .en-textarea {
+    font-size: 16px;
+    line-height: 23px;
+  }
+}
+
 .en-textarea::placeholder {
   color: var(--color-text-tertiary);
 }
@@ -1028,8 +1064,9 @@ body:has(.en-root) {
 }
 
 .en-history-new {
-  font: 600 9.5px/13px var(--font-mono);
-  letter-spacing: 0.6px;
+  font: var(--type-label);
+  font-weight: 600;
+  letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--color-accent);
   flex-shrink: 0;
@@ -1111,6 +1148,29 @@ body:has(.en-root) {
   }
 }
 
+/* Touch: grow the header controls' hit areas to ~44px without changing their look.
+ * Vertical only where they sit side by side. */
+@media (pointer: coarse) {
+  .en-back-btn,
+  .en-reader-trigger,
+  .en-bar .icon-btn {
+    position: relative;
+  }
+
+  .en-back-btn::after,
+  .en-reader-trigger::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .en-bar .icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -7px -2px;
+  }
+}
+
 /* ---- Mobile (Lighter single-line header + optional Details & Contents) ------- */
 
 @media (max-width: 820px) {
@@ -1137,14 +1197,19 @@ body:has(.en-root) {
   .en-bar .pill-small,
   .en-bar .lg-action-btn,
   .en-bar .en-reader-trigger {
-    height: 30px;
-    min-height: 30px;
+    height: 34px;
+    min-height: 34px;
     padding: 0 9px;
     font-size: 12.5px;
   }
 
   .en-bar .en-reader-trigger {
     padding: 0 8px;
+  }
+
+  .en-bar .icon-btn {
+    width: 34px;
+    height: 34px;
   }
 
   .lg-mobile-switch.en-mobile-switch {
@@ -1162,6 +1227,20 @@ body:has(.en-root) {
   }
 
   .en-root[data-mobile-view='brief'] .en-side {
+    display: none;
+  }
+
+  .en-side {
+    border-left: 0;
+  }
+
+  .en-history-item {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* Keyboard hints mean nothing on a phone. */
+  .en-edit-foot .en-composer-help {
     display: none;
   }
 
@@ -1237,7 +1316,7 @@ body:has(.en-root) {
   }
 
   .en-mobile-tool-btn {
-    height: 26px;
+    height: 30px;
     padding: 0 9px;
     border: 1px solid var(--color-hairline-strong);
     border-radius: var(--radius-sm);
@@ -1380,9 +1459,27 @@ body:has(.en-root) {
   font: inherit;
   color: inherit;
   cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    transform 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
-.en-prop-edit:hover,
+.en-prop-edit:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-prop-edit:hover {
+    background: var(--color-surface-raised);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-prop-edit:active {
+    transform: none;
+  }
+}
+
 .en-prop-edit:focus-visible,
 .en-prop-edit[data-open] {
   background: var(--color-surface-raised);
@@ -1414,7 +1511,13 @@ body:has(.en-root) {
 }
 
 .en-title-input {
+  display: block;
   width: 100%;
+  min-height: 0;
+  resize: none;
+  field-sizing: content;
+  overflow: hidden;
+  color: var(--color-text);
   padding: 0 0 2px;
   border: 0;
   border-bottom: 1px solid var(--color-hairline-strong);
@@ -1444,6 +1547,13 @@ body:has(.en-root) {
   color: var(--color-text);
   font: 400 14px/22px var(--font-mono);
   resize: vertical;
+}
+
+@media (pointer: coarse) {
+  .en-edit-body {
+    font-size: 16px;
+    line-height: 24px;
+  }
 }
 
 .en-edit-foot {
@@ -1476,7 +1586,7 @@ body:has(.en-root) {
   opacity: 1;
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .en-margin-more {
     opacity: 1;
   }

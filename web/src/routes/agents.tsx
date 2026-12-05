@@ -490,7 +490,7 @@ function AgentInspector({
         </div>
         <div className="ag-kv">
           <dt>Last seen</dt>
-          <dd className="ag-mono">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</dd>
+          <dd className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</dd>
         </div>
         <div className="ag-kv">
           <dt>Created</dt>
@@ -498,11 +498,7 @@ function AgentInspector({
         </div>
       </dl>
 
-      <Separator className="lg-sep" />
-
       <AgentScorecard agentId={agent.id} />
-
-      <Separator className="lg-sep" />
 
       <form
         className="ag-form-stack"
@@ -559,49 +555,58 @@ function AgentInspector({
 const pct = (part: number, whole: number) => (whole ? ` (${Math.round((part / whole) * 100)}%)` : '')
 
 function AgentScorecard({ agentId }: { agentId: number }) {
-  const { data: card } = useScorecard(agentId)
-  if (!card) return null
+  const { data: card, isError } = useScorecard(agentId)
+  // No scorecard: no section and no divider, so the inspector never shows two hairlines.
+  if (isError) return null
+  // While it loads, hold the same five rows with dashes so the form below doesn't jump.
+  const v = (n: number | undefined) => (card && n !== undefined ? formatCount(n) : '—')
   return (
-    <section className="ag-score" aria-labelledby={`score-${agentId}`}>
-      <h3 id={`score-${agentId}`} className="ag-eyebrow">
-        Last 30 days
-      </h3>
-      {card.filed === 0 && card.edits === 0 ? (
-        <p className="ag-score-empty">Nothing filed or edited.</p>
-      ) : (
-        <dl className="ag-kv-list">
-          <div className="ag-kv">
-            <dt>Filed</dt>
-            <dd className="ag-mono">{formatCount(card.filed)}</dd>
-          </div>
-          <div className="ag-kv">
-            <dt>You opened</dt>
-            <dd className="ag-mono">
-              {formatCount(card.opened)}
-              {pct(card.opened, card.filed)}
-            </dd>
-          </div>
-          <div className="ag-kv">
-            <dt>Dismissed unopened</dt>
-            <dd className="ag-mono">{formatCount(card.dismissed_unopened)}</dd>
-          </div>
-          <div className="ag-kv">
-            <dt>Urgent</dt>
-            <dd className="ag-mono">
-              {formatCount(card.urgent)}
-              {card.urgent_dismissed_unopened > 0 && ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}
-            </dd>
-          </div>
-          <div className="ag-kv">
-            <dt>Edits</dt>
-            <dd className="ag-mono">
-              {formatCount(card.edits)}
-              {card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}
-            </dd>
-          </div>
-        </dl>
-      )}
-    </section>
+    <>
+      <Separator className="lg-sep" />
+      <section className="ag-score" aria-labelledby={`score-${agentId}`} aria-busy={!card || undefined}>
+        <h3 id={`score-${agentId}`} className="ag-eyebrow">
+          Last 30 days
+        </h3>
+        {card && card.filed === 0 && card.edits === 0 ? (
+          <p className="ag-score-empty">Nothing filed or edited.</p>
+        ) : (
+          <dl className="ag-kv-list">
+            <div className="ag-kv">
+              <dt>Filed</dt>
+              <dd className="ag-mono">{v(card?.filed)}</dd>
+            </div>
+            <div className="ag-kv">
+              <dt>You opened</dt>
+              <dd className="ag-mono">
+                {v(card?.opened)}
+                {card && pct(card.opened, card.filed)}
+              </dd>
+            </div>
+            <div className="ag-kv">
+              <dt>Dismissed unopened</dt>
+              <dd className="ag-mono">{v(card?.dismissed_unopened)}</dd>
+            </div>
+            <div className="ag-kv">
+              <dt>Urgent</dt>
+              <dd className="ag-mono">
+                {v(card?.urgent)}
+                {card &&
+                  card.urgent_dismissed_unopened > 0 &&
+                  ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}
+              </dd>
+            </div>
+            <div className="ag-kv">
+              <dt>Edits</dt>
+              <dd className="ag-mono">
+                {v(card?.edits)}
+                {card && card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </section>
+      <Separator className="lg-sep" />
+    </>
   )
 }
 
