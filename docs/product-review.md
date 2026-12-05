@@ -20,7 +20,7 @@ Together with Context and Observations, these make Sidenote a **shared working m
 | Loop | What it should do | State | Verdict |
 |---|---|---|---|
 | **Agents → me** (filing, attention, push) | An agent reaches me at the right volume | Entries, keys, attention levels, re-raise, snooze, urgent push and the Dispatch modal are all built and tested | **Strong** |
-| **Me → space** (capture) | I write a thought in under 3 seconds, wherever I am | The web capture line with grammar and chips is built. The `sn` terminal command (build step 5) and the iOS Shortcut are not | **Half-built** |
+| **Me → space** (capture) | I write a thought in under 3 seconds, wherever I am | The web capture line with grammar and chips is built. The iOS Shortcut and a share target are not (the `sn` terminal command was dropped) | **Half-built** |
 | **Me → my own things** (editing) | I can change what I wrote | The web app sends exactly one kind of edit, `{ done }`. I can't move a due date, relabel, retitle, flag after capture, or edit or delete a margin note, though the API supports all of these | **Broken** |
 | **Agent change → me** (what changed) | I can see and trust what an agent changed | Rebuilt: an in-body diff, a `changes_seen_at` baseline, and Revert with Undo | **Strong** |
 | **Me → agents** (Context, Observations) | Agents know what I care about, and I can steer what they believe | Seven sections, staleness, revisions, `/context.md`, observations with verdicts and a 30-day fade | **Strong, but disconnected from Today** |
@@ -63,11 +63,13 @@ Proposal: on its due day, an open task **surfaces** in the feed at the start of 
 
 ### P0-3. Capture away from the web app · S–M
 
+**Decided (5 Dec 2026): no terminal command.** Item 1 below is dropped. Items 2 and 3 stay as options.
+
 *Principle: capture in under 3 seconds is "the main way I write".*
 
 Build step 5, the `sn` terminal command, isn't built. Neither is the iOS Shortcut. On the phone, capture means opening the PWA, which is slower than 3 seconds from a cold start (the service worker caches nothing). The server side is already done: `POST /capture` parses the grammar, so every client is a thin wrapper.
 
-1. `sidenote capture "…"` as a subcommand of the existing binary, plus a tiny `sn` shell script for remote use, both reading `SIDENOTE_URL` and an owner key from the environment or `~/.config/sidenote`. **S.**
+1. ~~`sidenote capture "…"` as a subcommand of the existing binary, plus a tiny `sn` shell script for remote use, both reading `SIDENOTE_URL` and an owner key from the environment or `~/.config/sidenote`. **S.**~~ Dropped.
 2. An iOS Shortcut that posts dictated or typed text to `/capture`. The work is mostly docs. It needs a capture-only token so the full owner key isn't stored in Shortcuts, which leads to P1-4. **S.**
 3. A PWA **share target** (`share_target` in the manifest) so "Share → Sidenote" from Safari captures a link with its title as a note. **S.**
 
@@ -106,7 +108,7 @@ Showing an agent's *Working with me* items in its Agents inspector is a smaller 
 
 There are two kinds of key: the all-powerful owner key, and agent tokens that can edit everything. Two real needs fall between them:
 
-- A **capture-only owner token** for `sn`, the iOS Shortcut and other devices (P0-3), so a lost phone shortcut can't delete entries or revoke agents.
+- A **capture-only owner token** for the iOS Shortcut and other devices (P0-3), so a lost phone shortcut can't delete entries or revoke agents.
 - A **read-only agent token** for agents that only consume Context and entries (a calendar planner, for example). "Agents can edit anything" is the right default, but not the only safe one.
 
 Add a `scope` to agent tokens (`write` by default, `read`) and an owner-side "device keys" list (capture only), each revocable from the UI.
@@ -162,7 +164,7 @@ Requests that will come up and that break a principle:
 ## 6. Suggested order
 
 1. **P0-1 Edit what's mine** and **P0-2 Due dates that come back**. My side of the space is the bottleneck.
-2. **P0-3 Capture away from the app**: `sidenote capture` and `sn` first, then the share target.
+2. **P0-3 Capture away from the app**: the share target and the iOS Shortcut, if phone capture feels slow (no terminal command).
 3. **P1-2 Context in Today** and **P1-3 the safety net**, both small, and they make two existing promises true.
 4. **P1-1 Agent scorecards**, the biggest new idea and the strongest fit with the philosophy.
 5. **P1-4 Scoped tokens** before the iOS Shortcut ships; **P1-5 agent descriptions** alongside.
@@ -174,3 +176,4 @@ Requests that will come up and that break a principle:
 2. **Agents don't see their scorecard.** It's for me only (P1-1).
 3. **Owner edits on keyed agent entries: read-only content fields first** (option (a)). Owner-pinned fields later, if real use asks for them (P0-1).
 4. **Deleted entries are kept forever, for now.** No purge; a Trash view to restore them (P1-3).
+5. **No terminal command for capture.** `sn` is dropped (P0-3).

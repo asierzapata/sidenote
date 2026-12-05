@@ -74,7 +74,7 @@ Capture has to take under three seconds, because it's the main way I write. Home
 
 My timezone is a setting (`PATCH /settings`), which the web app keeps in sync with the browser's. It decides what "today" and "fri" mean and where Home's day starts.
 
-Right after the web app, a terminal command `sn` posts the same text to the same endpoint with the owner key: `sn "[] review Lena's PR fri #work"`. An iOS Shortcut can come later if I miss it.
+The web app is the capture client. A terminal command (`sn`) was planned and dropped (5 Dec 2026). An iOS Shortcut or a share target can come later if I miss capturing from elsewhere.
 
 ## Attention, snooze and push
 
@@ -307,7 +307,7 @@ Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, in
 2. Home, Entry and Agents screens, capture, read and attention, margin notes.
 3. Days and calendar, search, labels.
 4. Snooze, scheduler, push, quiet agents.
-5. `sn` terminal command.
+5. ~~`sn` terminal command.~~ Dropped (5 Dec 2026).
 
 ## Open questions
 
