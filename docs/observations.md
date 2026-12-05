@@ -1,4 +1,4 @@
-# Observations: what agents notice about my work (proposal)
+# Observations: what agents notice about my work
 
 [Context](context.md) is what *I* write about my work. Entries are what agents write *to me*: one-off things, some of which ask for my attention. Between the two sits something neither covers: what an agent has come to understand about my work from everything it reads. Granola's agent brief is all inference and I can't steer it. Sidenote's Context is all mine and agents can't add to it. Observations are the middle: agents write them, mainly for themselves and each other, and I can see them, confirm them, correct them or throw them away.
 
@@ -44,7 +44,7 @@ The bar meta gets a quiet count ("3 new observations"), with no badge or dot, in
 ## For agents
 
 ```
-GET   /context.md                    now ends with "What agents have noticed"
+GET   /context.md                    ends with "What agents have noticed"
 GET   /observations?verdict=&agent=  all of them, with verdicts and corrections
 POST  /observations                  { key, section, title, body, about? }: upsert per agent; reposting = seen again
 DELETE /observations/:id             an agent withdrawing its own observation
@@ -53,8 +53,8 @@ POST  /observations/:id/verdict      { verdict, note? }                         
 
 Filing rules to add: observe patterns in the work, not judgements of people; always cite evidence; never put health, personal or student data in one; read verdicts before posting, and never reassert something I corrected or dismissed; one observation per understanding, kept current with its key.
 
-## Decisions to make before building
+## Decisions
 
-1. **Can agents see each other's observations?** Proposed: yes, since sharing understanding is the point. The alternative is that each agent only sees its own, plus the ones I've confirmed.
-2. **Does an unreviewed observation count for anything?** Proposed: yes, as weak context marked "unconfirmed". The stricter option is that only confirmed ones reach other agents.
-3. **Where do they live?** Proposed: inside Context's sections. The alternative is a separate "Noticed" page, which is cleaner but loses the side-by-side mirror.
+1. **Shared.** Every agent reads every observation, whoever wrote it.
+2. **Unreviewed ones count**, as hints marked "unconfirmed", below confirmed ones and below my own words. They fade after 30 days without being seen again.
+3. **Inside Context's sections**, under my own lines, with an `All | Mine | Noticed` filter.

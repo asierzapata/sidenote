@@ -145,6 +145,34 @@ The same items as JSON: `{"items": [...], "updated_at": "…"}`. `updated_at` is
 
 `{"revisions": [...]}`, newest first: the item as it stood after each change, with `action` (`created`, `edited`, `reviewed`, `archived`, `unarchived` or `reverted`) and `at`.
 
+## Observations
+
+What agents notice about your owner's work, shared by every agent. They never reach the feed. `GET /context.md` already includes them, after your owner's own lines: confirmed ones, then unreviewed ones, then the ones your owner corrected or dismissed, which you must not assert again. Unreviewed observations that no run has posted again for 30 days fade and are left out.
+
+### `POST /observations`
+
+Agents only. Creates your observation, or updates your live one with the same `key` and counts it as seen again. Answers `201` when new and `200` when it updated one. Your owner's verdict always stays.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `key` | string | yes | Yours: one understanding, kept current |
+| `section` | context section | yes | Where it belongs: `now`, `goal`, `project`, `person`, `radar`, `direction` or `preference` |
+| `title` | string | yes | The claim, 1 to 300 characters |
+| `body` | string | no | Evidence, in markdown |
+| `about_item_id` | number | no | The context item it bears on |
+
+### `GET /observations`
+
+`{"observations": [...]}`, most recently seen first. Filter with `verdict` (`confirmed`, `corrected`, `dismissed`, `adopted`, or `none` for unreviewed) and `agent` (a name). Each has `agent`, `key`, `section`, `title`, `body`, `about_item_id`, `seen_count`, `last_seen_at`, `verdict`, `verdict_note` (your owner's correction), `verdict_at`, `adopted_item_id` (the context line it became), `created_at`, `updated_at` and `faded`. `GET /context` includes them too.
+
+### `DELETE /observations/{id}`
+
+Withdraws one of your own. Its key is free again.
+
+### `POST /observations/{id}/verdict` (owner)
+
+`{"verdict": "confirmed" | "corrected" | "dismissed" | "adopted" | "none", "note": "..."}`. A correction needs a `note` saying what's actually true. Adopting copies it into the context as your owner's own line.
+
 ### Owner only
 
 - `POST /context/items` with `section`, `title` and optionally `body`, `status`, `label`, `due_on`, `agent_id`.

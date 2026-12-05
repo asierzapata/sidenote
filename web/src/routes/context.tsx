@@ -30,7 +30,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, Close, Plus } from '../components/Icons'
 import { Prose } from '../components/Prose'
 import { useToast } from '../components/Toast'
-import type { Agent, ContextInput, ContextItem, ContextRevision, ContextSection } from '../lib/api'
+import type {
+  Agent,
+  ContextInput,
+  ContextItem,
+  ContextRevision,
+  ContextSection,
+  Observation,
+  Verdict,
+} from '../lib/api'
 import { ago, dayDate, due, formatCount, relativeDay, shortDate, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import {
@@ -40,6 +48,7 @@ import {
   useContextItems,
   useContextPreview,
   useLabels,
+  useVerdict,
 } from '../lib/queries'
 
 export const Route = createFileRoute('/context')({ component: ContextScreen })
@@ -198,17 +207,25 @@ function excerpt(body: string) {
     .split('\n')
     .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
     .find(Boolean)
-  return line ?? ''
+  // Inline marks read as noise in a one-line excerpt: drop code ticks, bold and link targets.
+  return (line ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]+/g, '')
 }
+
+type Sel = { kind: 'item' | 'obs'; id: number }
+
+/** Observations shown in their section: not dismissed, not adopted (those sit in Archived). */
+const inSection = (o: Observation) => o.verdict !== 'dismissed' && o.verdict !== 'adopted'
 
 function ContextScreen() {
   const { data, isPending, error } = useContextItems(true)
   const { data: agents = [] } = useAgents()
   const action = useContextAction()
+  const verdict = useVerdict()
   const toast = useToast()
 
   const [view, setView] = useState<'sheet' | 'agents'>('sheet')
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [show, setShow] = useState<'all' | 'mine' | 'noticed'>('all')
+  const [sel, setSel] = useState<Sel | null>(null)
   const [creating, setCreating] = useState<ContextSection | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
@@ -225,19 +242,45 @@ function ContextScreen() {
   }, [])
 
   const all = data?.items ?? []
+  const observations = data?.observations ?? []
   const live = useMemo(() => all.filter((i) => !i.archived_at), [all])
   const archived = useMemo(() => all.filter((i) => i.archived_at), [all])
+  const shown = useMemo(() => observations.filter(inSection), [observations])
+  const retired = useMemo(() => observations.filter((o) => !inSection(o)), [observations])
   const staleCount = useMemo(() => live.filter((i) => i.stale && !i.lapsed).length, [live])
-  // Keyboard order: sections top to bottom, then archived when shown.
-  const ordered = useMemo(() => (showArchived ? [...live, ...archived] : live), [live, archived, showArchived])
-  const selected = useMemo(
-    () => ordered.find((i) => i.id === selectedId) ?? (creating ? null : ordered[0] ?? null),
-    [ordered, selectedId, creating],
-  )
+  const newCount = useMemo(() => observations.filter((o) => !o.verdict && !o.faded).length, [observations])
 
-  function select(item: ContextItem) {
+  const mineIn = (s: ContextSection) => (show === 'noticed' ? [] : live.filter((i) => i.section === s))
+  const noticedIn = (s: ContextSection) => (show === 'mine' ? [] : shown.filter((o) => o.section === s))
+
+  // Keyboard order: each section's lines, then what agents noticed there; then Archived when open.
+  const rows = useMemo<Sel[]>(() => {
+    const out: Sel[] = []
+    for (const s of SECTIONS) {
+      if (show !== 'noticed') for (const i of live) if (i.section === s.id) out.push({ kind: 'item', id: i.id })
+      if (show !== 'mine') for (const o of shown) if (o.section === s.id) out.push({ kind: 'obs', id: o.id })
+    }
+    if (showArchived) {
+      for (const i of archived) out.push({ kind: 'item', id: i.id })
+      for (const o of retired) out.push({ kind: 'obs', id: o.id })
+    }
+    return out
+  }, [live, shown, archived, retired, showArchived, show])
+
+  const current = useMemo(() => {
+    if (creating) return null
+    const found = sel && rows.find((r) => r.kind === sel.kind && r.id === sel.id)
+    return found ?? rows[0] ?? null
+  }, [rows, sel, creating])
+  const selected = current?.kind === 'item' ? (all.find((i) => i.id === current.id) ?? null) : null
+  const selectedObs = current?.kind === 'obs' ? (observations.find((o) => o.id === current.id) ?? null) : null
+  const isSelected = (kind: Sel['kind'], id: number) => current?.kind === kind && current.id === id
+
+  function select(next: Sel) {
     setCreating(null)
-    setSelectedId(item.id)
+    setSel(next)
+    if (next.kind === 'item' && archived.some((i) => i.id === next.id)) setShowArchived(true)
+    if (next.kind === 'obs' && retired.some((o) => o.id === next.id)) setShowArchived(true)
     if (isMobile) setDrawerOpen(true)
   }
 
@@ -249,18 +292,18 @@ function ContextScreen() {
 
   useKeys({
     j: () => {
-      if (view !== 'sheet' || ordered.length === 0) return
-      const idx = selected ? ordered.findIndex((i) => i.id === selected.id) : -1
-      const next = ordered[Math.min(ordered.length - 1, idx + 1)]
+      if (view !== 'sheet' || rows.length === 0) return
+      const idx = current ? rows.findIndex((r) => r.kind === current.kind && r.id === current.id) : -1
+      const next = rows[Math.min(rows.length - 1, idx + 1)]
       if (next) select(next)
     },
     k: () => {
-      if (view !== 'sheet' || ordered.length === 0) return
-      const idx = selected ? ordered.findIndex((i) => i.id === selected.id) : 0
-      const prev = ordered[Math.max(0, idx - 1)]
+      if (view !== 'sheet' || rows.length === 0) return
+      const idx = current ? rows.findIndex((r) => r.kind === current.kind && r.id === current.id) : 0
+      const prev = rows[Math.max(0, idx - 1)]
       if (prev) select(prev)
     },
-    n: () => openCreate(selected?.section ?? 'now'),
+    n: () => openCreate(selected?.section ?? selectedObs?.section ?? 'now'),
   })
 
   if (isPending) return <main className="lg-loading" aria-busy="true" />
@@ -290,18 +333,32 @@ function ContextScreen() {
       agents={agents}
       autoFocus={!isMobile}
       busy={action.isPending}
-      onCancel={live.length > 0 ? () => setCreating(null) : undefined}
+      onCancel={rows.length > 0 ? () => setCreating(null) : undefined}
       onSubmit={(input) =>
         action.mutate(
           { kind: 'create', input },
           {
             onSuccess: (item) => {
               setCreating(null)
-              setSelectedId(item.id)
+              setSel({ kind: 'item', id: item.id })
               toast({ message: `Added to ${spec(item.section).title}` })
             },
             onError: (err) => toast({ message: err.message }),
           },
+        )
+      }
+    />
+  ) : selectedObs ? (
+    <ObservationInspector
+      key={`obs-${selectedObs.id}`}
+      observation={selectedObs}
+      about={all.find((i) => i.id === selectedObs.about_item_id) ?? null}
+      busy={verdict.isPending}
+      onSelectItem={(id) => select({ kind: 'item', id })}
+      onVerdict={(v, note, message) =>
+        verdict.mutate(
+          { id: selectedObs.id, verdict: v, note },
+          { onSuccess: () => toast({ message }), onError: (err) => toast({ message: err.message }) },
         )
       }
     />
@@ -310,6 +367,8 @@ function ContextScreen() {
       key={selected.id}
       item={selected}
       agents={agents}
+      noticed={shown.filter((o) => o.about_item_id === selected.id)}
+      onSelectObservation={(id) => select({ kind: 'obs', id })}
       busy={action.isPending}
       canMoveUp={live.filter((i) => i.section === selected.section)[0]?.id !== selected.id}
       canMoveDown={live.filter((i) => i.section === selected.section).at(-1)?.id !== selected.id}
@@ -337,8 +396,8 @@ function ContextScreen() {
     <div className="ag-pane-empty">
       <span className="ag-eyebrow">Context</span>
       <p className="ag-pane-lede">
-        Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses
-        it to decide what matters.
+        Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
+        to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
       </p>
       <Button className="pill pill-small pill-primary" onClick={() => openCreate('now')}>
         <Plus size={13} />
@@ -366,19 +425,46 @@ function ContextScreen() {
     </SegmentedControl>
   )
 
+  const meta = [
+    data?.updated_at ? `Changed ${ago(data.updated_at)}` : 'Nothing written yet',
+    staleCount > 0 ? `${formatCount(staleCount)} stale` : null,
+    newCount > 0 ? `${formatCount(newCount)} new ${newCount === 1 ? 'observation' : 'observations'}` : null,
+  ].filter(Boolean)
+
   return (
     <main className="ag-root cx-root">
       <header className="lg-bar ag-bar">
         <div className="lg-bar-left ag-bar-left">
           <h1 className="lg-title">Context</h1>
-          <span className="ag-bar-meta">
-            {data?.updated_at ? `Changed ${ago(data.updated_at)}` : 'Nothing written yet'}
-            {staleCount > 0 ? ` · ${formatCount(staleCount)} to review` : ''}
-          </span>
+          <span className="ag-bar-meta">{meta.join(' · ')}</span>
         </div>
         <div className="lg-bar-right ag-bar-actions">
+          {view === 'sheet' && (
+            <SegmentedControl
+              aria-label="Show"
+              className="ag-seg ag-desktop-filter"
+              value={show}
+              onValueChange={(v) => {
+                if (v === 'all' || v === 'mine' || v === 'noticed') setShow(v)
+              }}
+            >
+              <SegmentedControlIndicator className="ag-seg-ind" />
+              <SegmentedControlItem value="all" className="ag-seg-item">
+                All
+              </SegmentedControlItem>
+              <SegmentedControlItem value="mine" className="ag-seg-item">
+                Mine
+              </SegmentedControlItem>
+              <SegmentedControlItem value="noticed" className="ag-seg-item">
+                Noticed{newCount > 0 ? ` · ${formatCount(newCount)}` : ''}
+              </SegmentedControlItem>
+            </SegmentedControl>
+          )}
           {viewSwitch('ag-seg ag-desktop-filter', 'ag-seg-item', 'ag-seg-ind')}
-          <Button className="pill pill-small pill-primary ag-new-btn" onClick={() => openCreate(selected?.section ?? 'now')}>
+          <Button
+            className="pill pill-small pill-primary ag-new-btn"
+            onClick={() => openCreate(selected?.section ?? selectedObs?.section ?? 'now')}
+          >
             <Plus size={13} />
             <span>New</span>
           </Button>
@@ -395,7 +481,9 @@ function ContextScreen() {
         <div className="ag-split">
           <section className="ag-list-pane" aria-label="Context">
             {SECTIONS.map((s) => {
-              const items = live.filter((i) => i.section === s.id)
+              const items = mineIn(s.id)
+              const noticed = noticedIn(s.id)
+              if (show === 'noticed' && noticed.length === 0) return null
               return (
                 <section key={s.id} className="cx-section" aria-labelledby={`cx-${s.id}`}>
                   <header className="cx-sec-head">
@@ -408,7 +496,7 @@ function ContextScreen() {
                       <span>Add</span>
                     </Button>
                   </header>
-                  {items.length === 0 ? (
+                  {items.length === 0 && noticed.length === 0 ? (
                     <Button className="cx-blank" onClick={() => openCreate(s.id)}>
                       <span className="cx-blank-eg">e.g.</span> {s.example}
                     </Button>
@@ -416,10 +504,18 @@ function ContextScreen() {
                     <ul className="ag-rows">
                       {items.map((item) => (
                         <Row
-                          key={item.id}
+                          key={`i${item.id}`}
                           item={item}
-                          selected={!creating && selected?.id === item.id}
-                          onSelect={() => select(item)}
+                          selected={isSelected('item', item.id)}
+                          onSelect={() => select({ kind: 'item', id: item.id })}
+                        />
+                      ))}
+                      {noticed.map((o) => (
+                        <ObservationRow
+                          key={`o${o.id}`}
+                          observation={o}
+                          selected={isSelected('obs', o.id)}
+                          onSelect={() => select({ kind: 'obs', id: o.id })}
                         />
                       ))}
                     </ul>
@@ -428,23 +524,31 @@ function ContextScreen() {
               )
             })}
 
-            {archived.length > 0 && (
+            {(archived.length > 0 || retired.length > 0) && show !== 'noticed' && (
               <section className="cx-section cx-archived" aria-label="Archived">
                 <header className="cx-sec-head">
                   <h2 className="cx-sec-title">Archived</h2>
-                  <span className="cx-sec-hint">Done or no longer true. Agents don’t read these</span>
+                  <span className="cx-sec-hint">Done, dismissed or adopted. Agents don’t read these as context</span>
                   <Button className="ag-text-btn cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
-                    {showArchived ? 'Hide' : `Show ${formatCount(archived.length)}`}
+                    {showArchived ? 'Hide' : `Show ${formatCount(archived.length + retired.length)}`}
                   </Button>
                 </header>
                 {showArchived && (
                   <ul className="ag-rows">
                     {archived.map((item) => (
                       <Row
-                        key={item.id}
+                        key={`i${item.id}`}
                         item={item}
-                        selected={!creating && selected?.id === item.id}
-                        onSelect={() => select(item)}
+                        selected={isSelected('item', item.id)}
+                        onSelect={() => select({ kind: 'item', id: item.id })}
+                      />
+                    ))}
+                    {retired.map((o) => (
+                      <ObservationRow
+                        key={`o${o.id}`}
+                        observation={o}
+                        selected={isSelected('obs', o.id)}
+                        onSelect={() => select({ kind: 'obs', id: o.id })}
                       />
                     ))}
                   </ul>
@@ -472,7 +576,13 @@ function ContextScreen() {
           <DrawerContent initialFocus="content" className="ag-mobile-drawer">
             <div className="ag-drawer-head">
               <DrawerTitle className="ag-drawer-title">
-                {creating ? `Add to ${spec(creating).title}` : selected ? spec(selected.section).title : 'Context'}
+                {creating
+                  ? `Add to ${spec(creating).title}`
+                  : selectedObs
+                    ? `Noticed by ${selectedObs.agent.name}`
+                    : selected
+                      ? spec(selected.section).title
+                      : 'Context'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">Edit what your agents know about your work</DrawerDescription>
               <DrawerClose className="icon-btn" aria-label="Close">
@@ -484,6 +594,219 @@ function ContextScreen() {
         </Drawer>
       )}
     </main>
+  )
+}
+
+/** The gutter for what an agent noticed: my verdict, or how often it's been seen. */
+function observationGutter(o: Observation): { text: string; tone?: 'strong' | 'needs' } {
+  if (o.verdict === 'confirmed') return { text: 'confirmed' }
+  if (o.verdict === 'corrected') return { text: 'corrected', tone: 'strong' }
+  if (o.verdict === 'dismissed') return { text: 'dismissed' }
+  if (o.verdict === 'adopted') return { text: 'adopted' }
+  if (o.faded) return { text: 'faded' }
+  return { text: `seen ${o.seen_count}×` }
+}
+
+function ObservationRow({
+  observation: o,
+  selected,
+  onSelect,
+}: {
+  observation: Observation
+  selected: boolean
+  onSelect: () => void
+}) {
+  const g = observationGutter(o)
+  const sub = o.verdict === 'corrected' && o.verdict_note ? `You: ${o.verdict_note}` : excerpt(o.body)
+  return (
+    <li className="ag-row-wrap">
+      <Button
+        className="ag-row cx-row cx-obs-row"
+        data-selected={selected || undefined}
+        data-verdict={o.verdict ?? 'open'}
+        data-dim={o.faded || o.verdict === 'dismissed' || o.verdict === 'adopted' ? '' : undefined}
+        onClick={onSelect}
+      >
+        <span className="ag-gutter-time cx-gutter" data-tone={g.tone}>
+          {g.text}
+        </span>
+        <span className="ag-row-body">
+          <span className="ag-row-top">
+            <span className="cx-row-title cx-obs-title" dir="auto">
+              {o.title}
+            </span>
+            <span className="ag-inline-seen cx-inline-gutter" data-tone={g.tone}>
+              {g.text}
+            </span>
+          </span>
+          <span className="ag-row-sub cx-row-sub">
+            <span className="cx-agent">
+              <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+              {o.agent.name} noticed
+            </span>
+            {sub && <span className="cx-row-excerpt">{sub}</span>}
+          </span>
+        </span>
+      </Button>
+    </li>
+  )
+}
+
+const VERDICT_LINES: Record<Verdict, string> = {
+  confirmed: 'You confirmed this. Agents treat it as nearly as strong as your own lines.',
+  corrected: 'You corrected this. Agents read your correction and won’t assert it again.',
+  dismissed: 'You dismissed this. Agents won’t repeat it.',
+  adopted: 'You adopted this into your own Context.',
+}
+
+function ObservationInspector({
+  observation: o,
+  about,
+  busy,
+  onSelectItem,
+  onVerdict,
+}: {
+  observation: Observation
+  about: ContextItem | null
+  busy: boolean
+  onSelectItem: (id: number) => void
+  onVerdict: (verdict: Verdict | 'none', note: string | undefined, message: string) => void
+}) {
+  const [correcting, setCorrecting] = useState(false)
+  const [note, setNote] = useState('')
+
+  return (
+    <div className="ag-pane-section">
+      <div className="cx-pane-meta">
+        <span className="ag-eyebrow">Noticed · {spec(o.section).title}</span>
+        <span className="cx-pane-when">
+          seen {o.seen_count}× · last {ago(o.last_seen_at)}
+        </span>
+      </div>
+
+      <div className="cx-obs-head">
+        <span className="cx-agent">
+          <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+          {o.agent.name}
+        </span>
+        <h2 className="cx-obs-claim" dir="auto">
+          {o.title}
+        </h2>
+        <span className="cx-review-sub">First noticed {when(o.created_at)}</span>
+      </div>
+
+      {o.body.trim() && <Prose html={o.body_html} className="cx-obs-prose" />}
+
+      {about && (
+        <Button className="cx-about" onClick={() => onSelectItem(about.id)}>
+          <span className="ag-eyebrow">About your line</span>
+          <span className="cx-about-title" dir="auto">
+            {about.title}
+          </span>
+        </Button>
+      )}
+
+      {o.faded && !o.verdict && (
+        <p className="cx-notice">
+          No agent has noticed this for a month, so agents no longer read it. Confirm it to keep it.
+        </p>
+      )}
+
+      <Separator className="lg-sep" />
+
+      {o.verdict ? (
+        <div className="cx-verdict">
+          <p className="cx-verdict-line">{VERDICT_LINES[o.verdict]}</p>
+          {o.verdict === 'corrected' && o.verdict_note && (
+            <blockquote className="cx-verdict-note" dir="auto">
+              {o.verdict_note}
+            </blockquote>
+          )}
+          <div className="cx-actions">
+            {o.verdict === 'adopted' && o.adopted_item_id && (
+              <Button className="pill pill-small" onClick={() => onSelectItem(o.adopted_item_id!)}>
+                Open your line
+              </Button>
+            )}
+            <Button
+              className="pill pill-quiet pill-small"
+              disabled={busy}
+              onClick={() =>
+                onVerdict(
+                  'none',
+                  undefined,
+                  o.verdict === 'adopted' ? 'Back to unreviewed. Your line stays' : 'Back to unreviewed',
+                )
+              }
+            >
+              Undo
+            </Button>
+          </div>
+        </div>
+      ) : correcting ? (
+        <form
+          className="ag-form-stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!note.trim() || busy) return
+            onVerdict('corrected', note.trim(), 'Corrected. Agents will read what you wrote')
+          }}
+        >
+          <Field className="ag-field">
+            <FieldLabel className="ag-field-label">What’s actually true?</FieldLabel>
+            <Textarea
+              autoFocus
+              className="ag-input cx-body-input"
+              rows={2}
+              autoResize
+              value={note}
+              placeholder="Fabric reviews are a favour to Diana, not my project"
+              onValueChange={setNote}
+              submitShortcut="mod+enter"
+            />
+          </Field>
+          <div className="ag-pane-actions">
+            <Button className="pill pill-quiet pill-small" onClick={() => setCorrecting(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" className="pill pill-small pill-primary" disabled={!note.trim() || busy}>
+              Save correction
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <div className="cx-verdict">
+          <span className="ag-eyebrow">Is this right?</span>
+          <div className="cx-actions">
+            <Button
+              className="pill pill-small pill-primary"
+              disabled={busy}
+              onClick={() => onVerdict('confirmed', undefined, 'Confirmed')}
+            >
+              <Check size={12} />
+              <span>Confirm</span>
+            </Button>
+            <Button className="pill pill-small" disabled={busy} onClick={() => setCorrecting(true)}>
+              Correct…
+            </Button>
+            <Button
+              className="pill pill-small"
+              disabled={busy}
+              onClick={() => onVerdict('adopted', undefined, `Added to ${spec(o.section).title} as your own line`)}
+            >
+              Adopt as mine
+            </Button>
+            <Button
+              className="pill pill-quiet pill-small cx-archive"
+              disabled={busy}
+              onClick={() => onVerdict('dismissed', undefined, 'Dismissed. Agents won’t repeat it')}
+            >
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -535,6 +858,8 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
 function ItemInspector({
   item,
   agents,
+  noticed,
+  onSelectObservation,
   busy,
   canMoveUp,
   canMoveDown,
@@ -544,6 +869,8 @@ function ItemInspector({
 }: {
   item: ContextItem
   agents: Agent[]
+  noticed: Observation[]
+  onSelectObservation: (id: number) => void
   busy: boolean
   canMoveUp: boolean
   canMoveDown: boolean
@@ -618,6 +945,28 @@ function ItemInspector({
           {item.archived_at ? 'Unarchive' : 'Archive'}
         </Button>
       </div>
+
+      {noticed.length > 0 && (
+        <>
+          <Separator className="lg-sep" />
+          <section className="cx-history" aria-label="What agents noticed about this">
+            <span className="ag-eyebrow">What agents noticed about this</span>
+            <ul className="cx-noticed-list">
+              {noticed.map((o) => (
+                <li key={o.id}>
+                  <Button className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
+                    <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+                    <span className="cx-noticed-title" dir="auto">
+                      {o.title}
+                    </span>
+                    <span className="cx-noticed-meta">{o.verdict ?? `seen ${o.seen_count}×`}</span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )}
 
       <Separator className="lg-sep" />
 

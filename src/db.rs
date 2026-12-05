@@ -15,6 +15,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../migrations/002_search.sql")),
         M::up(include_str!("../migrations/003_push_and_scheduler.sql")),
         M::up(include_str!("../migrations/004_context.sql")),
+        M::up(include_str!("../migrations/005_observations.sql")),
     ])
 }
 

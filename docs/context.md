@@ -82,7 +82,11 @@ GET   /context/items/:id/history     → revisions                         owner
 POST  /context/revisions/:id/restore                                     owner
 ```
 
-## 4. Later
+## 4. Observations
+
+What agents notice about my work, written by them, kept beside my own lines, and steered by my verdicts. See [observations.md](observations.md).
+
+## 5. Later
 
 - Show *Now* on Today's side column, so I see it every morning and keep it current.
 - Show a project's context at the top of Today when it's filtered by that project's label.
@@ -90,4 +94,4 @@ POST  /context/revisions/:id/restore                                     owner
 - A weekly "review your context" nudge from Sidenote, if staleness in the list isn't enough.
 - Let the brief open with what changed in Context since yesterday.
 - Migrate the Notion "My priorities" page and point the brief at `GET /context.md`.
-- Observations: what agents notice about my work, which I can confirm, correct or adopt. Proposed in [observations.md](observations.md).
+

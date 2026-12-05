@@ -171,3 +171,25 @@ for (const item of context) {
   const saved = await api(owner, 'POST', '/context/items', item)
   console.log(`context ${saved.section}: ${saved.title}`)
 }
+
+// What agents noticed, keyed so a rerun only counts them as seen again.
+const { items: contextNow } = await api(owner, 'GET', '/context')
+const skyframe = contextNow.find((i) => i.title.startsWith('Skyframe beta, as tech lead'))?.id
+const noticed = [
+  ['daily-brief', { key: 'reviews-for-lena', section: 'person',
+    title: 'Lena’s PRs wait longest on you: 2 days on average this week',
+    body: 'Her export PR waited 3 days and the caching PR 2. Your other reviews took under a day.' }],
+  ['daily-brief', { key: 'tuesday-meetings', section: 'now',
+    title: 'Tuesdays have no focus block left before 16:00',
+    body: 'The last three Tuesdays filled with design reviews and 1:1s by Monday evening.' }],
+  ['skyframe-ci', { key: 'export-flaky', section: 'project', about_item_id: skyframe,
+    title: 'Skyframe’s export tests fail one run in five, which is what’s putting the beta at risk',
+    body: '14 of the last 70 runs failed in `export.spec.ts`, always on the PDF step.' }],
+  ['inbox-triage', { key: 'ai-components', section: 'radar',
+    title: 'Three teams asked this month whether AI features can ship as components',
+    body: 'Threads from Growth, Content and Platform, all asking for the same thing in different words.' }],
+]
+for (const [agent, observation] of noticed) {
+  const saved = await api(tokens[agent], 'POST', '/observations', observation)
+  console.log(`noticed by ${agent}: ${saved.title}`)
+}

@@ -4,6 +4,7 @@ mod api;
 mod auth;
 mod capture;
 mod context;
+mod observations;
 mod days;
 pub mod db;
 mod entries;

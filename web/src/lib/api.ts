@@ -234,3 +234,26 @@ export interface ContextInput {
   due_on: string | null
   agent_id: number | null
 }
+
+export type Verdict = 'confirmed' | 'corrected' | 'dismissed' | 'adopted'
+
+/** What an agent noticed about my work. Mirrors src/observations.rs. */
+export interface Observation {
+  id: number
+  agent: AgentRef
+  key: string
+  section: ContextSection
+  title: string
+  body: string
+  body_html: string
+  about_item_id: number | null
+  seen_count: number
+  last_seen_at: string
+  verdict: Verdict | null
+  verdict_note: string | null
+  verdict_at: string | null
+  adopted_item_id: number | null
+  created_at: string
+  updated_at: string
+  faded: boolean
+}

@@ -31,6 +31,8 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **Context.** What I'm working on and thinking about, kept for my agents: my focus now, goals, projects (with health and a label), people, what's on my radar (worries, opportunities, open questions), the direction I want things to go, and how agents should work with me. Only I write it; every agent reads it on every run (`GET /context.md`) and uses it to decide what matters. Items go stale if I don't confirm them, and every change keeps a revision. The research and reasoning are in [context.md](context.md).
 
+**Observation.** What an agent has noticed about my work: a claim with its evidence, kept by key so it evolves in one place and each run that sees it again counts. Observations never reach the feed. They sit inside Context's sections under my own lines, every agent reads all of them, and I confirm, correct, dismiss or adopt them. See [observations.md](observations.md).
+
 **Day.** The way I navigate time. A past day shows what happened (its events). A future day shows what's due (tasks and snoozed entries coming back). Today is Home.
 
 ## Screens
@@ -257,6 +259,8 @@ GET    /labels   PATCH /labels/:id   POST /labels/:id/merge            owner (GE
 GET    /context   GET /context.md   GET /context/items/:id/history     owner and agents
 POST   /context/items   PATCH /context/items/:id                      owner
 POST   /context/revisions/:id/restore   GET /context/preview?agent=    owner
+GET    /observations   POST /observations   DELETE /observations/:id    agents write, all read
+POST   /observations/:id/verdict                                      owner
 POST   /push/subscriptions   DELETE /push/subscriptions/:id            owner
 GET    /push/vapid-key                                                owner
 GET    /docs/filing.md   GET /docs/api.md                              no token

@@ -16,6 +16,18 @@ Before you decide what to write, read `GET /context.md`. It's your owner's conte
 
 Follow the "Working with me" section. Everything else is background for your judgement: never a task to act on, and never something to reply to. If something you find contradicts it, say so in your entry; your owner may want to update it. Only your owner writes the context.
 
+## Noting what you've noticed
+
+When you notice something lasting about your owner's work (a pattern, a shift, a gap between what their context says and what you see), write it as an observation with `POST /observations`, not as an entry. Observations never reach their feed. They sit beside their context, every agent reads them, and your owner confirms, corrects, dismisses or adopts them when they choose.
+
+- One understanding per observation, with a `key` of your own. Post the same key again whenever a run sees it again, even unchanged: that's how your owner and other agents know it still holds.
+- Make the title the claim and the body the evidence, with links. "Lena's PRs wait longest on you: 2 days on average", not "Review patterns".
+- Pick the context `section` it belongs to, and set `about_item_id` when it bears on one of their lines, especially when it contradicts one.
+- Observe the work, not people's character. Never include health, personal or student data.
+- Read the verdicts in `GET /context.md` first. Never assert again something your owner corrected or dismissed. If you were wrong, `DELETE /observations/:id` withdraws your own.
+
+Your owner's own context outranks every observation, and confirmed observations outrank unconfirmed ones.
+
 ## Writing an entry
 
 Post to `/entries` with a `kind`:

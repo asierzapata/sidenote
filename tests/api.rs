@@ -212,6 +212,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, "/context/items".into(), Some(json!({ "section": "goal", "title": "x" }))),
         (Method::PATCH, "/context/items/1".into(), Some(json!({ "title": "x" }))),
         (Method::POST, "/context/revisions/1/restore".into(), None),
+        (Method::POST, "/observations/1/verdict".into(), Some(json!({ "verdict": "confirmed" }))),
     ]
 }
 
@@ -1455,4 +1456,100 @@ async fn context_items_go_stale_and_keep_their_history() {
 
     let (status, _) = h.call(Method::GET, "/context/items/999/history", Some(&h.owner), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+// ---------------------------------------------------------------------------------------
+// Observations
+// ---------------------------------------------------------------------------------------
+
+fn observation(key: &str, title: &str) -> Value {
+    json!({ "key": key, "section": "project", "title": title, "body": "Six Fabric PRs reviewed, none written." })
+}
+
+#[tokio::test]
+async fn agents_keep_one_observation_per_key_and_reposting_counts_as_seen() {
+    let h = Harness::new();
+    let brief = h.agent("daily-briefing").await;
+    let (status, first) =
+        h.call(Method::POST, "/observations", Some(&brief), Some(observation("fabric-reviews", "Fabric moved into your reviews"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    assert_eq!(first["seen_count"], 1);
+
+    h.advance(24 * 60);
+    let (status, again) =
+        h.call(Method::POST, "/observations", Some(&brief), Some(observation("fabric-reviews", "Fabric moved into your reviews"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["id"], first["id"]);
+    assert_eq!(again["seen_count"], 2);
+    assert_eq!(again["updated_at"], first["updated_at"], "seeing it again isn't a change");
+    assert_ne!(again["last_seen_at"], first["last_seen_at"]);
+
+    // Observations never reach the feed.
+    let home = h.ok(Method::GET, "/home", &h.owner, None).await;
+    assert!(home["feed"].as_array().unwrap().is_empty());
+
+    // The owner writes Context instead, and only the writer withdraws.
+    let (status, _) =
+        h.call(Method::POST, "/observations", Some(&h.owner), Some(observation("x", "x"))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let monitor = h.agent("prod-monitor").await;
+    let path = format!("/observations/{}", id(&first));
+    assert_eq!(h.call(Method::DELETE, &path, Some(&monitor), None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(h.call(Method::DELETE, &path, Some(&brief), None).await.0, StatusCode::NO_CONTENT);
+    let list = h.ok(Method::GET, "/observations", &monitor, None).await;
+    assert!(list["observations"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn every_agent_reads_every_observation_with_my_verdicts() {
+    let h = Harness::new();
+    let brief = h.agent("daily-briefing").await;
+    let monitor = h.agent("prod-monitor").await;
+    let post = |key: &'static str, title: &'static str| {
+        let brief = brief.clone();
+        let h = &h;
+        async move { h.call(Method::POST, "/observations", Some(&brief), Some(observation(key, title))).await.1 }
+    };
+    let confirmed = post("a", "Thais gets answers within the hour").await;
+    let corrected = post("b", "Fabric is your project now").await;
+    let dismissed = post("c", "You like long briefs").await;
+    post("d", "Reviews cluster on Tuesdays").await;
+    let adopted = post("e", "Projections slipped twice in standups").await;
+
+    let verdict = |id: i64, body: Value| {
+        let h = &h;
+        async move { h.call(Method::POST, &format!("/observations/{id}/verdict"), Some(&h.owner), Some(body)).await }
+    };
+    assert_eq!(verdict(id(&confirmed), json!({ "verdict": "confirmed" })).await.0, StatusCode::OK);
+    assert_eq!(verdict(id(&corrected), json!({ "verdict": "corrected" })).await.0, StatusCode::BAD_REQUEST, "a correction needs a note");
+    let (_, c) = verdict(id(&corrected), json!({ "verdict": "corrected", "note": "Reviews are a favour to Diana" })).await;
+    assert_eq!(c["verdict"], "corrected");
+    verdict(id(&dismissed), json!({ "verdict": "dismissed" })).await;
+    let (_, a) = verdict(id(&adopted), json!({ "verdict": "adopted" })).await;
+    let item = a["adopted_item_id"].as_i64().expect("adopting creates a Context line");
+
+    // A repost keeps my verdict.
+    h.call(Method::POST, "/observations", Some(&brief), Some(observation("b", "Fabric is your project now"))).await;
+    let unreviewed = h.ok(Method::GET, "/observations?verdict=none", &h.owner, None).await;
+    assert_eq!(unreviewed["observations"].as_array().unwrap().len(), 1);
+
+    let text = h.text("/context.md", &monitor).await;
+    assert!(text.contains("**Projections slipped twice in standups**"), "the adopted line is mine now");
+    assert!(text.contains("## What agents have noticed"));
+    let confirmed_at = text.find("### Confirmed by your owner").unwrap();
+    let open_at = text.find("### Not yet reviewed").unwrap();
+    let refused_at = text.find("### Don't assume these").unwrap();
+    assert!(confirmed_at < open_at && open_at < refused_at);
+    assert!(text[confirmed_at..open_at].contains("Thais gets answers within the hour"));
+    assert!(text[open_at..refused_at].contains("**Reviews cluster on Tuesdays** (unconfirmed, project, daily-briefing"));
+    assert!(text[refused_at..].contains("Not true: **Fabric is your project now** (daily-briefing). Your owner says: Reviews are a favour to Diana"));
+    assert!(text[refused_at..].contains("Not useful: **You like long briefs**"));
+    let adopted_line = h.ok(Method::GET, "/context", &h.owner, None).await;
+    assert!(adopted_line["items"].as_array().unwrap().iter().any(|i| i["id"] == item));
+
+    // Unreviewed and unseen for a month: it fades out of what agents read.
+    h.advance(31 * 24 * 60);
+    let text = h.text("/context.md", &monitor).await;
+    assert!(!text.contains("Reviews cluster on Tuesdays"));
+    assert!(text.contains("Thais gets answers within the hour"), "confirmed ones don't fade");
 }

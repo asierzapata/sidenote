@@ -511,6 +511,7 @@ pub fn markdown(conn: &Connection, now: &str, today: &str, reader: Reader) -> Re
         Some(latest) => out.push_str(&format!(" Last changed {}.\n", day(latest))),
         None => {
             out.push_str("\n\nYour owner hasn't written any context yet.\n");
+            out.push_str(&crate::observations::markdown_part(conn, now)?);
             return Ok(out);
         }
     }
@@ -559,5 +560,6 @@ pub fn markdown(conn: &Connection, now: &str, today: &str, reader: Reader) -> Re
             }
         }
     }
+    out.push_str(&crate::observations::markdown_part(conn, now)?);
     Ok(out)
 }

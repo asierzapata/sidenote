@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
+import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -262,7 +262,10 @@ export const useContextItems = (archived: boolean) =>
   useQuery({
     queryKey: [...keys.context, 'items', archived],
     queryFn: () =>
-      api<{ items: ContextItem[]; updated_at: string | null }>('GET', `/context${archived ? '?archived=true' : ''}`),
+      api<{ items: ContextItem[]; updated_at: string | null; observations: Observation[] }>(
+        'GET',
+        `/context${archived ? '?archived=true' : ''}`,
+      ),
   })
 
 export const useContextHistory = (id: number) =>
@@ -294,6 +297,19 @@ export function useContextAction() {
         : a.kind === 'patch'
           ? api<ContextItem>('PATCH', `/context/items/${a.id}`, a.patch)
           : api<ContextItem>('POST', `/context/revisions/${a.revision}/restore`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.context }),
+  })
+}
+
+/** My verdict on an observation. Adopting adds a Context line, so the whole page refetches. */
+export function useVerdict() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (a: { id: number; verdict: Verdict | 'none'; note?: string }) =>
+      api<Observation>('POST', `/observations/${a.id}/verdict`, {
+        verdict: a.verdict,
+        ...(a.note ? { note: a.note } : {}),
+      }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.context }),
   })
 }

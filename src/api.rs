@@ -13,6 +13,7 @@ use serde_json::json;
 use crate::AppState;
 use crate::agents::{self, AgentPatch};
 use crate::context::{self, Reader, Section};
+use crate::observations::{self, Verdict};
 use crate::days;
 use crate::auth::{Actor, Caller, Owner};
 use crate::db::stamp;
@@ -54,6 +55,9 @@ pub fn router() -> Router<AppState> {
         .route("/context/items/{id}", axum::routing::patch(patch_context_item))
         .route("/context/items/{id}/history", get(context_history))
         .route("/context/revisions/{id}/restore", post(restore_context_revision))
+        .route("/observations", get(list_observations).post(post_observation))
+        .route("/observations/{id}", axum::routing::delete(withdraw_observation))
+        .route("/observations/{id}/verdict", post(observation_verdict))
         .route("/push/vapid-key", get(vapid_key))
         .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
         .route("/push/subscriptions/{id}", axum::routing::delete(delete_push_subscription))
@@ -616,13 +620,17 @@ struct ContextQuery {
 }
 
 async fn get_context(caller: Caller, Query(q): Query<ContextQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let (items, updated_at) = caller
+    let (items, updated_at, observations) = caller
         .call(move |conn, _, now| {
             let today = local_today(conn, now)?;
-            Ok((context::list(conn, now, &today, q.archived)?, context::updated_at(conn)?))
+            Ok((
+                context::list(conn, now, &today, q.archived)?,
+                context::updated_at(conn)?,
+                observations::list(conn, now, &observations::Filter::default())?,
+            ))
         })
         .await?;
-    Ok(Json(json!({ "items": items, "updated_at": updated_at })))
+    Ok(Json(json!({ "items": items, "updated_at": updated_at, "observations": observations })))
 }
 
 /// The document an agent puts in its prompt: what it should see, and nothing for other agents.
@@ -756,6 +764,93 @@ async fn restore_context_revision(Owner(caller): Owner, Path(id): Path<i64>) -> 
         })
         .await?;
     Ok(Json(item))
+}
+
+// ---------------------------------------------------------------------------------------
+// Observations
+// ---------------------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObservationQuery {
+    /// `confirmed`, `corrected`, `dismissed`, `adopted`, or `none` for unreviewed ones.
+    verdict: Option<String>,
+    agent: Option<String>,
+}
+
+fn verdict(raw: &str) -> Result<Option<Verdict>, ApiError> {
+    match raw.trim() {
+        "none" => Ok(None),
+        v => Verdict::parse(v)
+            .map(Some)
+            .ok_or_else(|| ApiError::BadRequest("verdict is one of confirmed, corrected, dismissed, adopted, none".into())),
+    }
+}
+
+async fn list_observations(caller: Caller, Query(q): Query<ObservationQuery>) -> Result<Json<serde_json::Value>, ApiError> {
+    let filter = observations::Filter { verdict: q.verdict.as_deref().map(verdict).transpose()?, agent: q.agent };
+    let list = caller.call(move |conn, _, now| observations::list(conn, now, &filter)).await?;
+    Ok(Json(json!({ "observations": list })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObservationInput {
+    key: String,
+    section: String,
+    title: String,
+    #[serde(default)]
+    body: String,
+    about_item_id: Option<i64>,
+}
+
+/// Agents only: what I think goes in my own Context.
+async fn post_observation(caller: Caller, Body(input): Body<ObservationInput>) -> Result<impl IntoResponse, ApiError> {
+    let Actor::Agent(agent_id) = caller.actor else {
+        return bad("only agents write observations; write your own lines in Context");
+    };
+    let input = observations::Input {
+        key: key(input.key)?,
+        section: section(&input.section)?,
+        title: title(input.title)?,
+        body: body(input.body)?,
+        about_item_id: input.about_item_id,
+    };
+    let (observation, created) = caller.call(move |conn, _, now| observations::upsert(conn, now, agent_id, input)).await?;
+    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(observation)))
+}
+
+async fn withdraw_observation(caller: Caller, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    let Actor::Agent(agent_id) = caller.actor else {
+        return bad("only the agent that wrote an observation can withdraw it; dismiss it instead");
+    };
+    caller.call(move |conn, _, now| observations::withdraw(conn, now, agent_id, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VerdictInput {
+    verdict: String,
+    note: Option<String>,
+}
+
+async fn observation_verdict(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<VerdictInput>,
+) -> Result<Json<observations::Observation>, ApiError> {
+    let verdict = verdict(&input.verdict)?;
+    if input.note.as_ref().is_some_and(|n| n.len() > 2_000) {
+        return bad("a correction must be under 2,000 characters");
+    }
+    let observation = caller
+        .call(move |conn, _, now| {
+            let today = local_today(conn, now)?;
+            observations::set_verdict(conn, now, &today, id, verdict, input.note)
+        })
+        .await?;
+    Ok(Json(observation))
 }
 
 // ---------------------------------------------------------------------------------------
