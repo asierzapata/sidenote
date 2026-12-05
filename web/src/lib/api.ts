@@ -2,6 +2,7 @@
 // and src/api.rs.
 
 import { forgetKey, ownerKey } from './auth'
+import { clientId } from './client'
 
 export type Kind = 'note' | 'task' | 'report'
 export type Level = 'none' | 'normal' | 'urgent'
@@ -167,6 +168,7 @@ async function request<T>(method: string, path: string, key: string, body?: unkn
       method,
       headers: {
         Authorization: `Bearer ${key}`,
+        'X-Sidenote-Client': clientId,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

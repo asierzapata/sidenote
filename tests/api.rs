@@ -12,6 +12,7 @@ use chrono::{DateTime, Duration, Utc};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sidenote::db::{Clock, Db};
+use sidenote::live::{Change, Topic};
 use sidenote::push::{Delivery, PushPayload, PushSender, Subscription, VapidKeys};
 use sidenote::scheduler::{self, TickReport};
 use sidenote::{AppState, admin, app};
@@ -192,6 +193,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, format!("/entries/{entry}/changes-seen"), None),
         (Method::POST, format!("/events/{event}/revert"), None),
         (Method::GET, "/home".into(), None),
+        (Method::GET, "/live".into(), None),
         (Method::POST, "/capture".into(), Some(json!({ "text": "x" }))),
         (Method::PATCH, "/settings".into(), Some(json!({ "timezone": "Europe/Madrid" }))),
         (Method::GET, "/agents".into(), None),
@@ -1680,4 +1682,101 @@ async fn every_agent_reads_every_observation_with_my_verdicts() {
     let text = h.text("/context.md", &monitor).await;
     assert!(!text.contains("Reviews cluster on Tuesdays"));
     assert!(text.contains("Thais gets answers within the hour"), "confirmed ones don't fade");
+}
+
+// ---------------------------------------------------------------------------------------
+// Live updates
+// ---------------------------------------------------------------------------------------
+
+/// Everything published since the last call, without waiting.
+fn drain(rx: &mut tokio::sync::broadcast::Receiver<Change>) -> Vec<Change> {
+    std::iter::from_fn(|| rx.try_recv().ok()).collect()
+}
+
+#[tokio::test]
+async fn writes_are_published_to_open_tabs_and_reads_are_not() {
+    let h = Harness::new();
+    let token = h.agent("prod-monitor").await;
+    let mut rx = h.state.live.subscribe();
+
+    let (_, e) = h.post(&token, report("deploy", "Checkout down", "urgent")).await;
+    h.ok(Method::GET, "/home", &h.owner, None).await;
+    h.get(id(&e)).await;
+    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries], entry: None, origin: None }], "only the post");
+
+    // The tab that acts says who it is, so it can skip its own echo.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/api/v1/entries/{}/dismiss", id(&e)))
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("x-sidenote-client", "tab-1")
+        .body(Body::empty())
+        .unwrap();
+    assert!(h.app.clone().oneshot(req).await.unwrap().status().is_success());
+    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries], entry: Some(id(&e)), origin: Some("tab-1".into()) }]);
+
+    // Context, agents, failures, previews and reposts that change nothing.
+    h.advance(1);
+    h.context_item(json!({ "section": "goal", "title": "Ship live updates" })).await;
+    h.ok(Method::PATCH, "/agents/1", &h.owner, Some(json!({ "name": "monitor" }))).await;
+    assert_eq!(drain(&mut rx).iter().map(|c| c.topics.clone()).collect::<Vec<_>>(), [vec![Topic::Context], vec![Topic::Agents]]);
+    h.call(Method::POST, "/entries", Some(&token), Some(json!({ "kind": "nope" }))).await;
+    h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] call Lena", "dry_run": true }))).await;
+    h.post(&token, report("deploy", "Checkout down", "urgent")).await;
+    assert_eq!(drain(&mut rx), [], "nothing changed");
+    h.post(&token, report("deploy", "Checkout back up", "none")).await;
+    assert_eq!(drain(&mut rx).len(), 1, "a repost that changes something is published");
+}
+
+#[tokio::test]
+async fn the_scheduler_publishes_ended_snoozes_urgent_pushes_and_quiet_agents() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/phone").await;
+    let token = h.agent("prod-monitor").await;
+    let (_, e) = h.post(&token, report("latency", "p95 up", "urgent")).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&e)), &h.owner, Some(json!({ "until": "2026-12-03T10:00:00Z" }))).await;
+    h.tick().await;
+    let mut rx = h.state.live.subscribe();
+
+    assert_eq!(h.tick().await.snoozes_ended, 0);
+    assert_eq!(drain(&mut rx), [], "a pass that changes nothing is quiet");
+
+    h.advance(61);
+    let report = h.tick().await;
+    assert_eq!((report.snoozes_ended, report.pushes_claimed), (1, 1));
+    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries], entry: None, origin: None }]);
+    h.tick().await;
+    assert_eq!(drain(&mut rx), [], "running it again publishes nothing more");
+
+    h.ok(Method::PATCH, "/agents/1", &h.owner, Some(json!({ "expected_interval_minutes": 60 }))).await;
+    drain(&mut rx);
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries, Topic::Agents], entry: None, origin: None }]);
+}
+
+#[tokio::test]
+async fn the_owner_gets_an_event_stream_that_starts_ready_and_carries_changes() {
+    let h = Harness::new();
+    let req = Request::builder()
+        .uri("/api/v1/live")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .body(Body::empty())
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "text/event-stream");
+    let mut body = res.into_body();
+
+    let next = async |body: &mut Body| {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap().unwrap().unwrap();
+        String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap()
+    };
+    assert_eq!(next(&mut body).await, "event: ready\ndata: {}\n\n");
+    h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Live" })).await;
+    assert_eq!(next(&mut body).await, "event: change\ndata: {\"topics\":[\"entries\"]}\n\n");
+
+    h.state.live.close();
+    let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap();
+    assert!(end.is_none(), "closing ends the stream");
 }

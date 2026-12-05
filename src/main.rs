@@ -81,9 +81,12 @@ async fn serve(db: Db, bind: SocketAddr, behind_tunnel: bool) -> anyhow::Result<
     tracing::info!(%bind, behind_tunnel, "sidenote listening");
     let state = AppState::new(db, behind_tunnel);
     let _scheduler = sidenote::scheduler::spawn(state.clone());
+    let live = state.live.clone();
     axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async {
+        .with_graceful_shutdown(async move {
             let _ = tokio::signal::ctrl_c().await;
+            // Open live streams never end on their own; end them so shutdown can finish.
+            live.close();
         })
         .await?;
     Ok(())

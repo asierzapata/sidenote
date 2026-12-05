@@ -10,6 +10,7 @@ pub mod db;
 mod entries;
 mod error;
 mod keys;
+pub mod live;
 pub mod markdown;
 pub mod push;
 pub mod scheduler;
@@ -34,6 +35,7 @@ pub struct AppState {
     trust_forwarded: bool,
     pub push: Arc<dyn push::PushSender>,
     scheduler_wake: Arc<Notify>,
+    pub live: live::Live,
 }
 
 impl AppState {
@@ -49,6 +51,7 @@ impl AppState {
             trust_forwarded,
             push,
             scheduler_wake: Arc::new(Notify::new()),
+            live: live::Live::default(),
         }
     }
 
@@ -58,7 +61,9 @@ impl AppState {
 }
 
 pub fn app(state: AppState) -> Router {
-    let api = api::router().layer(SetResponseHeaderLayer::overriding(
+    let api = api::router()
+        .layer(axum::middleware::from_fn_with_state(state.clone(), live::publish_writes))
+        .layer(SetResponseHeaderLayer::overriding(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store"),
     ));
