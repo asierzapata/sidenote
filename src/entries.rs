@@ -1208,9 +1208,11 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 /// Settles ended snoozes and atomically claims every urgent asking entry whose current
 /// surfacing hasn't been pushed yet. Claiming before HTTP delivery guarantees at-most-once
 /// pushes across concurrent wakeups and restarts.
-pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<Vec<PushPayload>, ApiError> {
+/// Settles ended snoozes, then claims the urgent pushes now due. Returns how many snoozes
+/// ended and the pushes to send.
+pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<PushPayload>), ApiError> {
     let tx = immediate(conn)?;
-    tx.execute(
+    let settled = tx.execute(
         "UPDATE entries
          SET surfaced_at = CASE WHEN snoozed_until > surfaced_at THEN snoozed_until ELSE surfaced_at END,
              snoozed_until = NULL,
@@ -1251,7 +1253,7 @@ pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<Vec<PushPayl
     }
 
     tx.commit()?;
-    Ok(payloads)
+    Ok((settled, payloads))
 }
 
 fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> String {
@@ -1281,7 +1283,8 @@ fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> Stri
 /// Files one system note per quiet spell for agents that missed their expected interval,
 /// and lowers the note's attention back to `none` once the agent returns (or its interval
 /// is removed or it is revoked). Returns the number of new system notes filed.
-pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<usize, ApiError> {
+/// Returns how many notes were filed and how many were cleared.
+pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usize), ApiError> {
     let tx = immediate(conn)?;
     let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool)> = {
         let mut stmt = tx.prepare(
@@ -1301,7 +1304,7 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<usize, ApiE
         iter.collect::<Result<_, _>>()?
     };
 
-    let mut filed = 0;
+    let (mut filed, mut cleared) = (0, 0);
     for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_quiet) in rows {
         if is_quiet && quiet_entry_id.is_none() {
             let since = last_seen_at.as_deref().unwrap_or(&created_at);
@@ -1325,6 +1328,7 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<usize, ApiE
         } else if !is_quiet {
             if let Some(entry_id) = quiet_entry_id {
                 tx.execute("UPDATE agents SET quiet_entry_id = NULL WHERE id = ?1", params![agent_id])?;
+                cleared += 1;
                 if let Ok(stored) = load(&tx, entry_id) {
                     if stored.state.deleted_at.is_none() && stored.state.attention != Level::None {
                         write(&tx, entry_id, Writer::System, now, false, None, |old| {
@@ -1337,7 +1341,7 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<usize, ApiE
     }
 
     tx.commit()?;
-    Ok(filed)
+    Ok((filed, cleared))
 }
 
 fn format_elapsed(since: &str, now: &str) -> String {

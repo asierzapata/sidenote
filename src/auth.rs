@@ -120,6 +120,11 @@ impl Caller {
     pub fn wake_scheduler(&self) {
         self.wake.notify_one();
     }
+
+    /// When the request arrived, as stored.
+    pub fn now(&self) -> &str {
+        &self.now
+    }
 }
 
 impl FromRequestParts<AppState> for Caller {

@@ -110,6 +110,16 @@ stateDiagram-v2
 
 A scheduler task in the server wakes every minute to end snoozes, send their pushes, and check intervals. Its work is idempotent, so a restart that runs it twice changes nothing.
 
+## Live updates
+
+Open tabs stay current without a reload. The web app holds one server-sent event stream (`GET /live`, owner only) for as long as it's signed in. The stream carries no content, only what changed: a list of topics (`entries`, `agents`, `context`, `labels`, `settings`, `push`) and, when one entry changed, its id. The app refetches the queries those topics cover that are on screen and marks the rest stale. So an agent's post shows up in the feed, an urgent entry opens its modal in every tab, a dismiss on the phone clears the modal on the Mac, and an entry I'm reading shows "changed the body" the moment an agent edits it.
+
+- **What publishes.** Every successful write through the API, except ones that change nothing (a capture preview, a keyed repost with the same content). The scheduler publishes when a snooze ends, an urgent push goes out, or a quiet-agent note is filed or cleared. Reads never publish.
+- **My own changes.** Each tab sends an id with its writes (`X-Sidenote-Client`) and the stream echoes it as `origin`. The tab that made a change already showed it in place, so it skips the echo and nothing moves under me.
+- **Dropped connections.** The server sends a keep-alive comment every 20 s (well under Cloudflare's 100 s idle limit). The app reconnects with backoff when the stream ends, after 45 s of silence, and when the tab becomes visible or the network comes back; on reconnect it refetches whatever it loaded before the stream opened. If a tab falls behind the server's buffer it gets `resync` and refetches everything. Refetch on focus only happens while the stream is down.
+- **Why a header and not `EventSource`.** `EventSource` can't send `Authorization`, and a key in the URL would land in logs, so the app reads the stream with `fetch`.
+- **Not for agents.** Agents read shared state on their own schedule; the stream is mine.
+
 ## Who can do what
 
 | Action | Me | Agent |
@@ -319,4 +329,3 @@ Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, in
 - Pinned entries on Home.
 - An iOS Shortcut for capture.
 - Server-side copies of remote images.
-- Live updates over server-sent events instead of refetch on focus.

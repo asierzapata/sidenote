@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { ApiError } from './lib/api'
+import { isLive } from './lib/live'
 import { initTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
 import '@ui-sdk/core/web.css'
@@ -26,8 +27,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      // Refreshes when you come back to the app; never on a timer.
-      refetchOnWindowFocus: true,
+      // Changes arrive over the live stream; coming back to the app refetches only while
+      // the stream is down. Never on a timer.
+      refetchOnWindowFocus: () => !isLive(),
       retry: (count, error) => !(error instanceof ApiError && error.status < 500 && error.status > 0) && count < 2,
     },
   },

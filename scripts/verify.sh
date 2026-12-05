@@ -114,6 +114,11 @@ elif [ "$smoke" = 1 ]; then
     expect api-observations    200 /api/v1/observations '"seen_count"'
     expect web-context-route   200 /context '<div id="root">'
 
+    # The live stream never ends: read its first event, then hang up.
+    printf '%-28s' api-live
+    live="$(curl -s -N --max-time 2 -H "authorization: Bearer $key" "$base/api/v1/live")"
+    if grep -q '^event: ready' <<<"$live"; then echo "ok"; else echo "FAILED  GET /api/v1/live sent no ready event"; failed+=("api-live"); fi
+
     id="$(curl -s -H "authorization: Bearer $key" "$base/api/v1/entries" | grep -o '"id":[0-9]*' | head -n 1 | cut -d: -f2)"
     if [ -n "$id" ]; then
       expect api-entry         200 "/api/v1/entries/$id" '"title"'

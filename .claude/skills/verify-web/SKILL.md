@@ -75,9 +75,13 @@ The seed includes an urgent entry, so the first Home load opens the urgent modal
 after the page renders. Unless the modal is what you're verifying, wait for it and close it:
 
 ```sh
-$AB wait --text "Keep it in the feed"
-$AB find role button click --name "Keep it in the feed"
+$AB wait --text "Open entry"
+$AB press Escape
 ```
+
+Escape closes it without acting on the entry (it won't show again in this browser until
+it's raised again). Open tabs update live over `/api/v1/live`: to check that a change
+arrives without a reload, post as an agent with `curl` and snapshot again.
 
 If you are verifying the sign-in screen itself, use the form on `/key` instead.
 

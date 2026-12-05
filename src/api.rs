@@ -26,6 +26,7 @@ use crate::{capture, settings};
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/me", get(me))
+        .route("/live", get(crate::live::stream))
         .route("/settings", axum::routing::patch(patch_settings))
         .route("/home", get(home))
         .route("/capture", post(capture))
@@ -240,7 +241,9 @@ async fn capture(Owner(caller): Owner, Body(input): Body<CaptureInput>) -> Resul
         .call(move |conn, _, now| Ok(capture::parse(&text, settings::local_date(now, settings::timezone(conn)?))))
         .await?;
     if dry_run {
-        return Ok(Json(parsed).into_response());
+        let mut res = Json(parsed).into_response();
+        res.extensions_mut().insert(crate::live::Unchanged);
+        return Ok(res);
     }
     let mut all = parsed.labels;
     all.extend(extra);
@@ -291,7 +294,12 @@ async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<i
     if entry.asking && entry.attention == Level::Urgent {
         caller.wake_scheduler();
     }
-    Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(entry)))
+    let mut res = (if created { StatusCode::CREATED } else { StatusCode::OK }, Json(&entry)).into_response();
+    // A repost that changes nothing doesn't move `updated_at`: nothing to tell open tabs.
+    if !created && entry.updated_at.as_str() != caller.now() {
+        res.extensions_mut().insert(crate::live::Unchanged);
+    }
+    Ok(res)
 }
 
 async fn list_entries(caller: Caller, Query(filter): Query<Filter>) -> Result<Json<entries::Page>, ApiError> {
