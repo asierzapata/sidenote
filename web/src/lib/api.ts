@@ -40,8 +40,20 @@ export interface Rendered extends Entry {
   body_html: string
 }
 
+/** Changes others made since I last said I'd seen them. `before` holds the fields that
+ * differ from the entry as it was then, with history's names (`attention` is the agents'). */
+export interface UnseenChanges {
+  since: string
+  events: number[]
+  before: Partial<Record<ChangeField, unknown>>
+  before_body_html: string | null
+}
+
+export type ChangeField = 'kind' | 'title' | 'body' | 'labels' | 'due_on' | 'done_at' | 'attention' | 'owner_attention'
+
 export interface EntryDetail extends Rendered {
   notes: Rendered[]
+  unseen_changes: UnseenChanges | null
 }
 
 export type Action =
@@ -56,6 +68,11 @@ export interface EntryEvent {
   before: Record<string, unknown> | null
   after: Record<string, unknown> | null
   at: string
+}
+
+export interface EventDetail extends EntryEvent {
+  before_body_html: string | null
+  after_body_html: string | null
 }
 
 export interface Agent {

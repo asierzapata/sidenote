@@ -274,3 +274,109 @@
 .prose-note {
   font: var(--type-note);
 }
+
+/* Changes shown in the body: a bar in the gutter beside each changed block, added words
+   tinted, removed words struck. Green is added, the accent is changed, red is removed. */
+.prose ins.df-ins {
+  color: inherit;
+  text-decoration: none;
+  background: color-mix(in srgb, var(--color-positive) 18%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-positive) 55%, transparent);
+  border-radius: 2px;
+}
+
+.prose del.df-del,
+.en-title del.df-del {
+  color: var(--color-danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  background: var(--color-danger-muted);
+  border-radius: 2px;
+}
+
+.en-title ins.df-ins {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--color-positive) 18%, transparent);
+  border-radius: 3px;
+}
+
+.prose [data-diff]:not(tr) {
+  position: relative;
+}
+
+.prose [data-diff]:not(tr)::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: -16px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-positive);
+}
+
+.prose li[data-diff]::before {
+  left: calc(-16px - 1.4em);
+}
+
+.prose [data-diff='changed']:not(tr)::before {
+  background: var(--color-accent);
+}
+
+.prose [data-diff='removed']:not(tr)::before {
+  background: var(--color-danger);
+}
+
+.prose [data-diff='removed'] {
+  color: var(--color-danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  opacity: 0.85;
+}
+
+.prose tr[data-diff='added'] > td {
+  background: color-mix(in srgb, var(--color-positive) 10%, transparent);
+}
+
+.prose tr[data-diff='removed'] > td {
+  background: var(--color-danger-muted);
+}
+
+.prose tr[data-diff] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-positive);
+}
+
+.prose tr[data-diff='changed'] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.prose tr[data-diff='removed'] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
+/* The change the navigator just moved to. */
+.prose [data-current] {
+  scroll-margin: 96px;
+  animation: df-flash 900ms var(--ease-out);
+}
+
+@keyframes df-flash {
+  from {
+    background-color: var(--color-accent-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose [data-current] {
+    animation: none;
+  }
+}
+
+/* A removed item isn't in the list any more: it takes no number from the items after it. */
+.prose ol > li[data-diff='removed'] {
+  counter-increment: none;
+}
+
+.prose ol > li[data-diff='removed']::marker {
+  content: '';
+}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
+import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Month, type Parsed, type Rendered } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -126,6 +126,27 @@ export const useHistory = (id: number) => {
     queryFn: async () => {
       if (mode && mode !== 'demo') return getEntryBreakFixture(mode).events
       return (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events
+    },
+  })
+}
+
+export const useEvent = (id: number | null) =>
+  useQuery({
+    queryKey: ['event', id],
+    queryFn: () => api<EventDetail>('GET', `/events/${id}`),
+    enabled: id !== null,
+    staleTime: Infinity,
+  })
+
+/** I've looked at what changed: the entry stops showing it until the next change. */
+export function useChangesSeen(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<Entry>('POST', `/entries/${id}/changes-seen`),
+    onSuccess: (entry) => {
+      client.setQueriesData<EntryDetail>({ queryKey: keys.entry(id) }, (old) =>
+        old ? { ...old, ...entry, unseen_changes: null } : old,
+      )
     },
   })
 }

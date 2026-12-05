@@ -129,6 +129,9 @@ struct State {
     read_at: Option<String>,
     #[serde(skip)]
     surfaced_at: String,
+    /// When I last acknowledged changes others made. See `changes_seen`.
+    #[serde(skip)]
+    changes_seen_at: Option<String>,
 }
 
 impl State {
@@ -150,6 +153,7 @@ impl State {
             // What I write myself I have read.
             read_at: (writer == Writer::Owner).then(|| now.to_string()),
             surfaced_at: now.to_string(),
+            changes_seen_at: (writer == Writer::Owner).then(|| now.to_string()),
         }
     }
 
@@ -281,7 +285,7 @@ pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name,
         (SELECT group_concat(l.name, ' ') FROM entry_labels el JOIN labels l ON l.id = el.label_id
          WHERE el.entry_id = e.id),
         e.due_on, e.done_at, e.attention, e.dismissed_at, e.snoozed_until, e.quiet_level, e.key,
-        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention
+        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
 pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
@@ -319,6 +323,7 @@ pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
             read_at: row.get(21)?,
             surfaced_at: row.get(22)?,
             owner_attention: Level::parse(&row.get::<_, String>(23)?)?,
+            changes_seen_at: row.get(24)?,
         },
     })
 }
@@ -403,8 +408,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
     let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
-                              owner_attention, read_at, surfaced_at, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?13, ?10, ?11, ?12, ?12)
+                              owner_attention, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?13, ?10, ?11, ?12, ?12, ?14)
          RETURNING id",
         params![
             state.kind.as_str(),
@@ -419,7 +424,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
             state.read_at,
             state.surfaced_at,
             now,
-            state.owner_attention.as_str()
+            state.owner_attention.as_str(),
+            state.changes_seen_at
         ],
         |row| row.get(0),
     )?;
@@ -483,7 +489,8 @@ fn save_row(
                 dismissed_at = ?8, snoozed_until = ?9, quiet_level = ?10, key = ?11, deleted_at = ?12,
                 read_at = ?13, surfaced_at = ?14, updated_at = COALESCE(?15, updated_at),
                 owner_attention = ?16,
-                pushed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE pushed_surfaced_at END
+                pushed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE pushed_surfaced_at END,
+                changes_seen_at = ?18
          WHERE id = ?1",
         params![
             id,
@@ -502,7 +509,8 @@ fn save_row(
             s.surfaced_at,
             updated_at,
             s.owner_attention.as_str(),
-            clear_push
+            clear_push,
+            s.changes_seen_at
         ],
     )?;
     Ok(())
@@ -691,8 +699,9 @@ pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result
     if !read && matches!(current.author, Author::Owner) {
         return Err(ApiError::BadRequest("your own entries are always read".into()));
     }
+    let seen = if read { seen_after_reading(&tx, id, &current.state, now)? } else { current.state.changes_seen_at.clone() };
     write(&tx, id, Writer::Owner, now, false, None, |old| {
-        Ok(State { read_at: read.then(|| now.to_string()), ..old.clone() })
+        Ok(State { read_at: read.then(|| now.to_string()), changes_seen_at: seen, ..old.clone() })
     })?;
     finish(tx, id, now)
 }
@@ -700,9 +709,10 @@ pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result
 /// Stops an entry asking until something asks for more. Safe to repeat; always marks it read.
 pub fn dismiss(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
     let tx = immediate(conn)?;
-    load_live(&tx, id)?;
+    let current = load_live(&tx, id)?;
+    let seen = seen_after_reading(&tx, id, &current.state, now)?;
     write(&tx, id, Writer::Owner, now, false, None, |old| {
-        let mut s = State { read_at: Some(now.to_string()), ..old.clone() };
+        let mut s = State { read_at: Some(now.to_string()), changes_seen_at: seen, ..old.clone() };
         if s.level() != Level::None && s.dismissed_at.is_none() {
             s.dismissed_at = Some(now.to_string());
             s.snoozed_until = None;
@@ -732,6 +742,25 @@ pub fn snooze(conn: &mut Connection, now: &str, id: i64, until: String) -> Resul
             quiet_level: Some(quiet_level),
             ..old.clone()
         })
+    })?;
+    finish(tx, id, now)
+}
+
+/// Reading an entry doesn't acknowledge changes others made since I last saw it: those
+/// stay to be looked at. With nothing waiting, reading moves the mark to now.
+fn seen_after_reading(conn: &Connection, id: i64, s: &State, now: &str) -> Result<Option<String>, ApiError> {
+    match &s.changes_seen_at {
+        Some(seen) if !unseen_event_ids(conn, id, seen)?.is_empty() => Ok(Some(seen.clone())),
+        _ => Ok(Some(now.to_string())),
+    }
+}
+
+/// I've looked at what changed: the entry stops showing changes until the next one.
+pub fn changes_seen(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
+    let tx = immediate(conn)?;
+    load_live(&tx, id)?;
+    write(&tx, id, Writer::Owner, now, false, None, |old| {
+        Ok(State { changes_seen_at: Some(now.to_string()), ..old.clone() })
     })?;
     finish(tx, id, now)
 }
@@ -800,7 +829,12 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
         }
         let reverted: State =
             serde_json::from_value(Value::Object(fields)).map_err(|e| ApiError::Internal(e.into()))?;
-        Ok(State { read_at: old.read_at.clone(), surfaced_at: old.surfaced_at.clone(), ..reverted })
+        Ok(State {
+            read_at: old.read_at.clone(),
+            surfaced_at: old.surfaced_at.clone(),
+            changes_seen_at: old.changes_seen_at.clone(),
+            ..reverted
+        })
     })?;
     finish(tx, entry_id, now)
 }
@@ -940,27 +974,82 @@ pub struct Event {
     pub at: String,
 }
 
+const EVENT_SELECT: &str = "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at
+     FROM entry_events v LEFT JOIN agents a ON a.id = v.agent_id";
+
+fn event_from_row(row: &Row) -> rusqlite::Result<Event> {
+    let json = |text: Option<String>| text.and_then(|t| serde_json::from_str(&t).ok());
+    Ok(Event {
+        id: row.get(0)?,
+        entry_id: row.get(1)?,
+        actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
+        action: Action::parse(&row.get::<_, String>(6)?)?,
+        before: json(row.get(7)?),
+        after: json(row.get(8)?),
+        at: row.get(9)?,
+    })
+}
+
 /// An entry's history, oldest first.
 pub fn history(conn: &Connection, id: i64) -> Result<Vec<Event>, ApiError> {
     load_live(conn, id)?;
-    let mut stmt = conn.prepare(
-        "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at
-         FROM entry_events v LEFT JOIN agents a ON a.id = v.agent_id
-         WHERE v.entry_id = ?1 ORDER BY v.id",
-    )?;
-    let json = |text: Option<String>| text.and_then(|t| serde_json::from_str(&t).ok());
-    let rows = stmt.query_map(params![id], |row| {
-        Ok(Event {
-            id: row.get(0)?,
-            entry_id: row.get(1)?,
-            actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
-            action: Action::parse(&row.get::<_, String>(6)?)?,
-            before: json(row.get(7)?),
-            after: json(row.get(8)?),
-            at: row.get(9)?,
-        })
-    })?;
+    let mut stmt = conn.prepare(&format!("{EVENT_SELECT} WHERE v.entry_id = ?1 ORDER BY v.id"))?;
+    let rows = stmt.query_map(params![id], event_from_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// One event of a live entry.
+pub fn event(conn: &Connection, event_id: i64) -> Result<Event, ApiError> {
+    let event = conn
+        .query_row(&format!("{EVENT_SELECT} WHERE v.id = ?1"), params![event_id], event_from_row)
+        .optional()?
+        .ok_or(ApiError::NotFound)?;
+    load_live(conn, event.entry_id)?;
+    Ok(event)
+}
+
+/// Changes by agents or Sidenote after `since`: edits, completions, raises and reverts of
+/// theirs, not their creating it.
+fn unseen_event_ids(conn: &Connection, id: i64, since: &str) -> Result<Vec<i64>, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM entry_events WHERE entry_id = ?1 AND actor_kind != 'owner' AND at > ?2
+           AND action NOT IN ('created', 'deleted', 'restored') ORDER BY id",
+    )?;
+    let rows = stmt.query_map(params![id, since], |row| row.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// What others changed since I last acknowledged it: their events, and the fields that
+/// differ from the entry as it was then (`before`, with history's field names).
+#[derive(Debug, Serialize)]
+pub struct Unseen {
+    pub since: String,
+    pub events: Vec<i64>,
+    pub before: Map<String, Value>,
+}
+
+pub fn unseen(conn: &Connection, id: i64) -> Result<Option<Unseen>, ApiError> {
+    let stored = load_live(conn, id)?;
+    let Some(since) = stored.state.changes_seen_at.clone() else { return Ok(None) };
+    let events = unseen_event_ids(conn, id, &since)?;
+    if events.is_empty() {
+        return Ok(None);
+    }
+    let Value::Object(now) = serde_json::to_value(&stored.state).expect("State serializes") else {
+        unreachable!("State is a struct")
+    };
+    // Walk every change since then backwards, mine included, to get the entry as I saw it.
+    let mut then = now.clone();
+    let mut stmt = conn.prepare("SELECT before FROM entry_events WHERE entry_id = ?1 AND at > ?2 ORDER BY id DESC")?;
+    let befores = stmt.query_map(params![id, since], |row| row.get::<_, Option<String>>(0))?;
+    for before in befores {
+        if let Some(Value::Object(fields)) = before?.and_then(|t| serde_json::from_str(&t).ok()) {
+            then.extend(fields);
+        }
+    }
+    let shown = ["kind", "title", "body", "labels", "due_on", "done_at", "attention", "owner_attention"];
+    let before = then.into_iter().filter(|(field, was)| shown.contains(&field.as_str()) && now.get(field) != Some(was)).collect();
+    Ok(Some(Unseen { since, events, before }))
 }
 
 #[derive(Debug, Serialize)]

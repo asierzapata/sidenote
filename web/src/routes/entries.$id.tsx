@@ -35,7 +35,6 @@ import {
   MailUnreadIcon,
   MoreIcon,
   Pencil,
-  
   TrashIcon,
   UndoIcon,
 } from '../components/Icons'
@@ -43,10 +42,34 @@ import { prepareProse, Prose, type TocHeading } from '../components/Prose'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
-import { api, type Entry, type EntryDetail } from '../lib/api'
-import { authorColor, authorName, describe, due, formatCount, revertable, time, when } from '../lib/format'
+import { api, type Author, type Entry, type EntryDetail, type EntryEvent } from '../lib/api'
+import { diffHtml, diffWords, type Part } from '../lib/diff'
+import {
+  authorColor,
+  authorName,
+  changeSummary,
+  describe,
+  due,
+  fieldName,
+  formatCount,
+  listOf,
+  revertable,
+  time,
+  when,
+} from '../lib/format'
 import { useKeys } from '../lib/keyboard'
-import { applyEntry, keys, useAddNote, useDelete, useEntry, useEntryAction, useHistory } from '../lib/queries'
+import {
+  applyEntry,
+  keys,
+  undoLast,
+  useAddNote,
+  useChangesSeen,
+  useDelete,
+  useEntry,
+  useEntryAction,
+  useEvent,
+  useHistory,
+} from '../lib/queries'
 
 export const Route = createFileRoute('/entries/$id')({ component: EntryScreen })
 
@@ -136,11 +159,38 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const toast = useToast()
   const navigate = useNavigate()
 
-  const { html: preparedHtml, headings } = useMemo(() => prepareProse(entry.body_html), [entry.body_html])
-  const hasToc = headings.length >= 2
+  const changesSeen = useChangesSeen(entry.id)
+  const unseen = entry.unseen_changes
+  const unseenIds = useMemo(() => new Set(unseen?.events ?? []), [unseen])
+  const unseenEvents = events.filter((e) => unseenIds.has(e.id))
 
-  const [before] = useState(() => ({ readAt: entry.read_at, edited: entry.edited_since_read }))
-  const [showChanges, setShowChanges] = useState(false)
+  // Which changes the body shows: none, the ones I haven't seen, or one event of history.
+  const [viewing, setViewing] = useState<'unseen' | number | null>(null)
+  const { data: viewedEvent } = useEvent(typeof viewing === 'number' ? viewing : null)
+  const [hunk, setHunk] = useState(0)
+
+  const shown = useMemo(() => {
+    if (viewing === 'unseen' && unseen) {
+      const body = unseen.before_body_html !== null ? diffHtml(unseen.before_body_html, entry.body_html) : null
+      const title = typeof unseen.before.title === 'string' ? diffWords(unseen.before.title, entry.title) : null
+      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title }
+    }
+    if (typeof viewing === 'number' && viewedEvent) {
+      const before = viewedEvent.before ?? {}
+      const after = viewedEvent.after ?? {}
+      const body =
+        viewedEvent.before_body_html !== null && viewedEvent.after_body_html !== null
+          ? diffHtml(viewedEvent.before_body_html, viewedEvent.after_body_html)
+          : null
+      const title =
+        typeof before.title === 'string' && typeof after.title === 'string' ? diffWords(before.title, after.title) : null
+      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title }
+    }
+    return { html: entry.body_html, hunks: 0, title: null }
+  }, [viewing, unseen, viewedEvent, entry.body_html, entry.title])
+
+  const { html: preparedHtml, headings } = useMemo(() => prepareProse(shown.html), [shown.html])
+  const hasToc = headings.length >= 2
   const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
   const [sideTab, setSideTab] = useState<'outline' | 'margin' | 'history'>(() =>
     hasToc && entry.notes.length === 0 ? 'outline' : 'margin',
@@ -155,12 +205,69 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const mainRef = useRef<HTMLElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
+  // On open, and again when an agent edits it while it's open (the next refetch shows it).
   useEffect(() => {
     const unreadAgentEntry = entry.author.kind !== 'owner' && (!entry.read_at || entry.edited_since_read)
-    if (unreadAgentEntry) action.mutate({ kind: 'read', id: entry.id })
-    // Once per entry open.
+    if (unreadAgentEntry && !action.isPending) action.mutate({ kind: 'read', id: entry.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry.id])
+  }, [entry.id, entry.read_at, entry.edited_since_read])
+
+  // Unseen changes that go away (seen elsewhere, or reverted) take their view with them.
+  useEffect(() => {
+    if (viewing === 'unseen' && !unseen) setViewing(null)
+  }, [viewing, unseen])
+
+  function jumpToChange(index: number) {
+    const els = mainRef.current?.querySelectorAll<HTMLElement>('[data-hunk]')
+    if (!els?.length) return
+    const next = (index + els.length) % els.length
+    setHunk(next)
+    els.forEach((el) => el.removeAttribute('data-current'))
+    const target = mainRef.current?.querySelector<HTMLElement>(`[data-hunk="${next}"]`)
+    if (!target) return
+    target.setAttribute('data-current', '')
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+  }
+
+  // Opening a view of changes lands on the first one.
+  useEffect(() => {
+    if (viewing === null || !shown.hunks) return
+    window.requestAnimationFrame(() => jumpToChange(0))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewing, shown.hunks, preparedHtml])
+
+  function showChanges(which: 'unseen' | number | null) {
+    setHunk(0)
+    setViewing(which)
+    if (which !== null) setMobileView('brief')
+  }
+
+  function markSeen() {
+    changesSeen.mutate(undefined, {
+      onSuccess: () => setViewing((v) => (v === 'unseen' ? null : v)),
+      onError: (e) => toast({ message: e.message }),
+    })
+  }
+
+  function revertEvent(ev: EntryEvent) {
+    action.mutate(
+      { kind: 'revert', id: entry.id, eventId: ev.id },
+      {
+        onSuccess: () => {
+          client.invalidateQueries({ queryKey: keys.entry(entry.id) })
+          toast({
+            message: 'Reverted',
+            undo: () =>
+              undoLast(client, entry.id, 'reverted')
+                .then(() => client.invalidateQueries({ queryKey: keys.entry(entry.id) }))
+                .catch((err: Error) => toast({ message: err.message })),
+          })
+        },
+        onError: (err) => toast({ message: err.message }),
+      },
+    )
+  }
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
@@ -206,6 +313,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       }
     },
     s: () => setSnoozeOpen((v) => !v),
+    '[': () => jumpToChange(hunk - 1),
+    ']': () => jumpToChange(hunk + 1),
   })
 
   function updatePrefs(patch: Partial<ReaderPrefs>) {
@@ -258,9 +367,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   const badge = stateBadge(entry)
   const dueInfo = entry.due_on ? due(entry.due_on) : null
-  const unreadEditsCount = before.readAt
-    ? events.filter((e) => e.actor.kind === 'agent' && e.at > before.readAt!).length
-    : 0
+  const unreadEditsCount = unseen?.events.length ?? 0
   const hasMobileExtraDetails = entry.labels.length > 0 || !!entry.key || !!entry.snoozed_until
 
   return (
@@ -530,33 +637,36 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </Checkbox>
               )}
               <h1 className="en-title" data-done={entry.done_at ? true : undefined} dir="auto">
-                {entry.title || 'Untitled'}
+                {shown.title ? <DiffText parts={shown.title} /> : entry.title || 'Untitled'}
               </h1>
             </div>
 
-            {before.edited && (
-              <div className="en-edited-strip">
-                <Pencil size={13} />
-                <span className="en-edited-text">
-                  {unreadEditsCount > 0
-                    ? `${formatCount(unreadEditsCount)} agent ${unreadEditsCount === 1 ? 'edit' : 'edits'} since you read it.`
-                    : 'Edited since you read it.'}
-                </span>
-                <Button
-                  className="en-inline-action"
-                  onClick={() => {
-                    setShowChanges(true)
-                    setSideTab('history')
-                    setMobileView('history')
-                  }}
-                >
-                  Inspect diff →
-                </Button>
-              </div>
+            {typeof viewing === 'number' ? (
+              <EventStrip
+                event={events.find((e) => e.id === viewing) ?? null}
+                hunks={shown.hunks}
+                hunk={hunk}
+                onJump={jumpToChange}
+                onClose={() => showChanges(null)}
+              />
+            ) : (
+              unseen && (
+                <ChangesStrip
+                  entry={entry}
+                  events={unseenEvents}
+                  showing={viewing === 'unseen'}
+                  hunks={shown.hunks}
+                  hunk={hunk}
+                  onJump={jumpToChange}
+                  onToggle={() => showChanges(viewing === 'unseen' ? null : 'unseen')}
+                  onSeen={markSeen}
+                  seenPending={changesSeen.isPending}
+                />
+              )
             )}
 
-            {entry.body.trim() ? (
-              <div className="en-body">
+            {entry.body.trim() || shown.hunks > 0 ? (
+              <div className="en-body" data-diffing={viewing !== null || undefined}>
                 <Prose html={preparedHtml} prepared />
               </div>
             ) : (
@@ -657,55 +767,20 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             </TabsPanel>
 
             <TabsPanel value="history" className="en-tab-panel">
-              {before.edited && (
-                <div className="en-diff-bar">
-                  <span className="en-meta-quiet">Edits since last read</span>
-                  <Button className="en-inline-action" onClick={() => setShowChanges((v) => !v)}>
-                    {showChanges ? 'Hide diffs' : 'Show diffs'}
-                  </Button>
-                </div>
-              )}
-
               {events.length === 0 ? (
                 <p className="en-rail-empty">No history recorded yet.</p>
               ) : (
                 <ol className="en-history-list">
-                  {events.map((ev) => {
-                    const isNew = !!(before.readAt && ev.actor.kind === 'agent' && ev.at > before.readAt)
-                    return (
-                      <li key={ev.id} className="en-history-item" data-new={(showChanges && isNew) || undefined}>
-                        <div className="en-history-head">
-                          <span className="dot" style={{ background: authorColor(ev.actor) }} aria-hidden="true" />
-                          <span className="en-history-actor" title={authorName(ev.actor)}>
-                            {authorName(ev.actor)}
-                          </span>
-                          <time className="en-history-time">{when(ev.at)}</time>
-                        </div>
-                        <div className="en-history-sub">
-                          <p className="en-history-desc">{describe(ev)}</p>
-                          {revertable(ev) && (
-                            <Button
-                              className="en-revert-btn"
-                              aria-label={`Revert ${describe(ev)}`}
-                              onClick={() =>
-                                action.mutate(
-                                  { kind: 'revert', id: entry.id, eventId: ev.id },
-                                  {
-                                    onSuccess: () => toast({ message: 'Reverted' }),
-                                    onError: (err) => toast({ message: err.message }),
-                                  },
-                                )
-                              }
-                            >
-                              <UndoIcon size={11} />
-                              <span>Revert</span>
-                            </Button>
-                          )}
-                        </div>
-                        {showChanges && isNew && ev.before && <EventDiff before={ev.before} after={ev.after} />}
-                      </li>
-                    )
-                  })}
+                  {events.map((ev) => (
+                    <HistoryItem
+                      key={ev.id}
+                      event={ev}
+                      unseen={unseenIds.has(ev.id)}
+                      showing={viewing === ev.id}
+                      onShow={() => showChanges(viewing === ev.id ? null : ev.id)}
+                      onRevert={() => revertEvent(ev)}
+                    />
+                  ))}
                 </ol>
               )}
             </TabsPanel>
@@ -829,24 +904,209 @@ function TocList({
   )
 }
 
-function EventDiff({
-  before,
-  after,
-}: {
-  before: Record<string, unknown>
-  after: Record<string, unknown> | null
-}) {
-  const fields = ['title', 'body'].filter((f) => f in before)
-  if (!fields.length) return null
+function DiffText({ parts }: { parts: Part[] }) {
   return (
-    <div className="en-diff">
-      {fields.map((f) => (
-        <div key={f} className="en-diff-field">
-          <span className="en-diff-name">{f}</span>
-          <del className="en-diff-del">{String(before[f] ?? '')}</del>
-          <ins className="en-diff-ins">{String(after?.[f] ?? '')}</ins>
-        </div>
-      ))}
+    <>
+      {parts.map((p, i) =>
+        p.type === 'added' ? (
+          <ins key={i} className="df-ins">
+            {p.text}
+          </ins>
+        ) : p.type === 'removed' ? (
+          <del key={i} className="df-del">
+            {p.text}
+          </del>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  )
+}
+
+function ChangeNavigator({ hunks, hunk, onJump }: { hunks: number; hunk: number; onJump: (i: number) => void }) {
+  if (hunks === 0) return null
+  return (
+    <div className="en-change-nav">
+      <span className="en-change-count" aria-live="polite">
+        Change {formatCount(Math.min(hunk, hunks - 1) + 1)} of {formatCount(hunks)}
+      </span>
+      <Button className="en-change-step" aria-label="Previous change ([)" onClick={() => onJump(hunk - 1)}>
+        ↑
+      </Button>
+      <Button className="en-change-step" aria-label="Next change (])" onClick={() => onJump(hunk + 1)}>
+        ↓
+      </Button>
     </div>
+  )
+}
+
+function actorsOf(events: EntryEvent[]): Author[] {
+  const seen = new Map<string, Author>()
+  for (const e of events) seen.set(e.actor.kind === 'agent' ? `agent-${e.actor.id}` : e.actor.kind, e.actor)
+  return [...seen.values()]
+}
+
+function ChangesStrip({
+  entry,
+  events,
+  showing,
+  hunks,
+  hunk,
+  onJump,
+  onToggle,
+  onSeen,
+  seenPending,
+}: {
+  entry: EntryDetail
+  events: EntryEvent[]
+  showing: boolean
+  hunks: number
+  hunk: number
+  onJump: (i: number) => void
+  onToggle: () => void
+  onSeen: () => void
+  seenPending: boolean
+}) {
+  const unseen = entry.unseen_changes!
+  const before = unseen.before as Record<string, unknown>
+  const now: Record<string, unknown> = {
+    kind: entry.kind,
+    title: entry.title,
+    labels: entry.labels,
+    due_on: entry.due_on,
+    done_at: entry.done_at,
+    attention: entry.agent_attention,
+    owner_attention: entry.owner_attention,
+  }
+  const fields = Object.keys(before)
+  const viewable = 'body' in before || 'title' in before
+  const summary = changeSummary(before, now, { title: false })
+  const actors = actorsOf(events)
+  const last = events[events.length - 1]
+  const count = unseen.events.length
+
+  return (
+    <div className="en-edited-strip" data-showing={showing || undefined}>
+      <div className="en-edited-row">
+        <Pencil size={13} />
+        <span className="en-edited-text">
+          <span className="en-edited-who">{listOf(actors.map(authorName)) || 'An agent'}</span>{' '}
+          {fields.length ? `changed ${listOf(fields.map(fieldName))}` : 'edited this'}
+          <span className="en-edited-meta">
+            {' · '}
+            {formatCount(count)} {count === 1 ? 'edit' : 'edits'} since you read it
+            {last ? ` · ${when(last.at)}` : ''}
+          </span>
+        </span>
+        {viewable && (
+          <Button className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
+            {showing ? 'Hide changes' : 'Show changes'}
+          </Button>
+        )}
+        <Button className="en-inline-action en-inline-quiet" disabled={seenPending} onClick={onSeen}>
+          Got it
+        </Button>
+      </div>
+      {summary.length > 0 && (
+        <ul className="en-change-summary">
+          {summary.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {showing && <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />}
+    </div>
+  )
+}
+
+function EventStrip({
+  event,
+  hunks,
+  hunk,
+  onJump,
+  onClose,
+}: {
+  event: EntryEvent | null
+  hunks: number
+  hunk: number
+  onJump: (i: number) => void
+  onClose: () => void
+}) {
+  return (
+    <div className="en-edited-strip" data-showing>
+      <div className="en-edited-row">
+        <UndoIcon size={13} />
+        <span className="en-edited-text">
+          {event ? (
+            <>
+              Showing what <span className="en-edited-who">{authorName(event.actor)}</span> changed
+              <span className="en-edited-meta"> · {when(event.at)}</span>
+            </>
+          ) : (
+            'Showing an earlier change'
+          )}
+        </span>
+        <Button className="en-inline-action" onClick={onClose}>
+          Back to current
+        </Button>
+      </div>
+      <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />
+    </div>
+  )
+}
+
+function HistoryItem({
+  event,
+  unseen,
+  showing,
+  onShow,
+  onRevert,
+}: {
+  event: EntryEvent
+  unseen: boolean
+  showing: boolean
+  onShow: () => void
+  onRevert: () => void
+}) {
+  const before = event.before ?? {}
+  const after = event.after ?? {}
+  const summary = event.action === 'created' ? [] : changeSummary(before, after)
+  const hasBody = event.action !== 'created' && 'body' in before
+
+  return (
+    <li className="en-history-item" data-new={unseen || undefined} data-showing={showing || undefined}>
+      <div className="en-history-head">
+        <span className="dot" style={{ background: authorColor(event.actor) }} aria-hidden="true" />
+        <span className="en-history-actor" title={authorName(event.actor)}>
+          {authorName(event.actor)}
+        </span>
+        {unseen && <span className="en-history-new">New</span>}
+        <time className="en-history-time">{when(event.at)}</time>
+      </div>
+      <p className="en-history-desc">{describe(event)}</p>
+      {summary.length > 0 && (
+        <ul className="en-history-summary">
+          {summary.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {(hasBody || revertable(event)) && (
+        <div className="en-history-actions">
+          {hasBody && (
+            <Button className="en-history-btn" aria-pressed={showing} onClick={onShow}>
+              {showing ? 'Hide in body' : 'Show in body'}
+            </Button>
+          )}
+          {revertable(event) && (
+            <Button className="en-history-btn en-revert-btn" aria-label={`Revert: ${describe(event)}`} onClick={onRevert}>
+              <UndoIcon size={11} />
+              <span>Revert</span>
+            </Button>
+          )}
+        </div>
+      )}
+    </li>
   )
 }

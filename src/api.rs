@@ -38,6 +38,8 @@ pub fn router() -> Router<AppState> {
         .route("/entries/{id}/unread", post(unread))
         .route("/entries/{id}/dismiss", post(dismiss))
         .route("/entries/{id}/snooze", post(snooze))
+        .route("/entries/{id}/changes-seen", post(changes_seen))
+        .route("/events/{id}", get(get_event))
         .route("/events/{id}/revert", post(revert))
         .route("/search", get(search))
         .route("/days/{date}", get(day))
@@ -314,13 +316,48 @@ struct Detail {
     #[serde(flatten)]
     entry: Rendered,
     notes: Vec<Rendered>,
+    unseen_changes: Option<UnseenChanges>,
+}
+
+/// What changed since I last looked, with the body as it was rendered the way the entry is.
+#[derive(Serialize)]
+struct UnseenChanges {
+    #[serde(flatten)]
+    unseen: entries::Unseen,
+    before_body_html: Option<String>,
+}
+
+/// The body field of an event's `before` or `after`, rendered.
+fn body_html(fields: &Option<serde_json::Value>) -> Option<String> {
+    fields.as_ref()?.get("body")?.as_str().map(markdown::render)
 }
 
 async fn get_entry(caller: Caller, Path(id): Path<i64>) -> Result<Json<Detail>, ApiError> {
-    let (entry, notes) = caller
-        .call(move |conn, _, now| Ok((entries::get(conn, now, id)?, entries::notes(conn, now, id)?)))
+    let (entry, notes, unseen) = caller
+        .call(move |conn, _, now| Ok((entries::get(conn, now, id)?, entries::notes(conn, now, id)?, entries::unseen(conn, id)?)))
         .await?;
-    Ok(Json(Detail { entry: entry.into(), notes: notes.into_iter().map(Rendered::from).collect() }))
+    let unseen_changes = unseen.map(|unseen| UnseenChanges {
+        before_body_html: unseen.before.get("body").and_then(|b| b.as_str()).map(markdown::render),
+        unseen,
+    });
+    Ok(Json(Detail { entry: entry.into(), notes: notes.into_iter().map(Rendered::from).collect(), unseen_changes }))
+}
+
+#[derive(Serialize)]
+struct EventDetail {
+    #[serde(flatten)]
+    event: entries::Event,
+    before_body_html: Option<String>,
+    after_body_html: Option<String>,
+}
+
+async fn get_event(caller: Caller, Path(id): Path<i64>) -> Result<Json<EventDetail>, ApiError> {
+    let event = caller.call(move |conn, _, _| entries::event(conn, id)).await?;
+    Ok(Json(EventDetail { before_body_html: body_html(&event.before), after_body_html: body_html(&event.after), event }))
+}
+
+async fn changes_seen(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<Entry>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, now| entries::changes_seen(conn, now, id)).await?))
 }
 
 #[derive(Deserialize)]

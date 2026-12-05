@@ -118,6 +118,8 @@ elif [ "$smoke" = 1 ]; then
     if [ -n "$id" ]; then
       expect api-entry         200 "/api/v1/entries/$id" '"title"'
       expect api-entry-history 200 "/api/v1/entries/$id/history"
+      event="$(curl -s -H "authorization: Bearer $key" "$base/api/v1/entries/$id/history" | grep -o '"id":[0-9]*' | head -n 1 | cut -d: -f2)"
+      [ -n "$event" ] && expect api-event      200 "/api/v1/events/$event" '"action"'
     fi
 
     expect web-index           200 / '<div id="root">'

@@ -369,6 +369,7 @@ export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
         edited_since_read: false,
         read_at: '2026-09-23T09:05:00Z',
         notes: [],
+        unseen_changes: null,
       },
       events: [],
     }
@@ -390,6 +391,7 @@ export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
         read_at: '2026-09-23T09:00:00Z',
         edited_since_read: true,
         notes: [{ ...WORST_NOTES[0]!, id: 9599, body: 'J', body_html: '<p>J</p>' }],
+        unseen_changes: { since: '2026-09-23T09:00:00Z', events: [9699], before: { title: 'K' }, before_body_html: null },
       },
       events: [
         {
@@ -414,6 +416,12 @@ export function getEntryBreakFixture(mode: Exclude<BreakMode, 'demo'>): {
       edited_since_read: true,
       body_html: WORST_DETAIL_HTML,
       notes: WORST_NOTES,
+      unseen_changes: {
+        since: '2026-09-23T22:00:00Z',
+        events: WORST_HISTORY.filter((e) => e.actor.kind !== 'owner' && e.action !== 'created').map((e) => e.id),
+        before: { labels: [], due_on: null, title: 'Untitled' },
+        before_body_html: '<p>An earlier, much shorter body.</p>',
+      },
     },
     events: WORST_HISTORY,
   }

@@ -491,7 +491,8 @@ body:has(.en-root) {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 28px 34px 96px;
+  --main-pad-top: 28px;
+  padding: var(--main-pad-top) 34px 96px;
 }
 
 .en-main[data-size='sm'] {
@@ -564,13 +565,32 @@ body:has(.en-root) {
   border-top: 1px solid var(--color-hairline);
   border-bottom: 1px solid var(--color-hairline);
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   font-size: 13px;
   color: var(--color-text-secondary);
 }
 
-.en-edited-strip svg {
+/* While changes are shown the strip, and its navigator, stay in reach as you scroll. */
+/* Sticky stops at the scroller's padding edge, so the strip reaches up through that
+   padding with its own, without moving its content. */
+.en-edited-strip[data-showing] {
+  position: sticky;
+  top: calc(-1 * var(--main-pad-top));
+  z-index: 2;
+  margin-top: calc(16px - var(--main-pad-top));
+  padding-top: calc(9px + var(--main-pad-top));
+  background: var(--color-surface);
+}
+
+.en-edited-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.en-edited-row > svg {
   color: var(--color-accent);
   flex-shrink: 0;
 }
@@ -578,6 +598,74 @@ body:has(.en-root) {
 .en-edited-text {
   flex: 1 1 auto;
   min-width: 0;
+  line-height: 18px;
+}
+
+.en-edited-who {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.en-edited-meta {
+  color: var(--color-text-tertiary);
+}
+
+.en-change-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 21px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font: 500 11.5px/16px var(--font-mono);
+  color: var(--color-text-secondary);
+}
+
+.en-change-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 21px;
+  font: 500 11.5px/16px var(--font-mono);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.en-change-count {
+  margin-right: 6px;
+}
+
+.en-change-step {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1;
+  transition:
+    background-color 140ms ease,
+    transform 160ms var(--ease-out);
+}
+
+.en-change-step:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-change-step:hover {
+    background: var(--color-surface-raised);
+  }
+}
+
+.en-inline-action.en-inline-quiet {
+  color: var(--color-text-secondary);
+}
+
+.en-inline-action[aria-pressed='true'] {
+  background: var(--color-accent-muted);
 }
 
 .en-inline-action {
@@ -894,16 +982,6 @@ body:has(.en-root) {
 
 /* ---- History & Diffs --------------------------------------------------------- */
 
-.en-diff-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--color-hairline);
-  font-size: 12px;
-}
-
 .en-history-list {
   list-style: none;
   margin: 0;
@@ -925,7 +1003,7 @@ body:has(.en-root) {
   border-bottom: 0;
 }
 
-.en-history-item[data-new] {
+.en-history-item[data-showing] {
   background: var(--color-accent-muted);
   margin: 0 -8px;
   padding: 10px 12px;
@@ -949,6 +1027,14 @@ body:has(.en-root) {
   min-width: 0;
 }
 
+.en-history-new {
+  font: 600 9.5px/13px var(--font-mono);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
 .en-history-time {
   margin-left: auto;
   font: 500 11px/15px var(--font-mono);
@@ -958,24 +1044,33 @@ body:has(.en-root) {
   flex-shrink: 0;
 }
 
-.en-history-sub {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
 .en-history-desc {
   margin: 0;
-  flex: 1 1 auto;
   min-width: 0;
   color: var(--color-text-secondary);
   line-height: 18px;
   overflow-wrap: anywhere;
 }
 
-.en-revert-btn {
+.en-history-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font: 500 11px/15px var(--font-mono);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.en-history-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: -6px;
+}
+
+.en-history-btn {
   height: 22px;
   padding: 0 6px;
   border: 0;
@@ -989,72 +1084,18 @@ body:has(.en-root) {
   gap: 3px;
   flex-shrink: 0;
   transition:
-    opacity 140ms ease,
     background-color 140ms ease,
     transform 160ms var(--ease-out);
 }
 
-.en-revert-btn:active {
+.en-history-btn:active {
   transform: scale(0.96);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .en-revert-btn {
-    opacity: 0;
-  }
-
-  .en-history-item:hover .en-revert-btn,
-  .en-revert-btn:focus-visible {
-    opacity: 1;
-  }
-
-  .en-revert-btn:hover {
+  .en-history-btn:hover {
     background: var(--color-accent-muted);
   }
-}
-
-.en-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--color-hairline-strong);
-  border-bottom: 1px solid var(--color-hairline-strong);
-  background: var(--color-surface);
-}
-
-.en-diff-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 12px;
-  line-height: 17px;
-}
-
-.en-diff-name {
-  font: 500 10px/13px var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-  color: var(--color-text-tertiary);
-}
-
-.en-diff-del {
-  color: var(--color-danger);
-  background: var(--color-danger-muted);
-  padding: 2px 5px;
-  border-radius: 3px;
-  text-decoration: line-through;
-  overflow-wrap: anywhere;
-}
-
-.en-diff-ins {
-  color: var(--color-positive);
-  background: color-mix(in srgb, var(--color-positive) 11%, transparent);
-  padding: 2px 5px;
-  border-radius: 3px;
-  text-decoration: none;
-  overflow-wrap: anywhere;
 }
 
 /* ---- Narrow Desktop ---------------------------------------------------------- */
@@ -1065,7 +1106,8 @@ body:has(.en-root) {
   }
 
   .en-main {
-    padding: 22px 24px 96px;
+    --main-pad-top: 22px;
+    padding: var(--main-pad-top) 24px 96px;
   }
 }
 
@@ -1133,7 +1175,8 @@ body:has(.en-root) {
   }
 
   .en-main {
-    padding: 14px 16px calc(108px + env(safe-area-inset-bottom));
+    --main-pad-top: 14px;
+    padding: var(--main-pad-top) 16px calc(108px + env(safe-area-inset-bottom));
   }
 
   .en-tab-panel {

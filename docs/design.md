@@ -25,6 +25,8 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **Read.** Opening an entry marks it read. Only agent-written entries can be unread; mine are born read. Unread shows as a quiet dot, never as a count.
 
+**Changes seen.** Separate from read: when I last acknowledged what others changed on an entry (`changes_seen_at`). Reading an entry with changes waiting leaves them waiting; reading one with nothing waiting moves the mark to now. "Got it" moves it to now. Like reading, it isn't history.
+
 **Label.** A free-form tag like `skyframe` or `deploys`. Agents create labels freely; I can rename and merge them. Labels filter Home, Days and search.
 
 **History.** Every change to an entry becomes an event with the actor, the action and the fields before and after. The timeline is these events. Revert applies an event's "before" as a new change by me.
@@ -45,7 +47,7 @@ The clickable mock is the reference for all of this: https://claude.ai/artifact/
 
 **Days.** A compact month grid in the side column: a filled dot for days where something happened, an amber ring for days with something due or coming back from snooze. A past day is a plain ordered list of what happened ("prod-monitor edited · 13:52"), with bursts of edits by one agent on one entry folded into "3 edits", and Revert on agent edits. A future day lists what's due and what comes back from snooze.
 
-**Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history at the bottom with Revert on each change. If an agent edited it since I read it, a bar says so and "Show changes" opens the history with each edit's before and after. (Highlighting the diff inside the body is a later improvement.)
+**Entry.** The body in New York at a readable measure, margin notes in a column beside it (below it on phones), and the entry's history with Revert on each change. If an agent changed it since I last looked, a strip says who changed what ("researcher changed the body and the labels"), with the non-body fields spelled out ("Labels +incident", "Due none → Mon, 7 Dec"). "Show changes" marks the changes inside the body: a bar in the gutter beside each changed block, added words tinted, removed words and blocks struck, and a "Change 1 of 3 ↑ ↓" navigator (`[` and `]`). The strip stays, across reloads and visits, until I press "Got it". Any body edit in the history can be shown in the body the same way, and Revert has an Undo.
 
 **Agents.** One list: monogram in the agent's colour, name, what it does and when it runs, last seen. A missed run shows in amber ("Missed 07:00 · last seen yesterday"). Create an agent (name, colour, optional expected interval), see its token once with a "Copy agent instructions" prompt that sets the agent up (the server writes it, so every client hands out the same one), rotate or revoke it.
 
@@ -156,7 +158,7 @@ entries(id, kind CHECK(kind IN ('note','task','report')), title, body,
         due_on NULL, done_at NULL,         -- done_at only for tasks
         attention CHECK(attention IN ('none','normal','urgent')),        -- agents' level
         owner_attention CHECK(owner_attention IN ('none','normal','urgent')),  -- my level
-        dismissed_at NULL, snoozed_until NULL, quiet_level NULL, read_at NULL,
+        dismissed_at NULL, snoozed_until NULL, quiet_level NULL, read_at NULL, changes_seen_at NULL,
         surfaced_at, created_at, updated_at, deleted_at NULL)
 UNIQUE INDEX ON entries(agent_id, key) WHERE key IS NOT NULL AND deleted_at IS NULL
 
@@ -240,12 +242,13 @@ The token is either the owner key or an agent token. One extractor turns it into
 GET    /me                              → { kind: "owner", timezone } | { kind: "agent", name }
 POST   /entries                         create; with key, upsert per agent; 201 or 200
 GET    /entries?label=&kind=&author=&open=&limit=&cursor=
-GET    /entries/:id                     → entry + body_html + notes + labels
+GET    /entries/:id                     → entry + body_html + notes + labels + unseen_changes
 PATCH  /entries/:id                     title, body, kind, labels, due_on, attention, done
 GET    /entries/:id/history             → EntryEvent[]
 DELETE /entries/:id   POST /entries/:id/restore                       owner
 POST   /entries/:id/notes               margin note                    owner
-POST   /entries/:id/read | /unread | /dismiss                          owner
+POST   /entries/:id/read | /unread | /dismiss | /changes-seen          owner
+GET    /events/:id                      → event + before_body_html + after_body_html
 POST   /entries/:id/snooze              { until }                       owner
 POST   /events/:id/revert                                             owner
 POST   /capture                         { text, dry_run?, labels? } → Entry, or the parse with tokens   owner

@@ -189,6 +189,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::POST, format!("/entries/{entry}/unread"), None),
         (Method::POST, format!("/entries/{entry}/dismiss"), None),
         (Method::POST, format!("/entries/{entry}/snooze"), Some(json!({ "until": "2027-01-01T08:00:00Z" }))),
+        (Method::POST, format!("/entries/{entry}/changes-seen"), None),
         (Method::POST, format!("/events/{event}/revert"), None),
         (Method::GET, "/home".into(), None),
         (Method::POST, "/capture".into(), Some(json!({ "text": "x" }))),
@@ -615,6 +616,79 @@ async fn an_agent_edit_after_i_read_shows_and_reading_again_clears_it() {
     assert_eq!(unread["read_at"], Value::Null);
     // Reading is not history.
     assert_eq!(h.actions(id(&e)).await, ["created", "edited"]);
+}
+
+#[tokio::test]
+async fn changes_since_i_read_stay_until_i_have_seen_them() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let body = |b: &str| json!({ "kind": "report", "key": "build", "title": "Build green", "body": b, "labels": ["ci"] });
+    let (_, e) = h.post(&token, body("All **green**.")).await;
+    let path = format!("/entries/{}", id(&e));
+    h.ok(Method::POST, &format!("{path}/read"), &h.owner, None).await;
+    assert_eq!(h.get(id(&e)).await["unseen_changes"], Value::Null);
+
+    h.advance(1);
+    h.post(&token, json!({ "kind": "report", "key": "build", "title": "Build green", "body": "Two **flaky**.", "labels": ["ci", "flaky"] })).await;
+    h.advance(1);
+    h.ok(Method::POST, &format!("{path}/read"), &h.owner, None).await;
+    h.ok(Method::POST, &format!("{path}/read"), &h.owner, None).await;
+
+    let unseen = &h.get(id(&e)).await["unseen_changes"];
+    let edit = h.events(id(&e)).await[1]["id"].clone();
+    assert_eq!(unseen["events"], json!([edit]), "reading again doesn't count as seeing the changes");
+    assert_eq!(unseen["before"], json!({ "body": "All **green**.", "labels": ["ci"] }));
+    assert!(unseen["before_body_html"].as_str().unwrap().contains("<strong>green</strong>"));
+
+    h.ok(Method::POST, &format!("{path}/changes-seen"), &h.owner, None).await;
+    assert_eq!(h.get(id(&e)).await["unseen_changes"], Value::Null);
+    assert_eq!(h.actions(id(&e)).await, ["created", "edited"], "seeing changes is not history");
+}
+
+#[tokio::test]
+async fn changes_before_my_first_read_are_not_changes_to_me() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let (_, e) = h.post(&token, report("build", "Build red", "none")).await;
+    h.advance(1);
+    h.post(&token, report("build", "Build green", "none")).await;
+    h.ok(Method::POST, &format!("/entries/{}/read", id(&e)), &h.owner, None).await;
+    assert_eq!(h.get(id(&e)).await["unseen_changes"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_agent_changing_my_task_shows_what_it_changed_and_mine_are_in_the_before() {
+    let h = Harness::new();
+    let token = h.agent("inbox-triage").await;
+    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Send Q4 numbers", "body": "By 15:00" })).await;
+    let path = format!("/entries/{}", id(&task));
+    h.advance(1);
+    h.ok(Method::PATCH, &path, &token, Some(json!({ "title": "Send Q4 numbers to Lena", "done": true }))).await;
+    h.advance(1);
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "body": "By 16:00" }))).await;
+
+    let unseen = &h.get(id(&task)).await["unseen_changes"];
+    assert_eq!(unseen["events"].as_array().unwrap().len(), 1, "only the agent's change counts");
+    assert_eq!(unseen["before"]["title"], "Send Q4 numbers");
+    assert_eq!(unseen["before"]["done_at"], Value::Null);
+    assert_eq!(unseen["before"]["body"], "By 15:00", "the before is the entry as I last saw it");
+}
+
+#[tokio::test]
+async fn an_event_comes_with_its_body_rendered_before_and_after() {
+    let h = Harness::new();
+    let token = h.agent("ci").await;
+    let (_, e) = h.post(&token, json!({ "kind": "report", "key": "b", "title": "T", "body": "# One" })).await;
+    h.post(&token, json!({ "kind": "report", "key": "b", "title": "T", "body": "# Two" })).await;
+    let edit = h.events(id(&e)).await[1]["id"].as_i64().unwrap();
+    let event = h.ok(Method::GET, &format!("/events/{edit}"), &token, None).await;
+    assert_eq!(event["action"], "edited");
+    assert_eq!(event["before_body_html"], "<h1>One</h1>\n");
+    assert_eq!(event["after_body_html"], "<h1>Two</h1>\n");
+
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&e)), &h.owner, None).await;
+    let (status, _) = h.call(Method::GET, &format!("/events/{edit}"), Some(&token), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 // ---------------------------------------------------------------------------------------
