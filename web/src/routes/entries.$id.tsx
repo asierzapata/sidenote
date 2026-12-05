@@ -35,7 +35,7 @@ import {
   MailUnreadIcon,
   MoreIcon,
   Pencil,
-  SidebarIcon,
+  
   TrashIcon,
   UndoIcon,
 } from '../components/Icons'
@@ -47,7 +47,6 @@ import { api, type Entry, type EntryDetail } from '../lib/api'
 import { authorColor, authorName, describe, due, formatCount, revertable, time, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { applyEntry, keys, useAddNote, useDelete, useEntry, useEntryAction, useHistory } from '../lib/queries'
-import { useShell } from './__root'
 
 export const Route = createFileRoute('/entries/$id')({ component: EntryScreen })
 
@@ -126,7 +125,6 @@ function EntryScreen() {
 }
 
 function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => void }) {
-  const shell = useShell()
   const attention = useAttention()
   const action = useEntryAction()
   const remove = useDelete()
@@ -269,16 +267,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     <main className="en-root" data-mobile-view={mobileView}>
       <header className="lg-bar en-bar">
         <div className="lg-bar-left en-bar-left">
-          {shell.collapsed && (
-            <Button
-              className="icon-btn lg-bar-expand"
-              aria-label="Expand sidebar"
-              title="Expand sidebar ([)"
-              onClick={shell.toggleSidebar}
-            >
-              <SidebarIcon size={15} />
-            </Button>
-          )}
           <Button className="en-back-btn" onClick={onBack}>
             <Back />
             <span>Back</span>

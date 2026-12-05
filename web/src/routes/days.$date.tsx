@@ -8,7 +8,7 @@ import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
 
-import { Check, Chevron, Clock, SidebarIcon } from '../components/Icons'
+import { Check, Chevron, Clock } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
@@ -27,7 +27,6 @@ import {
 } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useDay, useEntryAction, useMonth } from '../lib/queries'
-import { useShell } from './__root'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -59,7 +58,6 @@ function DayScreen() {
   const { date } = Route.useParams()
   const { label } = Route.useSearch()
   const navigate = useNavigate({ from: '/days/$date' })
-  const shell = useShell()
   const today = localDay(new Date())
   const go = (d: string) => navigate({ to: '/days/$date', params: { date: d }, search: { label } })
 
@@ -73,11 +71,6 @@ function DayScreen() {
     <main className="lg-home dy">
       <header className="lg-bar">
         <div className="lg-bar-left">
-          {shell.collapsed && (
-            <Button className="icon-btn lg-bar-expand" aria-label="Expand sidebar" title="Expand sidebar ([)" onClick={shell.toggleSidebar}>
-              <SidebarIcon size={15} />
-            </Button>
-          )}
           <div className="dy-heading">
             <span className="dy-eyebrow">{date < today ? 'What happened' : date > today ? 'What’s ahead' : 'Today so far'}</span>
             <h1 className="lg-title">{longDate(date)}</h1>

@@ -34,13 +34,12 @@ import {
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useState } from 'react'
 
-import { Check, Close, Plus, SidebarIcon } from '../components/Icons'
+import { Check, Close, Plus } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, type NewToken } from '../lib/queries'
-import { useShell } from './__root'
 
 export const Route = createFileRoute('/agents')({ component: AgentsScreen })
 
@@ -76,7 +75,6 @@ function AgentsScreen() {
   const { data: agents = [], isPending, error } = useAgents()
   const action = useAgentAction()
   const toast = useToast()
-  const shell = useShell()
 
   const [filter, setFilter] = useState<'all' | 'quiet'>('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -269,16 +267,6 @@ function AgentsScreen() {
     <main className="ag-root">
       <header className="lg-bar ag-bar">
         <div className="lg-bar-left ag-bar-left">
-          {shell.collapsed && (
-            <Button
-              className="icon-btn lg-bar-expand"
-              aria-label="Expand sidebar"
-              title="Expand sidebar ([)"
-              onClick={shell.toggleSidebar}
-            >
-              <SidebarIcon size={15} />
-            </Button>
-          )}
           <h1 className="lg-title">Agents</h1>
           <span className="ag-bar-meta">
             {formatCount(agents.length)} total

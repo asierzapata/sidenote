@@ -13,12 +13,13 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
-import { Separator } from '@ui-sdk/react/separator'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
 import { createContext, useContext, useEffect, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
-import { AgentsIcon, Calendar, Close, Desk, Hash, Plus, Search, SidebarIcon, Sliders } from '../components/Icons'
+import { AgentsIcon, Calendar, Chevron, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
@@ -30,15 +31,11 @@ import { useKeys } from '../lib/keyboard'
 import { keys, useHome, useLabels } from '../lib/queries'
 
 interface ShellContextValue {
-  collapsed: boolean
-  toggleSidebar: () => void
   openPalette: () => void
   openPrefs: () => void
 }
 
 const ShellContext = createContext<ShellContextValue>({
-  collapsed: false,
-  toggleSidebar: () => {},
   openPalette: () => {},
   openPrefs: () => {},
 })
@@ -84,6 +81,8 @@ function useTimezoneSync() {
   }, [client])
 }
 
+const count = new Intl.NumberFormat()
+
 function compactAgo(iso: string | null) {
   return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
 }
@@ -98,31 +97,16 @@ function SignedIn() {
   const [capturing, setCapturing] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('sidenote.sidebar') === 'collapsed'
-    } catch {
-      return false
-    }
-  })
+  const [labelsOpen, setLabelsOpen] = useState(false)
+  const [peopleOpen, setPeopleOpen] = useState(false)
 
   const urgentElsewhere = path !== '/' && urgentWaiting(home?.feed)
-
-  const toggleSidebar = () => {
-    setCollapsed((c) => {
-      const next = !c
-      try {
-        localStorage.setItem('sidenote.sidebar', next ? 'collapsed' : 'open')
-      } catch {
-        // ignore
-      }
-      return next
-    })
-  }
+  const missed = home?.agents.filter((a) => a.quiet).length ?? 0
+  // Entry, Search and Labels belong to no section, so no tab is selected there.
+  const section = path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/agents' ? '/agents' : null
 
   useKeys({
     '/': () => setPaletteOpen(true),
-    '[': () => toggleSidebar(),
   })
 
   useEffect(() => {
@@ -142,7 +126,8 @@ function SignedIn() {
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
   ]
 
-  // Today, Days, Entry Detail, Agents, and Search sit on the framed sheet and carry their own expand-sidebar button.
+
+  // Today, Days, Entry Detail, Agents, and Search sit on the framed sheet.
   const onSheet =
     path === '/' ||
     path.startsWith('/days') ||
@@ -153,146 +138,137 @@ function SignedIn() {
   return (
     <ShellContext.Provider
       value={{
-        collapsed,
-        toggleSidebar,
         openPalette: () => setPaletteOpen(true),
         openPrefs: () => setPrefsOpen(true),
       }}
     >
-      <div className="shell" data-collapsed={collapsed || undefined}>
-        <aside className="lg-rail" aria-label="Workspace navigation">
-          <div className="lg-rail-head">
-            <Link to="/" className="lg-wordmark">
-              Sidenote
-            </Link>
-            <Button
-              className="icon-btn"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar ([)"
-              onClick={toggleSidebar}
-            >
-              <SidebarIcon size={15} />
-            </Button>
-          </div>
+      <div className="shell">
+        <header className="lg-masthead">
+          <Link to="/" className="lg-wordmark">
+            Sidenote
+          </Link>
 
-          <nav className="lg-nav" aria-label="Sections">
-            {navItems.map((t) => (
-              <Link
-                key={t.to}
-                to={t.to}
-                search={t.to === '/agents' ? {} : { label }}
-                className="lg-nav-item"
-                activeOptions={{ exact: t.to === '/', includeSearch: false }}
-              >
-                <span className="lg-nav-icon">{t.icon}</span>
-                <span className="lg-nav-label">{t.label}</span>
-                {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
-              </Link>
-            ))}
-            <Button
-              className="lg-nav-item"
-              aria-label="Jump or search archive"
-              onClick={() => setPaletteOpen(true)}
-            >
-              <span className="lg-nav-icon">
-                <Search size={15} />
-              </span>
-              <span className="lg-nav-label">Archive</span>
+          <Tabs value={section}>
+            <TabsList aria-label="Sections" className="lg-mast-tabs">
+              {navItems.map((t) => (
+                <TabsTab
+                  key={t.to}
+                  value={t.to}
+                  className="lg-mast-tab"
+                  render={<Link to={t.to} search={t.to === '/agents' ? {} : { label }} />}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                  {t.dot && <span className="urgent-dot lg-mast-dot" aria-label="Something urgent is waiting" />}
+                </TabsTab>
+              ))}
+              <TabsIndicator className="lg-mast-indicator" />
+            </TabsList>
+          </Tabs>
+
+          <div className="lg-mast-tools">
+            {labels && labels.length > 0 && (
+              <Popover open={labelsOpen} onOpenChange={setLabelsOpen}>
+                <PopoverTrigger
+                  className="lg-mast-tool"
+                  data-on={label ? '' : undefined}
+                  title={label ? `#${label}` : undefined}
+                >
+                  <Hash size={13} />
+                  <span className="lg-mast-tool-text">{label ?? 'All labels'}</span>
+                  <Chevron open={labelsOpen} />
+                </PopoverTrigger>
+                <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
+                  <PopoverTitle className="lg-mast-pop-title">
+                    <span className="lg-rail-label">Labels</span>
+                    <Link to="/labels" className="lg-mast-pop-link" onClick={() => setLabelsOpen(false)}>
+                      Manage
+                    </Link>
+                  </PopoverTitle>
+                  <SegmentedControl
+                    orientation="vertical"
+                    aria-label="Filter by label"
+                    className="lg-rail-seg"
+                    value={label ?? '__all__'}
+                    onValueChange={(val) => {
+                      const next = val === '__all__' || !val ? undefined : val
+                      setLabelsOpen(false)
+                      if (path.startsWith('/days') || path === '/search') {
+                        navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
+                      } else {
+                        navigate({ to: '/', search: { label: next } })
+                      }
+                    }}
+                  >
+                    <SegmentedControlIndicator className="lg-rail-indicator" />
+                    <SegmentedControlItem value="__all__" className="lg-rail-chip">
+                      <span className="lg-rail-chip-text">All entries</span>
+                    </SegmentedControlItem>
+                    {labels.map((l) => (
+                      <SegmentedControlItem key={l.id} value={l.name} className="lg-rail-chip" title={`#${l.name}`}>
+                        <Hash size={12} />
+                        <span className="lg-rail-chip-text">{l.name}</span>
+                        <span className="lg-mast-count">{count.format(l.count)}</span>
+                      </SegmentedControlItem>
+                    ))}
+                  </SegmentedControl>
+                </PopoverContent>
+              </Popover>
+            )}
+
+            {home && home.agents.length > 0 && (
+              <Popover open={peopleOpen} onOpenChange={setPeopleOpen}>
+                <PopoverTrigger
+                  className="lg-mast-tool"
+                  aria-label={`Correspondents${missed ? `, ${missed} missed a run` : ''}`}
+                >
+                  <span className="lg-mast-stack" aria-hidden="true">
+                    {home.agents.slice(0, 4).map((a) => (
+                      <span key={a.id} className="dot" style={{ background: a.color }} />
+                    ))}
+                  </span>
+                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span>Correspondents</span>}
+                </PopoverTrigger>
+                <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
+                  <PopoverTitle className="lg-mast-pop-title">
+                    <span className="lg-rail-label">Correspondents</span>
+                    <Link to="/agents" className="lg-mast-pop-link" onClick={() => setPeopleOpen(false)}>
+                      All
+                    </Link>
+                  </PopoverTitle>
+                  <ul className="lg-rail-list">
+                    {home.agents.map((a) => (
+                      <li key={a.id}>
+                        <Link
+                          to="/search"
+                          search={{ author: a.name }}
+                          className="lg-agent"
+                          title={a.name}
+                          onClick={() => setPeopleOpen(false)}
+                        >
+                          <span className="dot" style={{ background: a.color }} aria-hidden="true" />
+                          <span className="lg-agent-name">{a.name}</span>
+                          <span className="lg-agent-meta" data-quiet={a.quiet || undefined}>
+                            {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
+
+            <Button className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
+              <Search size={13} />
+              <span>Archive</span>
               <kbd className="lg-kbd">⌘K</kbd>
             </Button>
-          </nav>
-
-          {labels && labels.length > 0 && (
-            <>
-              <Separator className="lg-sep" />
-              <div className="lg-rail-section">
-                <div className="lg-rail-section-head">
-                  <span className="lg-rail-label">Labels</span>
-                  <Link to="/labels" className="lg-rail-manage">
-                    Manage
-                  </Link>
-                </div>
-                <SegmentedControl
-                  orientation="vertical"
-                  aria-label="Filter by label"
-                  className="lg-rail-seg"
-                  value={label ?? '__all__'}
-                  onValueChange={(val) => {
-                    const next = val === '__all__' || !val ? undefined : val
-                    if (path.startsWith('/days') || path === '/search') {
-                      navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
-                    } else {
-                      navigate({ to: '/', search: { label: next } })
-                    }
-                  }}
-                >
-                  <SegmentedControlIndicator className="lg-rail-indicator" />
-                  <SegmentedControlItem value="__all__" className="lg-rail-chip">
-                    <span className="lg-rail-chip-text">All entries</span>
-                  </SegmentedControlItem>
-                  {labels.slice(0, 7).map((l) => (
-                    <SegmentedControlItem key={l.id} value={l.name} className="lg-rail-chip" title={`#${l.name}`}>
-                      <Hash size={12} />
-                      <span className="lg-rail-chip-text">{l.name}</span>
-                    </SegmentedControlItem>
-                  ))}
-                </SegmentedControl>
-              </div>
-            </>
-          )}
-
-          {home && home.agents.length > 0 && (
-            <>
-              <Separator className="lg-sep" />
-              <div className="lg-rail-section">
-                <div className="lg-rail-section-head">
-                  <span className="lg-rail-label">Correspondents</span>
-                  <Link to="/agents" className="lg-rail-manage">
-                    All
-                  </Link>
-                </div>
-                <ul className="lg-rail-list">
-                  {home.agents.map((a) => (
-                    <li key={a.id}>
-                      <Link to="/search" search={{ author: a.name }} className="lg-agent" title={a.name}>
-                        <span className="dot" style={{ background: a.color }} aria-hidden="true" />
-                        <span className="lg-agent-name">{a.name}</span>
-                        <span className="lg-agent-meta" data-quiet={a.quiet || undefined}>
-                          {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </>
-          )}
-
-          <div className="lg-rail-foot">
-            <Separator className="lg-sep" />
-            <Button
-              className="lg-nav-item"
-              aria-label="Open preferences"
-              onClick={() => setPrefsOpen(true)}
-            >
-              <span className="lg-nav-icon">
-                <Sliders size={15} />
-              </span>
-              <span className="lg-nav-label">Preferences</span>
+            <Button className="icon-btn" aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
+              <Sliders size={15} />
             </Button>
           </div>
-        </aside>
-
-        {collapsed && !onSheet && (
-          <Button
-            className="sidebar-reopen"
-            aria-label="Expand sidebar"
-            title="Expand sidebar ([)"
-            onClick={toggleSidebar}
-          >
-            <SidebarIcon size={15} />
-          </Button>
-        )}
+        </header>
 
         <header className="mobile-bar">
           <Link to="/" className="wordmark">

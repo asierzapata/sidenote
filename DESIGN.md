@@ -16,7 +16,11 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 
 ## Spacing & layout
 
-- **Desktop feed and list screens use flat hairline-divided rows inside the framed `--color-surface` canvas with a slim left rail (`212px`) and a tabular monospace time/date gutter (`64px`) — never stacked shadowed card boxes or collapsible summary banners above the stream.**
+- **App navigation: on desktop (`> 820px`) a `52px` top masthead — wordmark, `Today · Days · Agents` ui-sdk `Tabs` rendered as route links with a sliding underline, then `Labels` and `Correspondents` popovers, `Archive ⌘K` and Preferences on the right. Never a left rail or collapsible sidebar. On phones (`≤ 820px`) keep the floating bottom tab bar (`Today · Days · Agents` + the round capture button) with labels as a horizontally scrolling chip strip — never a top tab strip or a page-title switcher sheet on phones.**
+  Why (inferred; approved with "write all"): the top masthead gives every desktop page the full width, and on phones the sections stay where the thumb reaches.
+  <!-- 2026-12-04: "could we explore tab based navigations?" → "like for now masthead but on mobile not that good. iterate" → "mobile thumb its okay in this case. so we could combine the two right?" -->
+
+- **Desktop feed and list screens use flat hairline-divided rows inside the framed `--color-surface` canvas under the top masthead (see App navigation) and a tabular monospace time/date gutter (`64px`) — never stacked shadowed card boxes or collapsible summary banners above the stream.**
   Why: keeps daily surfaces dense in the best way possible and quick to scan without card-soup visual noise.
   <!-- 2026-12-03: "folio fully discarded. Ledger is by far the best when it comes to desktop, its dense in the best way possible and quick to scan." -->
 

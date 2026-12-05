@@ -17,7 +17,7 @@ import {
 } from '@ui-sdk/react/select'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Check, Close, Search, SidebarIcon } from '../components/Icons'
+import { Check, Close, Search } from '../components/Icons'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
 import type { Entry, Kind } from '../lib/api'
@@ -34,7 +34,6 @@ import {
   when,
 } from '../lib/format'
 import { useAgents, useLabels, useSearch, type SearchParams } from '../lib/queries'
-import { useShell } from './__root'
 
 type QuickScope = 'all' | 'asking' | 'open-tasks'
 
@@ -114,7 +113,6 @@ function HighlightText({ text, query }: { text: string; query?: string }) {
 function SearchScreen() {
   const params = Route.useSearch()
   const navigate = useNavigate({ from: '/search' })
-  const shell = useShell()
   const attention = useAttention()
 
   const set = (patch: Partial<SearchParams>) =>
@@ -242,16 +240,6 @@ function SearchScreen() {
     <main className="sr-root">
       <header className="lg-bar sr-bar">
         <div className="lg-bar-left sr-bar-left">
-          {shell.collapsed && (
-            <Button
-              className="icon-btn"
-              aria-label="Expand sidebar"
-              title="Expand sidebar ([)"
-              onClick={shell.toggleSidebar}
-            >
-              <SidebarIcon size={15} />
-            </Button>
-          )}
           <h1 className="lg-title">Archive</h1>
           <span className="sr-bar-meta">{countText}</span>
         </div>

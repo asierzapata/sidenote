@@ -68,13 +68,6 @@ export const Sliders = ({ size = 16 }: { size?: number }) => (
   </svg>
 )
 
-export const SidebarIcon = ({ size = 16 }: { size?: number }) => (
-  <svg {...base} width={size} height={size}>
-    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-    <path d="M9.5 4.5v15" />
-  </svg>
-)
-
 export const Close = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}><path d="M6 6l12 12M18 6L6 18" /></svg>
 )

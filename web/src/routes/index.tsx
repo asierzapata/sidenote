@@ -13,7 +13,7 @@ import { Separator } from '@ui-sdk/react/separator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
-import { ArrowDown, Calendar, Check, Clock, SidebarIcon } from '../components/Icons'
+import { ArrowDown, Calendar, Check, Clock } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
@@ -35,7 +35,6 @@ import {
   when,
 } from '../lib/format'
 import { useCapture, useHome } from '../lib/queries'
-import { useShell } from './__root'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -62,7 +61,6 @@ function HomeScreen() {
   const navigate = useNavigate({ from: '/' })
   const { data: home, isPending, error } = useHome(label)
   const attention = useAttention()
-  const shell = useShell()
 
   const captureRef = useRef<HTMLTextAreaElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
@@ -170,16 +168,6 @@ function HomeScreen() {
     <main className="lg-home" data-mobile-view={mobileView}>
       <header className="lg-bar">
         <div className="lg-bar-left">
-          {shell.collapsed && (
-            <Button
-              className="icon-btn lg-bar-expand"
-              aria-label="Expand sidebar"
-              title="Expand sidebar ([)"
-              onClick={shell.toggleSidebar}
-            >
-              <SidebarIcon size={15} />
-            </Button>
-          )}
           <h1 className="lg-title">
             <span className="lg-title-long">{longDate(home.date)}</span>
             <span className="lg-title-short">{shortDate(home.date)}</span>
