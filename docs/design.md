@@ -104,6 +104,8 @@ stateDiagram-v2
 
 **Tasks in the feed.** All open tasks are in the side list. A task also appears in the feed only while it's asking.
 
+**Due dates ask** (decided 5 Dec 2026, not built yet). On its due day an open task surfaces at 08:00 and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
+
 **Push.** Web push to every subscribed device, which for me is the installed iPhone PWA and Mac Safari. Only `urgent` entries push: when filed, when re-raised, and when a snooze on them ends. The server holds a VAPID key pair (generated at `sidenote init`) and sends through each browser's push service. On iPhone push only works once the app is on the home screen.
 
 **Quiet agents.** Every authenticated agent request updates that agent's `last_seen_at`. An agent can have an optional expected interval (24h for the brief, 1h for the monitor). If it misses it, Sidenote files a `normal` attention entry authored by Sidenote: "prod-monitor hasn't run in 3h". Agents without an interval only show their last-seen time.
@@ -286,7 +288,7 @@ Errors stay `{ "error": { "code", "message" } }`. 404 for anything that doesn't 
 | Web: key screen, space switcher, Today, item view | Key screen without spaces; Home, Days, Entry, Agents, Search |
 | `docs/agents/filing.md`, `docs/agents/api.md`, `scripts/seed.mjs` | Rewritten |
 
-Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, installable PWA, Cloudflare Tunnel with no published port, strict CSP with no inline script or style, remote images shown as links, entries kept forever with soft deletes purged after 30 days, New York for bodies, Skyframe tokens. See the first version of this file in git history for the reasoning.
+Unchanged decisions: Rust plus an embedded TanStack Router SPA on one origin, installable PWA, Cloudflare Tunnel with no published port, strict CSP with no inline script or style, remote images shown as links, entries kept forever, deleted ones included (soft deletes, restorable; no purge for now), New York for bodies, Skyframe tokens. See the first version of this file in git history for the reasoning.
 
 ## Tests
 

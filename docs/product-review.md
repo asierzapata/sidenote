@@ -43,11 +43,13 @@ Today a task captured with "fri" can never be moved, a typo in my own title stay
 `reader-review.md` P0-2 specifies the editable property strip (Due, Labels, Flag, Kind, Title, Body) and P1-3 covers editing margin notes. Both are still unbuilt. Two additions from this review:
 
 - **Edit from the list, not only the reader.** Tasks live in Today's side column. Rescheduling one should be one action there (a due popover on the task row, or `>` for "push to tomorrow"), not a trip into the reader.
-- **Settle the keyed-entry conflict now** (reader-review open question 1). Every owner edit to a keyed agent entry is silently undone on the agent's next run. Ship option (a), read-only content fields on keyed agent entries with a hint, so the editor never lies, and plan (b), owner-pinned fields, for when I actually want to relabel the daily brief.
+- **Keyed agent entries: content fields are read-only** (decided, option (a) in reader-review). Every owner edit to a keyed agent entry would be silently undone on the agent's next run, so on those entries title, body, labels, due and kind show read-only with a hint ("daily-brief rewrites this on its next run; add a margin note instead"). Flag, Done, snooze, dismiss and margin notes stay available everywhere. Owner-pinned fields (b) wait until there's real usage that needs them.
 
 **Acceptance:** I can reschedule, relabel, retitle, flag and convert my own task from Today and from the reader. Every change appears in History. Keyed agent entries never offer an edit that will be lost.
 
 ### P0-2. Due dates that come back · S
+
+**Decided: yes.**
 
 *Principle: Calm, but nothing slips.*
 
@@ -73,9 +75,9 @@ Build step 5, the `sn` terminal command, isn't built. Neither is the iOS Shortcu
 
 The app shows whether an agent *ran*, not whether it's *useful*. Yet everything needed to judge usefulness is already in the data: how often I dismiss an agent's entries without opening them, how often its urgent entries were warranted (opened or acted on within the hour, versus dismissed), how many times it edits a keyed entry, and how often I revert it.
 
-Proposal: in the Agents inspector, a quiet 30-day panel with a sentence for each signal, not a dashboard: "Filed 42 · you opened 31 · dismissed 9 unread · 3 urgent, 1 dismissed within a minute · 2 edits reverted". Expose the same numbers to the agent itself in `GET /me` (or a short section in `/context.md`: "How your entries land"), so a well-built agent can tune its own volume. That isn't a reply, it's shared state, so it fits principle 3.
+Proposal: in the Agents inspector, a quiet 30-day panel with a sentence for each signal, not a dashboard: "Filed 42 · you opened 31 · dismissed 9 unread · 3 urgent, 1 dismissed within a minute · 2 edits reverted". **Decided: the scorecard is for me only.** Agents don't see it, not in `GET /me` and not in `/context.md`. If an agent is too noisy, I steer it the way I already do: a line in Context's *Working with me*, or changing the agent itself. That keeps the scorecard a judgement I make, not a signal agents optimise for.
 
-This is the single feature that most strengthens the agent side, and it closes a loop the philosophy implies but never names: *agents notice shared state*, and the most useful shared state for an agent is what happens to its own entries.
+This is the single feature that most strengthens my oversight of agents, and it does so without adding any channel back.
 
 ### P1-2. Bring Context into Today · S
 
@@ -93,7 +95,7 @@ Showing an agent's *Working with me* items in its Agents inspector is a smaller 
 *Principle: "history is the safety net" should cover delete too.*
 
 - **Trash.** Deleted entries can come back only through the 5-second Undo toast, though `POST /entries/:id/restore` exists. Add a "Deleted" scope to Search/Archive (`All | Needs you | Open tasks | Deleted`) with Restore on each row.
-- **Purge.** `design.md` promises that "soft deletes [are] purged after 30 days". Nothing does it. Add it to the scheduler, or drop the promise from the doc. Either is fine, but the doc and the code should agree.
+- **Keep deleted entries forever** (decided, for now). Nothing purges them, and `design.md` now says so. The Trash view is what makes that useful: a deleted entry is out of the way, never gone. Revisit if the database grows enough to matter.
 - **Backups.** `sidenote backup` exists but has to be run by hand. A daily snapshot from the scheduler with a retention of 7 copies, plus a "last backup" line in Preferences, matches the "nothing is lost" stance.
 
 ### P1-4. Scoped tokens · M
@@ -164,9 +166,9 @@ Requests that will come up and that break a principle:
 5. **P1-4 Scoped tokens** before the iOS Shortcut ships; **P1-5 agent descriptions** alongside.
 6. The P2 items, and the "needs more work" fixes as small follow-ups.
 
-## 7. Open questions
+## 7. Decisions (5 Dec 2026)
 
-1. **Should due dates surface tasks** (P0-2), or is a due date only for sorting? Surfacing is my recommendation, but it's the one item here that adds attention.
-2. **Should agents see their own scorecard?** It's shared state, not a reply, but it does shape their behaviour more directly than anything else in Sidenote.
-3. **Owner edits on keyed entries:** read-only fields first (a), or go straight to pinned fields (b)? Still open from reader-review.
-4. **Purge or keep forever?** The doc says purge after 30 days, but "entries kept forever" sits in the same sentence. Pick one.
+1. **Due dates surface tasks.** On its due day an open task starts asking at 08:00 at level `normal`, and stays asking while overdue until done, snoozed, dismissed or rescheduled (P0-2).
+2. **Agents don't see their scorecard.** It's for me only (P1-1).
+3. **Owner edits on keyed agent entries: read-only content fields first** (option (a)). Owner-pinned fields later, if real use asks for them (P0-1).
+4. **Deleted entries are kept forever, for now.** No purge; a Trash view to restore them (P1-3).

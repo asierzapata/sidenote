@@ -163,7 +163,7 @@ Each one updates `DESIGN.md` where it sets a new rule (the changes view and the 
 
 ## 6. Open questions
 
-1. **Owner edits on keyed entries:** read-only content fields (a) or owner-pinned fields (b)? This decides P0-2 and P1-4.
+1. ~~**Owner edits on keyed entries:** read-only content fields (a) or owner-pinned fields (b)?~~ **Decided (5 Dec 2026): (a) first.** Content fields and body checklists are read-only on keyed agent entries; pinned fields wait for real use.
 2. **Should quoted margin notes be easy for agents to parse** (a fixed `> ` prefix is enough), or do we want a structured `anchor` field in the API?
 3. **Is `Got it` one action too many?** The alternative is that leaving an entry after opening the changes view counts as seen, with no button. I'd start with the button and drop it if it feels like a chore.
 4. **Next/previous across days:** should `j` past the end of Today continue into yesterday, or stop?
