@@ -1699,7 +1699,7 @@ body:has(.lg-home:not(.dy)) {
 
   .toast-region {
     inset-inline: 16px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(88px + env(safe-area-inset-bottom));
     display: flex;
     justify-content: center;
   }

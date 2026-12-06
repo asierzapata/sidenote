@@ -842,12 +842,14 @@ code {
     display: none;
   }
 
-  /* Floating frosted-paper pill tabbar + circular capture button */
+  /* Floating Liquid Glass tab bar + round capture button. A translucent capsule that
+   * lets the page show through (blur + saturation), a lit rim along its top edge, and
+   * tabs drawn icon-over-label so all four sections fit any phone width. */
   .tabbar-wrap {
     position: fixed;
-    left: max(16px, env(safe-area-inset-left));
-    right: max(16px, env(safe-area-inset-right));
-    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: max(14px, env(safe-area-inset-left));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: calc(12px + env(safe-area-inset-bottom));
     z-index: 20;
     display: flex;
     align-items: center;
@@ -860,37 +862,40 @@ code {
     pointer-events: auto;
     flex: 1 1 auto;
     min-width: 0;
-    max-width: 310px;
-    margin-inline: auto;
     display: flex;
-    align-items: center;
-    gap: 4px;
+    align-items: stretch;
+    gap: 2px;
+    height: 64px;
     padding: 5px;
     border-radius: var(--radius-pill);
-    border: 1px solid var(--color-hairline-strong);
-    background: color-mix(in srgb, var(--color-surface) 88%, transparent);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    box-shadow: var(--shadow-pill);
+    border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 70%, transparent);
+    background: color-mix(in srgb, var(--color-surface) 76%, transparent);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow:
+      inset 0 1px 0 var(--glass-edge),
+      inset 0 -1px 0 color-mix(in srgb, var(--glass-edge) 30%, transparent),
+      var(--shadow-pill);
   }
 
-  /* Sized by content and sharing the rest, so the bar never spills past its gutter.
-   * The weight stays 500 when active (colour and the raised pill mark it), so
-   * switching tabs never nudges the neighbouring labels. */
+  /* Equal columns, icon over label. The weight stays 500 when active (the tint and the
+   * glass pill mark it), so switching tabs never nudges the neighbouring labels. */
   .tabbar-item {
     position: relative;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
-    height: 44px;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 3px;
     border-radius: var(--radius-pill);
     color: var(--color-text-secondary);
     text-decoration: none;
-    font-size: 13.5px;
+    font-size: 10.5px;
+    line-height: 13px;
     font-weight: 500;
+    letter-spacing: 0.1px;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -903,43 +908,49 @@ code {
 
   .tabbar-item svg {
     flex-shrink: 0;
+    width: 21px;
+    height: 21px;
   }
 
   .tabbar-item span:not(.urgent-dot) {
-    min-width: 0;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .tabbar-item:active {
-    background: var(--color-surface-raised);
+    background: color-mix(in srgb, var(--color-text) 7%, transparent);
     transform: scale(var(--motion-press-scale));
   }
 
+  /* The selected tab: accent tint plus its own small pane of glass. */
   .tabbar-item[data-status='active'] {
-    color: var(--color-text);
-    background: var(--color-surface-raised);
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-text) 8%, transparent);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 60%, transparent);
   }
 
-  /* Out of the flow: the dot arriving with the attention data must not widen Today
-   * and push the other tabs sideways. */
+  /* Out of the flow, on the icon's corner: the dot arriving with the attention data
+   * must not push the other tabs sideways. */
   .tabbar-item .urgent-dot {
     position: absolute;
-    top: 6px;
-    right: 6px;
+    top: 7px;
+    right: calc(50% - 17px);
   }
 
   .tabbar-add {
     pointer-events: auto;
-    width: 54px;
-    height: 54px;
+    width: 64px;
+    height: 64px;
     flex-shrink: 0;
     border: 0;
     border-radius: var(--radius-pill);
     background: var(--color-text);
     color: var(--color-background);
-    box-shadow: var(--shadow-pill);
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 45%, transparent),
+      var(--shadow-pill);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -952,6 +963,15 @@ code {
 
   .tabbar-add:active {
     transform: scale(var(--motion-press-scale));
+  }
+
+  /* Reduce transparency: solid material, same shape. */
+  @media (prefers-reduced-transparency: reduce) {
+    .tabbar {
+      background: var(--color-surface);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
   }
 
   .sheet-handle {
@@ -967,31 +987,10 @@ code {
     min-height: 46px;
   }
 
-  /* Phones: icon over label, so four sections fit a 320–380px screen untruncated. */
-  @media (max-width: 380px) {
-    .tabbar-item {
-      flex: 1 1 0;
-      flex-direction: column;
-      gap: 2px;
-      font-size: 11px;
-      line-height: 13px;
-    }
-
-    .tabbar-item svg {
-      width: 17px;
-      height: 17px;
-    }
-
-    .tabbar-item .urgent-dot {
-      top: 4px;
-      right: calc(50% - 16px);
-    }
-  }
-
   .toast-region {
     left: 16px;
     right: 16px;
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    bottom: calc(88px + env(safe-area-inset-bottom));
     display: flex;
     justify-content: center;
   }

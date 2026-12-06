@@ -108,6 +108,8 @@
   --shadow-pill:
     0 2px 8px rgba(28, 25, 20, 0.08),
     0 10px 24px -6px rgba(28, 25, 20, 0.14);
+  /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
+  --glass-edge: rgba(255, 255, 255, 0.7);
 
   /* Fonts: Apple native editorial pairing (New York + SF Pro + SF Mono) */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -221,6 +223,7 @@
     --shadow-pill:
       0 0 0 1px rgba(240, 236, 228, 0.1),
       0 10px 28px rgba(0, 0, 0, 0.55);
+    --glass-edge: rgba(255, 255, 255, 0.12);
   }
 
   /* Modern light-dark() follows both OS preference and <meta> override automatically */
@@ -268,6 +271,7 @@
   --shadow-pill:
     0 0 0 1px rgba(240, 236, 228, 0.1),
     0 10px 28px rgba(0, 0, 0, 0.55);
+  --glass-edge: rgba(255, 255, 255, 0.12);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
@@ -288,6 +292,8 @@
   --shadow-pill:
     0 2px 8px rgba(28, 25, 20, 0.08),
     0 10px 24px -6px rgba(28, 25, 20, 0.14);
+  /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
+  --glass-edge: rgba(255, 255, 255, 0.7);
 }
 
 @media (max-width: 600px) {
