@@ -44,6 +44,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: multi-row property grids feel too heavy and show too much chrome on small screens.
   <!-- 2026-12-04: "maybe in mobile its too heavy/shows too much" -->
 
+- **On phones (`≤ 820px`), Today's own header is the top bar: the date takes the wordmark's place (same serif, same 56px bar and material as `.mobile-bar`), followed on the right by the Urgent pill, search and Preferences. The shell's `.mobile-bar` is hidden on Today and stays on every other page. Below 360px the Urgent pill shows only its dot and arrow.**
+  Why: two stacked bars (wordmark, then date) spent a row above the feed on the screen opened most; the wordmark adds nothing on the home screen.
+  <!-- 2026-12-06: "Also implemente the todays phone header" -->
+
 ## Interaction
 
 - **Always build interactive UI controls (buttons, checkboxes, inputs, textareas, popovers, dialogs, collapsibles, segmented controls, toasts) with `@ui-sdk/react/*` primitives rather than hand-rolled `<button>` or `role=` widget markup, and keep `<meta property="csp-nonce" />` in `web/index.html`.**

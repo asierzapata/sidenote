@@ -15,7 +15,7 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
@@ -30,18 +30,8 @@ import { ago } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
 import { keys, useHome, useLabels } from '../lib/queries'
+import { ShellContext } from '../lib/shell'
 
-interface ShellContextValue {
-  openPalette: () => void
-  openPrefs: () => void
-}
-
-const ShellContext = createContext<ShellContextValue>({
-  openPalette: () => {},
-  openPrefs: () => {},
-})
-
-export const useShell = () => useContext(ShellContext)
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: ({ location }) => {

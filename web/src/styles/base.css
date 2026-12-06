@@ -803,6 +803,11 @@ code {
     border-bottom: 1px solid var(--color-hairline);
   }
 
+  /* Today draws its own top bar (date, Urgent, search, Preferences). */
+  .shell:has(.lg-home:not(.dy)) .mobile-bar {
+    display: none;
+  }
+
   .mobile-bar-actions {
     display: flex;
     align-items: center;

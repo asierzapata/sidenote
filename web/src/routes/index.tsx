@@ -14,12 +14,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { DuePopover } from '../components/DuePopover'
-import { ArrowDown, Calendar, Check, Clock } from '../components/Icons'
+import { ArrowDown, Calendar, Check, Clock, Search, Sliders } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
 import { hasOpenOverlay } from '../lib/keyboard'
+import { useShell } from '../lib/shell'
 import type { ContextItem, Entry } from '../lib/api'
 import {
   askingLabel,
@@ -60,6 +61,7 @@ function HomeScreen() {
   const navigate = useNavigate({ from: '/' })
   const { data: home, isPending, error } = useHome(label)
   const attention = useAttention()
+  const shell = useShell()
 
   const captureRef = useRef<HTMLTextAreaElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(0)
@@ -196,6 +198,7 @@ function HomeScreen() {
           {asking.length > 0 && (
             <Button
               className="lg-status-pill"
+              aria-label={urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}
               data-urgent={urgentCount > 0 || undefined}
               onClick={jumpToAsking}
             >
@@ -205,6 +208,13 @@ function HomeScreen() {
               <ArrowDown size={11} />
             </Button>
           )}
+          {/* Phones: Today's header is the top bar, so it carries the shell's two tools. */}
+          <Button className="circle-btn lg-phone-tool" aria-label="Jump or search" onClick={shell.openPalette}>
+            <Search size={16} />
+          </Button>
+          <Button className="circle-btn lg-phone-tool" aria-label="Preferences" onClick={shell.openPrefs}>
+            <Sliders size={16} />
+          </Button>
         </div>
       </header>
 

@@ -492,7 +492,8 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-title-short,
-.lg-status-short {
+.lg-status-short,
+.lg-phone-tool {
   display: none;
 }
 
@@ -1464,6 +1465,25 @@ body:has(.lg-home:not(.dy)) {
     flex-shrink: 0;
   }
 
+  /* Today's header is the phone top bar: the date takes the wordmark's place, with the
+   * Urgent pill, search and Preferences beside it. One bar instead of two saves a row
+   * above the feed. Same height, padding and material as the shell's .mobile-bar. */
+  .lg-home:not(.dy) > .lg-bar {
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: color-mix(in srgb, var(--color-background) 88%, transparent);
+    border-bottom: 1px solid var(--color-hairline);
+    margin-bottom: 10px;
+  }
+
+  .lg-home:not(.dy) .lg-bar-right {
+    gap: 8px;
+  }
+
+  .lg-phone-tool {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
   .lg-mobile-labels {
     display: block;
     /* 4px of top room (pulled back with the margin) so the chips' touch targets aren't clipped by the scroller. */
@@ -1810,4 +1830,20 @@ body:has(.lg-home:not(.dy)) {
   text-transform: uppercase;
   letter-spacing: var(--type-label-tracking);
   color: var(--color-needs);
+}
+
+/* Narrow phones: the Urgent pill keeps its dot and arrow so the date and both tools fit. */
+@media (max-width: 360px) {
+  .lg-home:not(.dy) .lg-status-short {
+    display: none;
+  }
+
+  /* Done, Snooze and Dismiss stay on one line beside the tick at 320px. */
+  .lg-row-actions {
+    gap: 6px;
+  }
+
+  .lg-row-actions .lg-action-btn {
+    padding: 0 10px;
+  }
 }
