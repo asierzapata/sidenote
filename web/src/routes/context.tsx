@@ -194,7 +194,7 @@ function gutter(item: ContextItem): { text: string; tone?: 'strong' | 'needs' } 
     const short = s.statuses.find((o) => o.value === item.status)?.short ?? item.status
     return { text: short, tone: item.status === 'at_risk' || item.status === 'off_track' ? 'strong' : undefined }
   }
-  if (item.due_on && s.date === 'Until') return { text: `til ${relativeDay(dayDate(item.due_on))}` }
+  if (item.due_on && s.date === 'Until') return { text: `until ${relativeDay(dayDate(item.due_on))}` }
   if (item.due_on && s.date === 'Target') {
     const d = due(item.due_on)
     return { text: d.late ? 'overdue' : shortDate(item.due_on).split(', ')[1]!, tone: d.late ? 'strong' : undefined }

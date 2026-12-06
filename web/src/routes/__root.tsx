@@ -132,13 +132,14 @@ function SignedIn() {
   ]
 
 
-  // Today, Days, Entry Detail, Agents, and Search sit on the framed sheet.
+  // Today, Days, Entry Detail, Agents, Context, Labels and Search sit on the framed sheet.
   const onSheet =
     path === '/' ||
     path.startsWith('/days') ||
     path.startsWith('/entries/') ||
     path === '/agents' ||
     path === '/context' ||
+    path === '/labels' ||
     path === '/search'
 
   return (

@@ -4,7 +4,6 @@ html:has(.sr-root),
 body:has(.sr-root) {
   height: 100dvh;
   overflow: hidden;
-  overscroll-behavior: none;
 }
 
 .shell:has(.sr-root) {
@@ -120,6 +119,14 @@ body:has(.sr-root) {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+.sr-seg-item {
+  transition: transform var(--motion-press) var(--ease-out);
+}
+
+.sr-seg-item:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .sr-seg-item[data-checked] {
@@ -454,6 +461,20 @@ body:has(.sr-root) {
   background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
 }
 
+/* Finger-down feedback on the whole row (no tap flash, no scale), and the keyboard
+ * ring drawn on the row rather than tight around the link inside it. */
+.sr-row:has(.sr-entry-link:active) {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+}
+
+.sr-entry-link:focus-visible {
+  outline: none;
+}
+
+.sr-row:has(.sr-entry-link:focus-visible) {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
 .sr-row[data-asking='normal'] {
   background: color-mix(in srgb, var(--color-needs-muted) 48%, var(--color-surface));
   border-left-color: var(--color-needs-mark);
@@ -558,6 +579,7 @@ body:has(.sr-root) {
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
   transition: color 150ms ease;
 }
 
@@ -675,7 +697,7 @@ body:has(.sr-root) {
 /* ---- Empty / Error States ---------------------------------------------------- */
 
 .sr-empty {
-  padding: 56px 24px;
+  padding: 32px 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -686,9 +708,8 @@ body:has(.sr-root) {
 
 .sr-empty-title {
   margin: 0;
-  font-size: 14.5px;
-  font-weight: 550;
-  color: var(--color-text);
+  font: italic 400 14.5px/21px var(--font-serif);
+  color: var(--color-text-secondary);
 }
 
 /* The toolbar's Reset chip is in view on desktop; on phones it can sit past the edge of the
@@ -707,7 +728,7 @@ body:has(.sr-root) {
 .sr-empty-sub {
   margin: 0;
   font-size: 13px;
-  color: var(--color-text-secondary);
+  color: var(--color-text-tertiary);
   max-width: 340px;
 }
 
@@ -795,7 +816,9 @@ body:has(.sr-root) {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    padding-bottom: 1px;
+    /* Room for the triggers' enlarged touch areas, which the scroller would clip. */
+    padding-block: 10px 11px;
+    margin-block: -10px;
   }
 
   .sr-tokens-left::-webkit-scrollbar {
@@ -919,7 +942,12 @@ body:has(.sr-root) {
     transition: none;
   }
 
+  .sr-seg-item {
+    transition: none;
+  }
+
   .sr-select-trigger:active,
+  .sr-seg-item:active,
   .sr-reset-btn:active,
   .sr-input-clear:active {
     transform: none;
@@ -932,5 +960,26 @@ body:has(.sr-root) {
   .sr-select-content:not([data-presentation='sheet'])[data-starting-style],
   .sr-select-content:not([data-presentation='sheet'])[data-ending-style] {
     transform: none;
+  }
+}
+
+/* Touch: grow the small filter controls' hit areas to ~44px without changing how they
+ * look. Vertical only, so neighbours in the scrolling strip don't overlap. The Select
+ * trigger's ::after is ui-sdk's chevron, so it grows to 36px instead. */
+@media (pointer: coarse) {
+  .sr-select-trigger {
+    height: 36px;
+  }
+
+  .sr-seg-item,
+  .sr-reset-btn {
+    position: relative;
+  }
+
+  .sr-seg-item::after,
+  .sr-reset-btn::after {
+    content: '';
+    position: absolute;
+    inset: -10px 0;
   }
 }

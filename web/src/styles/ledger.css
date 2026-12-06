@@ -405,7 +405,6 @@ html:has(.lg-home:not(.dy)),
 body:has(.lg-home:not(.dy)) {
   height: 100dvh;
   overflow: hidden;
-  overscroll-behavior: none;
 }
 
 .shell:has(.lg-home:not(.dy)) {
@@ -676,7 +675,7 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-row {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--gutter-time) minmax(0, 1fr);
   gap: 12px;
   /* 3px attention edge + 15px = the 18px every other screen's content starts at. */
   padding: 12px 18px 12px 15px;
@@ -890,10 +889,13 @@ body:has(.lg-home:not(.dy)) {
   gap: 6px;
 }
 
+/* Empty and end states share one quiet voice: serif italic, tertiary. */
 .lg-empty {
-  padding: 40px 20px;
-  color: var(--color-text-secondary);
+  margin: 0;
+  padding: 32px 20px;
   text-align: center;
+  font: italic 400 13.5px/20px var(--font-serif);
+  color: var(--color-text-tertiary);
 }
 
 .lg-feed-end {
@@ -1418,8 +1420,10 @@ body:has(.lg-home:not(.dy)) {
     flex-shrink: 0;
   }
 
+  /* Landscape on a notched phone: keep every page's content clear of the cutout. The
+   * sheet's own 16px gutters then sit inside the safe area. */
   .lg-stage {
-    padding: 0;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
 
   .lg-canvas {

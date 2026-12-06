@@ -71,6 +71,37 @@ button {
   cursor: pointer;
 }
 
+/* Touch: a field under 16px makes iOS zoom the page on focus. This is the floor for
+ * fields with no size of their own; styled fields set 16px in their own files. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Touch: grow the small shared buttons' hit areas toward 44px without changing their
+ * look. Pills grow vertically only, so neighbours in a row don't overlap. */
+@media (pointer: coarse) {
+  .icon-btn,
+  .pill-small {
+    position: relative;
+  }
+
+  .icon-btn::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+
+  .pill-small::after {
+    content: '';
+    position: absolute;
+    inset: -9px 0;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
@@ -763,8 +794,9 @@ code {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px
-      max(16px, env(safe-area-inset-left));
+    /* Same left edge as the sheet below it, which is inset by the notch. */
+    padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px
+      calc(16px + env(safe-area-inset-left));
     background: color-mix(in srgb, var(--color-background) 88%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);

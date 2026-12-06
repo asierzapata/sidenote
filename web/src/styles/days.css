@@ -257,7 +257,7 @@
 
 .dy-row {
   /* Same 64px time gutter as Today, so switching tabs doesn't move the title column. */
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: var(--gutter-time) minmax(0, 1fr);
 }
 
 .dy-row-top {

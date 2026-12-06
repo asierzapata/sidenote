@@ -4,7 +4,6 @@ html:has(.en-root),
 body:has(.en-root) {
   height: 100dvh;
   overflow: hidden;
-  overscroll-behavior: none;
 }
 
 .shell:has(.en-root) {

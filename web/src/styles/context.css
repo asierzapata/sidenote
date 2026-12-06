@@ -80,7 +80,7 @@
 /* ---- Rows -------------------------------------------------------------------- */
 
 .cx-row {
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: var(--gutter-time) minmax(0, 1fr);
 }
 
 .cx-row[data-dim] .cx-row-title,
@@ -97,6 +97,7 @@
 /* Titles wrap to two lines: the line itself is the content. */
 .cx-row-title {
   min-width: 0;
+  text-wrap: pretty;
   font-size: 14px;
   line-height: 19px;
   font-weight: 600;

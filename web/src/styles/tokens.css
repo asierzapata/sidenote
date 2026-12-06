@@ -160,6 +160,8 @@
   --radius-pill: 999px;
 
   /* Motion */
+  /* The tabular time/date gutter on every list screen (DESIGN.md). */
+  --gutter-time: 64px;
   --motion-press: 160ms;
   --motion-fast: 150ms;
   --motion-press-scale: 0.97;
