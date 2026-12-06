@@ -937,6 +937,16 @@ code {
     position: absolute;
     top: 7px;
     right: calc(50% - 17px);
+    transition:
+      opacity 200ms var(--ease-out),
+      transform 200ms var(--ease-out);
+  }
+
+  @starting-style {
+    .tabbar-item .urgent-dot {
+      opacity: 0;
+      transform: scale(0.9);
+    }
   }
 
   .tabbar-add {
@@ -1004,6 +1014,12 @@ code {
 
   @starting-style {
     .reveal {
+      transform: none;
+    }
+  }
+
+  @starting-style {
+    .tabbar-item .urgent-dot {
       transform: none;
     }
   }

@@ -548,9 +548,25 @@ body:has(.lg-home:not(.dy)) {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+  transform-origin: right center;
   transition:
     background 150ms ease,
+    opacity 200ms var(--ease-out),
     transform 160ms var(--ease-out);
+}
+
+.lg-status-pill[data-arrive] {
+  transition:
+    background 150ms ease,
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+
+@starting-style {
+  .lg-status-pill[data-arrive] {
+    opacity: 0;
+    transform: scale(0.95);
+  }
 }
 
 .lg-status-pill:active,
@@ -1765,6 +1781,16 @@ body:has(.lg-home:not(.dy)) {
   .lg-check-ind:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
     transform: none;
+  }
+
+  .lg-status-pill[data-arrive] {
+    transition: opacity 150ms ease;
+  }
+
+  @starting-style {
+    .lg-status-pill[data-arrive] {
+      transform: none;
+    }
   }
 }
 

@@ -1199,7 +1199,7 @@ function ItemForm({
       )}
 
       {(mode === 'create' || dirty) && (
-        <div className="ag-pane-actions">
+        <div className={mode === 'edit' ? 'ag-pane-actions reveal' : 'ag-pane-actions'}>
           {mode === 'edit' && (
             <Button className="pill pill-quiet pill-small" onClick={() => setDraft(initial)}>
               Reset

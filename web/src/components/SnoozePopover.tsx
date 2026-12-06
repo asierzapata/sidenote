@@ -136,7 +136,7 @@ export function SnoozePopover({
           </CommandList>
         </Command>
         {picking && (
-          <div className="snooze-menu-custom">
+          <div className="snooze-menu-custom reveal">
             <form
               className="snooze-pick"
               onSubmit={(e) => {

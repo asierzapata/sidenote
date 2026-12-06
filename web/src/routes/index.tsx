@@ -77,6 +77,11 @@ function HomeScreen() {
 
   const asking = useMemo(() => feed.filter((e) => e.asking), [feed])
   const urgentCount = useMemo(() => asking.filter((e) => e.attention === 'urgent').length, [asking])
+  // The pill only settles in when it arrives while Today is open, not on first load.
+  const [pillCanArrive, setPillCanArrive] = useState(false)
+  useEffect(() => {
+    if (home && asking.length === 0) setPillCanArrive(true)
+  }, [home, asking.length])
   // Tasks ticked in the open list stay there until their exit has played, so the tick is seen.
   const [completing, setCompleting] = useState<ReadonlySet<number>>(() => new Set())
   const setTaskCompleting = useCallback((id: number, on: boolean) => {
@@ -200,6 +205,7 @@ function HomeScreen() {
               className="lg-status-pill"
               aria-label={urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}
               data-urgent={urgentCount > 0 || undefined}
+              data-arrive={pillCanArrive || undefined}
               onClick={jumpToAsking}
             >
               <span className="lg-status-dot" aria-hidden="true" />

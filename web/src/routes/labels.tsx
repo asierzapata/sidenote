@@ -233,7 +233,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
           {rename.error && <FieldError match>{rename.error.message}</FieldError>}
         </Field>
         {renameDirty && (
-          <div className="ag-pane-actions">
+          <div className="ag-pane-actions reveal">
             <Button className="pill pill-quiet pill-small" onClick={() => setName(label.name)}>
               Reset
             </Button>
@@ -290,7 +290,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
               {merge.error && <FieldError match>{merge.error.message}</FieldError>}
             </Field>
             {target && (
-              <div className="ag-pane-actions">
+              <div className="ag-pane-actions reveal">
                 <Button type="submit" className="pill pill-small pill-primary" disabled={merge.isPending}>
                   {merge.isPending ? 'Merging…' : `Merge and remove #${label.name}`}
                 </Button>

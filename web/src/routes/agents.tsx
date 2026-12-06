@@ -517,7 +517,7 @@ function AgentInspector({
           setInterval={setInterval}
         />
         {dirty && (
-          <div className="ag-pane-actions">
+          <div className="ag-pane-actions reveal">
             <Button
               className="pill pill-quiet pill-small"
               onClick={() => {
