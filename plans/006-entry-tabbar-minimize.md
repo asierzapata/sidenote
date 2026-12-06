@@ -133,3 +133,12 @@ plus `.tabbar-add`), styled in `base.css` inside `@media (max-width: 820px)`; do
   and at the very bottom it's full size. Leave the entry: the bar is full size on the next page.
   Desktop (1440px): nothing changes. Reduced motion: never shrinks.
 - **Done when**: all of the above observed.
+
+## Follow-up: the top bars hide too
+
+The same scroll signal (now `data-chrome-min` on `<html>`) also slides the shell's
+`.mobile-bar` and the `.lg-stage` (entry bar + view switch) up by `--chrome-h`, the
+height above `.en-split`, measured by the entry page when it hides. The stage grows by
+`--chrome-h` (negative `margin-bottom`) the instant it starts sliding up and gives the
+space back only once it has slid down (`margin-bottom 0s linear 300ms`), so the reading
+pane never shows a gap at the bottom. A fixed strip covers the status bar while hidden.
