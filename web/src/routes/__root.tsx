@@ -15,7 +15,7 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
@@ -121,6 +121,9 @@ function SignedIn() {
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
   ]
 
+  const activeTab = navItems.findIndex((t) =>
+    t.to === '/' ? path === '/' : path === t.to || path.startsWith(`${t.to}/`),
+  )
 
   // Today, Days, Entry Detail, Agents, Context, Labels and Search sit on the framed sheet.
   const onSheet =
@@ -289,6 +292,12 @@ function SignedIn() {
 
         <div className="tabbar-wrap">
           <nav className="tabbar" aria-label="Sections">
+            <span
+              className="tabbar-ind"
+              aria-hidden="true"
+              data-hidden={activeTab < 0 || undefined}
+              style={{ '--tab-i': Math.max(activeTab, 0) } as CSSProperties}
+            />
             {navItems.map((t) => (
               <Link
                 key={t.to}

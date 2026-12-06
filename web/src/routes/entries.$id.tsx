@@ -337,6 +337,44 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     mainRef.current?.scrollTo({ top: 0 })
   }, [entry.id])
 
+  // Phones: shrink the shell's tab bar while reading down, bring it back on the way up.
+  useEffect(() => {
+    const el = mainRef.current
+    const root = document.documentElement
+    if (!el) return
+    const phone = window.matchMedia('(max-width: 820px)')
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let lastY = el.scrollTop
+    let acc = 0
+    let frame = 0
+    const set = (min: boolean) => {
+      if (min) root.dataset.tabbarMin = ''
+      else delete root.dataset.tabbarMin
+    }
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!phone.matches || still.matches) return set(false)
+        const y = el.scrollTop
+        const dy = y - lastY
+        lastY = y
+        if (dy === 0) return
+        if ((dy > 0) !== (acc > 0)) acc = 0
+        acc += dy
+        const nearBottom = el.scrollHeight - el.clientHeight - y < 24
+        if (y <= 64 || nearBottom || acc <= -24) set(false)
+        else if (acc >= 24) set(true)
+      })
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      cancelAnimationFrame(frame)
+      set(false)
+    }
+  }, [entry.id])
+
   useEffect(() => {
     if (!hasToc || !mainRef.current) return
     const root = mainRef.current

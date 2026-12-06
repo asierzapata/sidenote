@@ -1601,3 +1601,39 @@ body:has(.en-root) {
   line-height: 18px;
   color: var(--color-text-tertiary);
 }
+
+/* Phones, reading an entry: the shell's tab bar compacts while you scroll down
+ * (data-tabbar-min on <html>, set by the entry page) and returns on the way up. */
+@media (max-width: 820px) {
+  :root:has(.en-root) .tabbar-wrap {
+    transform-origin: center bottom;
+    transition: transform 300ms var(--ease-drawer);
+  }
+
+  :root:has(.en-root) .tabbar-item > svg,
+  :root:has(.en-root) .tabbar-item > span:not(.urgent-dot) {
+    transition:
+      transform 300ms var(--ease-drawer),
+      opacity 200ms var(--ease-drawer);
+  }
+
+  :root[data-tabbar-min]:has(.en-root) .tabbar-wrap {
+    transform: scale(0.82);
+  }
+
+  :root[data-tabbar-min]:has(.en-root) .tabbar-item > span:not(.urgent-dot) {
+    opacity: 0;
+  }
+
+  :root[data-tabbar-min]:has(.en-root) .tabbar-item > svg {
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.en-root) .tabbar-wrap,
+  :root:has(.en-root) .tabbar-item > svg,
+  :root:has(.en-root) .tabbar-item > span:not(.urgent-dot) {
+    transition: none;
+  }
+}
