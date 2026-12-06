@@ -19,6 +19,7 @@ import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
+import { hasOpenOverlay } from '../lib/keyboard'
 import type { ContextItem, Entry } from '../lib/api'
 import {
   askingLabel,
@@ -52,10 +53,6 @@ function readTime(body: string): string | null {
   const words = body.trim().split(/\s+/).filter(Boolean).length
   if (words < 70) return null
   return `${Math.max(1, Math.round(words / 220))} min read`
-}
-
-function hasOpenOverlay() {
-  return !!document.querySelector('[popover]:popover-open, dialog[open]')
 }
 
 function HomeScreen() {

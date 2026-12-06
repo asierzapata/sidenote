@@ -24,3 +24,13 @@ export function useKeys(handlers: Handlers) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 }
+
+/**
+ * True while a popover, menu, sheet or dialog is open. The toast region is a
+ * manual popover that stays open even with no toasts showing, so it doesn't count.
+ */
+export function hasOpenOverlay() {
+  return !!document.querySelector(
+    '[popover]:popover-open:not([data-slot="toast-region"]), dialog[open]',
+  )
+}

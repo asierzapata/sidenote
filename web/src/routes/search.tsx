@@ -21,6 +21,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Close, Search } from '../components/Icons'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
+import { hasOpenOverlay } from '../lib/keyboard'
 import type { Entry, Kind } from '../lib/api'
 import {
   askingLabel,
@@ -60,10 +61,6 @@ export const Route = createFileRoute('/search')({
   },
   component: SearchScreen,
 })
-
-function hasOpenOverlay() {
-  return !!document.querySelector('[popover]:popover-open, dialog[open]')
-}
 
 function archiveDate(iso: string, today: string): string {
   const d = new Date(iso)

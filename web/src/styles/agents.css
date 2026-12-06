@@ -199,7 +199,9 @@ body:has(.ag-root) {
 }
 
 .ag-row[data-selected] {
-  background: var(--color-surface-slip);
+  /* The inspector's slip tone, nudged toward the text colour so the row still
+   * reads as selected in dark themes, where slip and canvas are almost equal. */
+  background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip));
 }
 
 .ag-gutter-time {

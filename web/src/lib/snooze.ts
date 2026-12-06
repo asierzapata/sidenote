@@ -29,7 +29,8 @@ export function presets(now = new Date(), hours: DayHours = { morning_hour: 8, e
   const list: Preset[] = [{ label: 'In 1 hour', until: hour, when: time(hour.toISOString()) }]
   if (evening.getTime() - now.getTime() > 60 * 60_000) list.push({ label: 'This evening', until: evening, when: hourLabel(pm) })
   list.push({ label: 'Tomorrow morning', until: morning, when: `${weekday(morning)} ${hourLabel(am)}` })
-  list.push({ label: 'Next Monday', until: monday, when: `${relativeDay(monday, now)} ${hourLabel(am)}` })
+  // On a Sunday, next Monday is tomorrow morning: don't offer the same time twice.
+  if (monday.getTime() !== morning.getTime()) list.push({ label: 'Next Monday', until: monday, when: `${relativeDay(monday, now)} ${hourLabel(am)}` })
   return list
 }
 

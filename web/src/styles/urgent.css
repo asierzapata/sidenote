@@ -186,6 +186,12 @@
     justify-content: center;
   }
 
+  /* In the three-up grid, Dismiss gets the same hairline as Snooze so the
+   * answers read as equals instead of two buttons and a loose word. */
+  .urgent-actions .pill-quiet {
+    border-color: var(--color-hairline-strong);
+  }
+
   .urgent-actions .meta-spacer {
     display: none;
   }
