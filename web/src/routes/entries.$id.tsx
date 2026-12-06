@@ -25,7 +25,7 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   Back,
@@ -337,21 +337,36 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     mainRef.current?.scrollTo({ top: 0 })
   }, [entry.id])
 
+  // Phones: the floating top bars' height (shell bar + entry bar + view switch), which
+  // the reading pane pads by so its first lines start below them.
+  const chromeRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const chrome = chromeRef.current
+    const bar = document.querySelector<HTMLElement>('.mobile-bar')
+    const root = document.documentElement
+    if (!chrome || !bar) return
+    const measure = () => {
+      root.style.setProperty('--mobile-bar-h', `${bar.offsetHeight}px`)
+      root.style.setProperty('--chrome-h', `${chrome.offsetHeight}px`)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(chrome)
+    ro.observe(bar)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--mobile-bar-h')
+      root.style.removeProperty('--chrome-h')
+    }
+  }, [])
+
   // Phones: while reading down, the top bars slide away and the tab bar compacts;
   // both come back on the way up (data-chrome-min on <html>, styled in entry.css).
   useEffect(() => {
     const el = mainRef.current
     const root = document.documentElement
-    if (!el) return
-    // How far the top bars must travel: everything above the reading pane, measured
-    // without the slide's own transform so a reversal mid-slide still lands right.
-    const measure = () => {
-      const stage = el.closest('.lg-stage')
-      const split = el.closest('.en-split')
-      if (!stage || !split) return
-      const shift = new DOMMatrix(getComputedStyle(stage).transform).m42
-      root.style.setProperty('--chrome-h', `${Math.round(split.getBoundingClientRect().top - shift)}px`)
-    }
+    // Only the reading view hides them; Margin and History keep the bars in place.
+    if (!el || mobileView !== 'brief') return
     const phone = window.matchMedia('(max-width: 820px)')
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let lastY = el.scrollTop
@@ -359,10 +374,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     let frame = 0
     const set = (min: boolean) => {
       if (min === 'chromeMin' in root.dataset) return
-      if (min) {
-        measure()
-        root.dataset.chromeMin = ''
-      } else delete root.dataset.chromeMin
+      if (min) root.dataset.chromeMin = ''
+      else delete root.dataset.chromeMin
     }
     const onScroll = () => {
       if (frame) return
@@ -385,9 +398,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       el.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
       set(false)
-      root.style.removeProperty('--chrome-h')
     }
-  }, [entry.id])
+  }, [entry.id, mobileView])
 
   useEffect(() => {
     if (!hasToc || !mainRef.current) return
@@ -489,6 +501,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   return (
     <main className="en-root" data-mobile-view={mobileView}>
+      {/* On phones the top bars float over the reading pane, so hiding them moves only them. */}
+      <div className="en-chrome" ref={chromeRef}>
       <header className="lg-bar en-bar">
         <div className="lg-bar-left en-bar-left">
           <Button className="en-back-btn" onClick={onBack}>
@@ -749,6 +763,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             History{events.length > 0 ? ` · ${formatCount(events.length)}` : ''}
           </SegmentedControlItem>
         </SegmentedControl>
+      </div>
       </div>
 
       <div className="en-split">

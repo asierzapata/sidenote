@@ -136,9 +136,14 @@ plus `.tabbar-add`), styled in `base.css` inside `@media (max-width: 820px)`; do
 
 ## Follow-up: the top bars hide too
 
-The same scroll signal (now `data-chrome-min` on `<html>`) also slides the shell's
-`.mobile-bar` and the `.lg-stage` (entry bar + view switch) up by `--chrome-h`, the
-height above `.en-split`, measured by the entry page when it hides. The stage grows by
-`--chrome-h` (negative `margin-bottom`) the instant it starts sliding up and gives the
-space back only once it has slid down (`margin-bottom 0s linear 300ms`), so the reading
-pane never shows a gap at the bottom. A fixed strip covers the status bar while hidden.
+The same scroll signal (now `data-chrome-min` on `<html>`) also hides the top bars.
+A first version slid the whole stage up and grew it with a negative margin. That moved
+the text being read 156px on top of the finger's own scroll, relaid out the long article
+when it started, and redrew the shell bar's backdrop blur every frame. It felt rough.
+
+Now, on phones, the bars float over the reading pane instead. The shell's `.mobile-bar`
+is `position: fixed`, and the entry bar and view switch sit in an absolutely positioned
+`.en-chrome`. The pane pads its top by `--chrome-h`, which a ResizeObserver measures.
+Hiding translates only the two opaque bars by `--chrome-h`, so the text never moves and
+nothing is laid out again. Only the reading view hides them: switching to Margin or
+History brings them back.
