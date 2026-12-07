@@ -1281,9 +1281,14 @@ pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<
         params![now],
     )?;
 
-    let due: Vec<(i64, String, String, String, Option<String>, String)> = {
+    // Urgent entries push whoever wrote them. A normal entry pushes only when an agent filed
+    // it: capturing my own task shouldn't ping my phone. Which devices get it is decided at
+    // send time, so a surfacing is claimed once whatever the devices are set to.
+    type Due = (i64, String, String, String, Option<String>, String, bool);
+    let due: Vec<Due> = {
         let mut stmt = tx.prepare(
-            "SELECT e.id, e.title, e.body, e.author_kind, a.name, e.surfaced_at
+            "SELECT e.id, e.title, e.body, e.author_kind, a.name, e.surfaced_at,
+                    (e.attention = 'urgent' OR e.owner_attention = 'urgent') AS urgent
              FROM entries e
              LEFT JOIN agents a ON a.id = e.agent_id
              WHERE e.deleted_at IS NULL
@@ -1291,21 +1296,23 @@ pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<
                AND e.done_at IS NULL
                AND e.dismissed_at IS NULL
                AND e.snoozed_until IS NULL
-               AND (e.attention = 'urgent' OR e.owner_attention = 'urgent')
+               AND (e.attention = 'urgent' OR e.owner_attention = 'urgent'
+                    OR (e.author_kind = 'agent' AND (e.attention = 'normal' OR e.owner_attention = 'normal')))
                AND (e.pushed_surfaced_at IS NULL OR e.pushed_surfaced_at < e.surfaced_at)
              ORDER BY e.surfaced_at, e.id",
         )?;
         let rows = stmt.query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
         })?;
         rows.collect::<Result<_, _>>()?
     };
 
     let mut payloads = Vec::with_capacity(due.len());
-    for (id, title, body, author_kind, agent_name, surfaced_at) in due {
+    for (id, title, body, author_kind, agent_name, surfaced_at, urgent) in due {
         tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
         payloads.push(PushPayload {
             entry_id: id,
+            level: if urgent { Level::Urgent } else { Level::Normal },
             title,
             body: push_preview(&author_kind, agent_name.as_deref(), &body),
             url: format!("/entries/{id}"),

@@ -12,9 +12,53 @@ use web_push_native::jwt_simple::algorithms::{ECDSAP256PublicKeyLike, ES256KeyPa
 use web_push_native::p256::PublicKey;
 use web_push_native::{Auth, WebPushBuilder};
 
+pub use crate::entries::Level;
 use crate::error::ApiError;
 
 const DEFAULT_SUBJECT: &str = "mailto:push@sidenote.app";
+
+/// How long a push service keeps trying to reach a device that is offline.
+const TTL: Duration = Duration::from_secs(12 * 60 * 60);
+
+/// Which pushes a device takes. Each device picks its own in Preferences.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceLevel {
+    /// Do not disturb: the device stays subscribed but gets nothing.
+    Off,
+    #[default]
+    Urgent,
+    /// Urgent entries, and every entry an agent files that asks for attention.
+    All,
+}
+
+impl DeviceLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeviceLevel::Off => "off",
+            DeviceLevel::Urgent => "urgent",
+            DeviceLevel::All => "all",
+        }
+    }
+
+    fn parse(s: &str) -> rusqlite::Result<Self> {
+        match s {
+            "off" => Ok(DeviceLevel::Off),
+            "urgent" => Ok(DeviceLevel::Urgent),
+            "all" => Ok(DeviceLevel::All),
+            other => Err(rusqlite::Error::InvalidColumnType(0, other.to_string(), rusqlite::types::Type::Text)),
+        }
+    }
+
+    /// Whether a push for an entry asking at `level` goes to this device.
+    pub fn takes(self, level: Level) -> bool {
+        match self {
+            DeviceLevel::Off => false,
+            DeviceLevel::Urgent => level == Level::Urgent,
+            DeviceLevel::All => level >= Level::Normal,
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VapidKeys {
@@ -67,6 +111,7 @@ pub struct Subscription {
     #[serde(skip_serializing)]
     pub auth: String,
     pub user_agent: String,
+    pub level: DeviceLevel,
     pub created_at: String,
     pub last_ok_at: Option<String>,
 }
@@ -87,6 +132,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Subscription> {
         user_agent: row.get(4)?,
         created_at: row.get(5)?,
         last_ok_at: row.get(6)?,
+        level: DeviceLevel::parse(&row.get::<_, String>(7)?)?,
     })
 }
 
@@ -127,7 +173,7 @@ pub fn upsert_subscription(conn: &Connection, now: &str, input: SubscriptionInpu
              p256dh = excluded.p256dh,
              auth = excluded.auth,
              user_agent = excluded.user_agent
-         RETURNING id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at",
+         RETURNING id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level",
         params![input.endpoint.trim(), input.p256dh.trim(), input.auth.trim(), ua, now],
         from_row,
     )?;
@@ -136,7 +182,7 @@ pub fn upsert_subscription(conn: &Connection, now: &str, input: SubscriptionInpu
 
 pub fn list_subscriptions(conn: &Connection) -> Result<Vec<Subscription>, ApiError> {
     let mut stmt = conn.prepare(
-        "SELECT id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at
+        "SELECT id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level
          FROM push_subscriptions ORDER BY id",
     )?;
     let rows = stmt.query_map([], from_row)?;
@@ -149,6 +195,17 @@ pub fn delete_subscription(conn: &Connection, id: i64) -> Result<(), ApiError> {
         return Err(ApiError::NotFound);
     }
     Ok(())
+}
+
+pub fn set_level(conn: &Connection, id: i64, level: DeviceLevel) -> Result<Subscription, ApiError> {
+    conn.query_row(
+        "UPDATE push_subscriptions SET level = ?2 WHERE id = ?1
+         RETURNING id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level",
+        params![id, level.as_str()],
+        from_row,
+    )
+    .optional()?
+    .ok_or(ApiError::NotFound)
 }
 
 pub fn remove_gone(conn: &Connection, id: i64) -> Result<(), ApiError> {
@@ -164,6 +221,8 @@ pub fn mark_ok(conn: &Connection, id: i64, now: &str) -> Result<(), ApiError> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushPayload {
     pub entry_id: i64,
+    /// The level the entry asks at: decides which devices get it and how fast.
+    pub level: Level,
     pub title: String,
     pub body: String,
     pub url: String,
@@ -252,8 +311,14 @@ fn build_request(
     let ua_auth = Auth::clone_from_slice(&auth_bytes);
     let uri = sub.endpoint.parse().map_err(|e| format!("endpoint: {e}"))?;
     let body = serde_json::to_vec(payload).map_err(|e| format!("payload json: {e}"))?;
-    WebPushBuilder::new(uri, ua_public, ua_auth)
+    let mut req = WebPushBuilder::new(uri, ua_public, ua_auth)
+        .with_valid_duration(TTL)
         .with_vapid(&kp, subject)
         .build(body)
-        .map_err(|e| format!("encrypt/sign: {e}"))
+        .map_err(|e| format!("encrypt/sign: {e}"))?;
+    // RFC 8030 §5.3: without it a push service treats the push as `normal`, and a phone may
+    // hold it back to save battery. Urgent entries are why push exists.
+    let urgency = if payload.level == Level::Urgent { "high" } else { "normal" };
+    req.headers_mut().insert("urgency", axum::http::HeaderValue::from_static(urgency));
+    Ok(req)
 }

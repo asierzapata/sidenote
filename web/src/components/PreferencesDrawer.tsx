@@ -1,5 +1,5 @@
 // Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
-// urgent push devices, my day's hours, the timezone, and sign out.
+// notification levels per device, my day's hours, the timezone, and sign out.
 
 import {
   AlertDialog,
@@ -21,13 +21,17 @@ import {
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
-import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
 import { useEffect, useState } from 'react'
 
-import { api, type PushSubscriptionRecord } from '../lib/api'
+import { api, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
 import { forgetKey } from '../lib/auth'
 import { ago } from '../lib/format'
-import { currentBrowserEndpoint, disablePushOnThisDevice, enablePushOnThisDevice, pushSupport } from '../lib/push'
+import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../lib/push'
 import { useDayHours, useSetDayHours } from '../lib/queries'
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
@@ -46,6 +50,17 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
 ]
 
 const PHONE = '(max-width: 820px)'
+
+const LEVEL: Record<PushLevel, { label: string; name: string; desc: string }> = {
+  off: { label: 'Off', name: 'Off', desc: 'Nothing, not even urgent' },
+  urgent: {
+    label: 'Urgent',
+    name: 'Urgent only',
+    desc: 'Urgent entries, when they arrive, are re-raised or come back from a snooze',
+  },
+  all: { label: 'All', name: 'All', desc: 'Urgent, plus anything an agent files that asks for you' },
+}
+const LEVELS: PushLevel[] = ['off', 'urgent', 'all']
 
 export function PreferencesDrawer({ open, onClose }: Props) {
   const { choice, setTheme } = useTheme()
@@ -86,23 +101,25 @@ export function PreferencesDrawer({ open, onClose }: Props) {
   const here = subs?.find((s) => s.endpoint === endpoint) ?? null
   const others = (subs ?? []).filter((s) => s.endpoint !== endpoint)
 
-  const togglePush = async () => {
+  // This device's level. A device that isn't subscribed reads as Off; choosing a level
+  // subscribes it first. Off keeps the subscription, so coming back doesn't ask again.
+  const setLevel = async (next: PushLevel) => {
+    if (next === (here?.level ?? 'off')) return
     setBusy(true)
     try {
-      if (here) {
-        await disablePushOnThisDevice(here.id)
-        setSubs((prev) => (prev ?? []).filter((s) => s.id !== here.id))
-        setEndpoint(null)
-        toast({ message: 'Push notifications turned off on this device' })
-      } else {
-        const created = await enablePushOnThisDevice()
-        setSubs((prev) => [...(prev ?? []).filter((s) => s.id !== created.id), created])
-        setEndpoint(created.endpoint)
-        toast({ message: 'Push notifications enabled on this device' })
+      let sub = here
+      if (!sub) {
+        if (next === 'off') return
+        sub = await enablePushOnThisDevice()
+        setEndpoint(sub.endpoint)
       }
+      const updated =
+        sub.level === next ? sub : await api<PushSubscriptionRecord>('PATCH', `/push/subscriptions/${sub.id}`, { level: next })
+      setSubs((prev) => [...(prev ?? []).filter((s) => s.id !== updated.id), updated])
+      toast({ message: `This device: ${LEVEL[next].name.toLowerCase()}` })
     } catch (e) {
       setSupport(pushSupport())
-      toast({ message: e instanceof Error ? e.message : 'Could not update push notifications' })
+      toast({ message: e instanceof Error ? e.message : 'Could not update notifications' })
     } finally {
       setBusy(false)
     }
@@ -134,7 +151,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         <DrawerContent className="pf-margin" initialFocus="content">
           <header className="pf-margin-head">
             <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
-            <DrawerDescription className="visually-hidden">Appearance, urgent push, my day, timezone, and session</DrawerDescription>
+            <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, and session</DrawerDescription>
             <DrawerClose className="icon-btn" aria-label="Close preferences">
               <Close size={15} />
             </DrawerClose>
@@ -161,27 +178,32 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             </section>
 
             <section className="pf-margin-section">
-              <h3 className="pf-eyebrow">Urgent push</h3>
-              <ul className="pf-triggers">
-                <li>An agent files something urgent</li>
-                <li>An urgent entry is re-raised</li>
-                <li>A snoozed urgent entry comes back</li>
-              </ul>
+              <h3 className="pf-eyebrow">Notifications</h3>
               {support.kind === 'ready' && (
-                <label className="pf-switch-row">
-                  <span>
-                    <span className="pf-switch-title">This device</span>
-                    <span className="pf-desc"> {here ? 'gets urgent pushes' : 'stays quiet'}</span>
-                  </span>
-                  <Switch
-                    className="pf-switch"
-                    checked={!!here}
-                    disabled={busy || subs === null}
-                    onCheckedChange={togglePush}
-                  >
-                    <SwitchThumb className="pf-switch-thumb" />
-                  </Switch>
-                </label>
+                <div className="pf-level">
+                  <div className="pf-switch-row">
+                    <span className="pf-switch-title" id="pf-level-label">
+                      This device
+                    </span>
+                    <SegmentedControl
+                      aria-labelledby="pf-level-label"
+                      className="ag-seg"
+                      value={here?.level ?? 'off'}
+                      disabled={busy || subs === null}
+                      onValueChange={(v) => {
+                        if (v === 'off' || v === 'urgent' || v === 'all') void setLevel(v)
+                      }}
+                    >
+                      <SegmentedControlIndicator className="ag-seg-ind" />
+                      {LEVELS.map((l) => (
+                        <SegmentedControlItem key={l} value={l} className="ag-seg-item">
+                          {LEVEL[l].label}
+                        </SegmentedControlItem>
+                      ))}
+                    </SegmentedControl>
+                  </div>
+                  <p className="pf-desc">{here ? LEVEL[here.level].desc : 'Not set up on this device yet'}</p>
+                </div>
               )}
               {note && <p className="pf-note">{note}</p>}
               {others.length > 0 && (
@@ -192,7 +214,8 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                         {d.user_agent || 'Subscribed device'}
                       </span>
                       <span className="pf-device-meta">
-                        {d.last_ok_at ? `Delivered ${ago(d.last_ok_at)}` : `Added ${ago(d.created_at)}`}
+                        {LEVEL[d.level].name} ·{' '}
+                        {d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}
                       </span>
                       <Button className="pf-text-btn" onClick={() => removeOther(d)}>
                         Remove

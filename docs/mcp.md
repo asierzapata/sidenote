@@ -18,7 +18,7 @@ Sidenote's agents were designed as scheduled jobs: a token in their secrets, `cu
 4. It sends me to `/oauth/authorize`, a page in the web app. If I'm signed out, the key screen sends me back after I sign in. The page checks the request with `GET /api/v1/oauth/request` (unknown client, an unregistered redirect URI or no PKCE S256 are shown as errors and never redirected) and asks which agent to connect as. **Connect** calls `POST /api/v1/oauth/approve`, which returns the redirect with a single-use code (5 minutes) plus `state` and `iss`. **Cancel** returns `error=access_denied`.
 5. The app exchanges the code at `POST /oauth/token` (authorization code with PKCE S256) for an access token (1 hour) and a refresh token. Refreshing rotates both, and a used refresh token stops working.
 
-Codes and tokens are random keys stored only as SHA-256 hashes (`migrations/008_oauth.sql`). An access token resolves to its agent in the same lookup as an agent's own token (`src/auth.rs`), so it moves `last_seen_at` and clears quiet-agent notes like any request. Revoking or rotating the agent deletes its grants. The Agents inspector shows "Connected · Through Gemini".
+Codes and tokens are random keys stored only as SHA-256 hashes (`migrations/009_oauth.sql`). An access token resolves to its agent in the same lookup as an agent's own token (`src/auth.rs`), so it moves `last_seen_at` and clears quiet-agent notes like any request. Revoking or rotating the agent deletes its grants. The Agents inspector shows "Connected · Through Gemini".
 
 A plain agent token in `Authorization: Bearer` also works on `/mcp`, for clients that can send a header (Gemini CLI, Claude Code). The owner key gets 403: MCP is for agents.
 

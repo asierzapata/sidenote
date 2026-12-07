@@ -13,7 +13,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sidenote::db::{Clock, Db};
 use sidenote::live::{Change, Topic};
-use sidenote::push::{Delivery, PushPayload, PushSender, Subscription, VapidKeys};
+use sidenote::push::{Delivery, Level, PushPayload, PushSender, Subscription, VapidKeys};
 use sidenote::scheduler::{self, TickReport};
 use sidenote::{AppState, admin, app};
 use tower::ServiceExt;
@@ -213,6 +213,7 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
             "/push/subscriptions".into(),
             Some(json!({ "endpoint": "https://push.example/1", "p256dh": VALID_P256DH, "auth": VALID_AUTH })),
         ),
+        (Method::PATCH, "/push/subscriptions/1".into(), Some(json!({ "level": "all" }))),
         (Method::DELETE, "/push/subscriptions/1".into(), None),
         (Method::GET, "/context/preview".into(), None),
         (Method::POST, "/context/items".into(), Some(json!({ "section": "goal", "title": "x" }))),
@@ -1468,6 +1469,67 @@ async fn urgent_entries_push_once_on_file_reraise_and_snooze_end() {
     assert_eq!(h.tick().await.pushes_sent, 1);
     assert_eq!(h.push.take()[0].1.entry_id, eid);
     assert_eq!(h.tick().await.pushes_sent, 0, "running scheduler twice sends none extra");
+}
+
+#[tokio::test]
+async fn each_device_takes_only_the_pushes_its_level_lets_through() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    for (endpoint, level) in [("off", "off"), ("urgent", "urgent"), ("all", "all")] {
+        let sub = h.subscribe_push(&format!("https://push.example/{endpoint}")).await;
+        h.ok(Method::PATCH, &format!("/push/subscriptions/{sub}"), &h.owner, Some(json!({ "level": level }))).await;
+    }
+    let endpoints = |sent: Vec<(String, PushPayload)>| -> Vec<String> {
+        let mut e: Vec<String> = sent.into_iter().map(|(e, _)| e.trim_start_matches("https://push.example/").to_string()).collect();
+        e.sort();
+        e
+    };
+
+    // An agent's normal entry reaches only the All device, once.
+    let (_, normal) = h.post(&monitor, report("daily", "All green", "normal")).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    let sent = h.push.take();
+    assert_eq!(sent[0].1.entry_id, id(&normal));
+    assert_eq!(sent[0].1.level, Level::Normal);
+    assert_eq!(endpoints(sent), ["all"]);
+    assert_eq!(h.tick().await.pushes_sent, 0, "second tick sends nothing again");
+
+    // An urgent entry reaches the Urgent and All devices, never the Off one.
+    h.post(&monitor, report("inc-1", "Checkout down", "urgent")).await;
+    h.tick().await;
+    let sent = h.push.take();
+    assert!(sent.iter().all(|(_, p)| p.level == Level::Urgent));
+    assert_eq!(endpoints(sent), ["all", "urgent"]);
+
+    // My own normal entry, and an agent's entry that doesn't ask, push nowhere.
+    h.post(&h.owner, json!({ "kind": "task", "title": "Buy milk", "attention": "normal" })).await;
+    h.post(&monitor, report("log", "Backup ran", "none")).await;
+    assert_eq!(h.tick().await.pushes_sent, 0);
+    assert!(h.push.take().is_empty());
+}
+
+#[tokio::test]
+async fn push_subscription_level_defaults_to_urgent_and_only_takes_the_three_levels() {
+    let h = Harness::new();
+    let sub = h.subscribe_push("https://push.example/iphone").await;
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    assert_eq!(list["subscriptions"][0]["level"], "urgent", "devices start on urgent, as before levels existed");
+
+    let path = format!("/push/subscriptions/{sub}");
+    for level in ["off", "all", "urgent", "all"] {
+        let updated = h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "level": level }))).await;
+        assert_eq!(updated["level"], level);
+    }
+    h.subscribe_push("https://push.example/iphone").await;
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    assert_eq!(list["subscriptions"][0]["level"], "all", "subscribing again keeps the level");
+
+    for bad in [json!({ "level": "loud" }), json!({ "level": null }), json!({}), json!({ "level": "all", "x": 1 })] {
+        let (status, _) = h.call(Method::PATCH, &path, Some(&h.owner), Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let (status, _) = h.call(Method::PATCH, "/push/subscriptions/999", Some(&h.owner), Some(json!({ "level": "all" }))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

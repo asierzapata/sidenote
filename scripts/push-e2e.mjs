@@ -146,7 +146,8 @@ try {
   if (okReq) {
     const h = okReq.headers
     check('Content-Encoding: aes128gcm', h['content-encoding'] === 'aes128gcm', h['content-encoding'])
-    check('TTL header present', h.ttl !== undefined, `TTL=${h.ttl}`)
+    check('TTL is 12 hours', h.ttl === '43200', `TTL=${h.ttl}`)
+    check('urgent push is sent with Urgency: high', h.urgency === 'high', `Urgency=${h.urgency}`)
     try {
       const claims = verifyVapid(h.authorization, vapidPub, 'http://127.0.0.1') // aud is scheme://host; real push services use :443
       check('VAPID JWT valid (signature, aud, exp, sub)', true, `sub=${claims.sub}`)
@@ -154,8 +155,8 @@ try {
     try {
       const { json } = decrypt(okDevice, okReq.body)
       check('payload decrypts with the browser key', true, JSON.stringify(json))
-      check('payload has entry_id/title/body/url for sw.js',
-        json.entry_id === urgent.id && json.title === 'Checkout is down' &&
+      check('payload has entry_id/level/title/body/url for sw.js',
+        json.entry_id === urgent.id && json.level === 'urgent' && json.title === 'Checkout is down' &&
         json.body === 'push-e2e: Errors' && json.url === `/entries/${urgent.id}`)
     } catch (e) { check('payload decrypts with the browser key', false, e.message) }
   }
@@ -175,7 +176,36 @@ try {
   for (let i = 0; i < 50 && received.length === before; i++) await sleep(100)
   check('re-raised urgent entry pushes again (once, to the one live device)', received.length === before + 1, `${received.length - before} new`)
 
-  // 5. Optionally wait for a full scheduler interval: nothing is pushed twice.
+  // 5. Device levels: the live device switches to All, a third device to Off (do not disturb).
+  await api(owner, 'PATCH', `/push/subscriptions/${subOk.id}`, { level: 'all' })
+  const offDevice = makeBrowser()
+  const subOff = await api(owner, 'POST', '/push/subscriptions', {
+    endpoint: 'https://push.invalid/off', p256dh: b64u(offDevice.pub), auth: b64u(offDevice.auth), user_agent: 'test off',
+  })
+  sql('UPDATE push_subscriptions SET endpoint = ? WHERE id = ?', `${svcOrigin}/off`, subOff.id)
+  await api(owner, 'PATCH', `/push/subscriptions/${subOff.id}`, { level: 'off' })
+
+  const n0 = received.length
+  await api(token, 'POST', '/entries', { kind: 'report', key: 'push-e2e-all', title: 'Nightly backup done', attention: 'normal' })
+  for (let i = 0; i < 50 && received.length === n0; i++) await sleep(100)
+  await sleep(500)
+  const normalPushes = received.slice(n0)
+  check('agent normal entry reaches the All device only', normalPushes.length === 1 && normalPushes[0].path === '/ok',
+    normalPushes.map((r) => r.path).join(',') || 'none')
+  if (normalPushes[0]) {
+    check('normal push is sent with Urgency: normal', normalPushes[0].headers.urgency === 'normal', `Urgency=${normalPushes[0].headers.urgency}`)
+    try {
+      check('normal payload says level normal', decrypt(okDevice, normalPushes[0].body).json.level === 'normal')
+    } catch (e) { check('normal payload says level normal', false, e.message) }
+  }
+  const n1 = received.length
+  await api(token, 'POST', '/entries', { kind: 'report', key: 'push-e2e-off', title: 'Queue backed up', attention: 'urgent' })
+  for (let i = 0; i < 50 && received.length === n1; i++) await sleep(100)
+  await sleep(500)
+  check('an Off device gets no push, not even urgent', !received.slice(n1).some((r) => r.path === '/off') && received.length === n1 + 1,
+    received.slice(n1).map((r) => r.path).join(',') || 'none')
+
+  // 6. Optionally wait for a full scheduler interval: nothing is pushed twice.
   if (withTick) {
     const settled = received.length
     console.log('…waiting 65s for a scheduled tick')
