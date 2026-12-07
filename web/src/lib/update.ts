@@ -7,11 +7,12 @@
 // (a deploy restarts the server) and every 15 minutes. When the ids differ it reloads the
 // next time the window is out of sight, or at once if the user presses Reload in the toast.
 // It never reloads on its own while text is being written. Preferences shows the same state
-// (useUpdateStatus), so a missed toast still leaves a way to check and reload by hand.
+// (useUpdateStatus), so a missed toast still leaves a way to check and reload by hand. While
+// Preferences is open the toast steps aside, since the Version section says the same.
 
 import { useEffect, useSyncExternalStore } from 'react'
 
-import { useToast } from '../components/Toast'
+import { useDismissToast, useToast } from '../components/Toast'
 import { readBreakMode } from './breakFixtures'
 
 declare const __SIDENOTE_BUILD__: string
@@ -19,6 +20,7 @@ declare const __SIDENOTE_BUILD__: string
 /** The build this window is running. */
 export const currentBuild = __SIDENOTE_BUILD__
 
+const TOAST_ID = 'sidenote-update'
 const CHECK_EVERY_MS = 15 * 60_000
 /** Don't ask more often than this, however many triggers fire at once. */
 const MIN_GAP_MS = 10_000
@@ -39,6 +41,16 @@ export type UpdateStatus = {
   checkedAt: number
   /** The last check failed (offline, mid-deploy). */
   failed: boolean
+}
+
+let panelOpen = false
+const panelListeners = new Set<() => void>()
+
+/** Preferences is showing the update state, so the toast shouldn't. */
+export function setUpdatePanelOpen(open: boolean) {
+  if (open === panelOpen) return
+  panelOpen = open
+  for (const listener of panelListeners) listener()
 }
 
 let status: UpdateStatus = { waiting: false, latest: null, checking: false, checkedAt: 0, failed: false }
@@ -114,6 +126,7 @@ const reload = reloadApp
 /** Watches for a new build while signed in, and loads it when it won't interrupt. */
 export function useUpdateWatcher() {
   const toast = useToast()
+  const dismiss = useDismissToast()
 
   useEffect(() => {
     if (import.meta.env.DEV || readBreakMode()) return
@@ -126,16 +139,25 @@ export function useUpdateWatcher() {
       if (hidden || away) reload()
     }
 
-    const onFound = () => {
-      if (document.visibilityState === 'hidden') return reloadIfAway()
+    const showToast = () => {
+      if (panelOpen) return dismiss(TOAST_ID)
       toast({
-        id: 'sidenote-update',
+        id: TOAST_ID,
         message: 'A new version of Sidenote is ready.',
         action: { label: 'Reload', onAction: reload },
         duration: Infinity,
       })
     }
+    const onFound = () => {
+      if (document.visibilityState === 'hidden') return reloadIfAway()
+      showToast()
+    }
+    // Opening Preferences hides the toast; closing it without reloading brings it back.
+    const onPanel = () => {
+      if (waiting) showToast()
+    }
     listeners.add(onFound)
+    panelListeners.add(onPanel)
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') reloadIfAway()
@@ -164,6 +186,7 @@ export function useUpdateWatcher() {
 
     return () => {
       listeners.delete(onFound)
+      panelListeners.delete(onPanel)
       clearTimeout(awayTimer)
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -171,5 +194,5 @@ export function useUpdateWatcher() {
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('online', onOnline)
     }
-  }, [toast])
+  }, [toast, dismiss])
 }

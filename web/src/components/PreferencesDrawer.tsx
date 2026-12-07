@@ -35,7 +35,7 @@ import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../
 import { useDayHours, useSetDayHours } from '../lib/queries'
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
-import { buildTime, checkForUpdate, currentBuild, reloadApp, useUpdateStatus } from '../lib/update'
+import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
 import { Check, Close } from './Icons'
 import { useToast } from './Toast'
 
@@ -282,9 +282,13 @@ function Version({ open }: { open: boolean }) {
   const status = useUpdateStatus()
   const dev = import.meta.env.DEV
 
-  // Opening Preferences asks again, so what it shows is current.
+  // Opening Preferences asks again, so what it shows is current, and hides the update toast
+  // while this section says the same.
   useEffect(() => {
-    if (open && !dev) void checkForUpdate(true)
+    if (!open || dev) return
+    setUpdatePanelOpen(true)
+    void checkForUpdate(true)
+    return () => setUpdatePanelOpen(false)
   }, [open, dev])
 
   const built = (build: string) => {

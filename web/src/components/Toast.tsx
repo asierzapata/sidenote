@@ -20,7 +20,12 @@ interface ToastMessage {
 
 const ToastContext = createContext<(t: ToastMessage) => void>(() => {})
 
+const DismissContext = createContext<(id: string) => void>(() => {})
+
 export const useToast = () => useContext(ToastContext)
+
+/** Closes the toast shown with this id, if it's showing. */
+export const useDismissToast = () => useContext(DismissContext)
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toaster] = useState(() => createToaster({ duration: 5500 }))
@@ -34,18 +39,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     },
     [toaster],
   )
+  const dismiss = useCallback((id: string) => toaster.dismiss(id), [toaster])
 
   return (
     <ToastContext.Provider value={show}>
-      {children}
-      <ToastRegion toaster={toaster} side="bottom" align="end" className="toast-region">
-        {(item) => (
-          <Toast className="toast">
-            <ToastTitle className="toast-title" />
-            {item.action && <ToastAction className="toast-undo" />}
-          </Toast>
-        )}
-      </ToastRegion>
+      <DismissContext.Provider value={dismiss}>
+        {children}
+        <ToastRegion toaster={toaster} side="bottom" align="end" className="toast-region">
+          {(item) => (
+            <Toast className="toast">
+              <ToastTitle className="toast-title" />
+              {item.action && <ToastAction className="toast-undo" />}
+            </Toast>
+          )}
+        </ToastRegion>
+      </DismissContext.Provider>
     </ToastContext.Provider>
   )
 }

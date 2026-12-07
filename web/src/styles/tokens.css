@@ -302,3 +302,19 @@
     --prose-line: 28px;
   }
 }
+
+/* ui-sdk draws its control icons (select chevron, checks…) from data: URLs, which the
+ * server's CSP (img-src 'self' blob:) blocks. The same icons are served as files instead
+ * (public/ui-icons, copied from @ui-sdk/core/dist/web.css). */
+:root {
+  --ui-icon-chevron: url('/ui-icons/chevron.svg');
+  --ui-icon-check: url('/ui-icons/check.svg');
+  --ui-icon-minus: url('/ui-icons/minus.svg');
+  --ui-icon-plus: url('/ui-icons/plus.svg');
+  --ui-icon-x: url('/ui-icons/x.svg');
+  --ui-icon-eye: url('/ui-icons/eye.svg');
+  --ui-icon-eye-off: url('/ui-icons/eye-off.svg');
+  --ui-icon-calendar: url('/ui-icons/calendar.svg');
+  --ui-icon-pipette: url('/ui-icons/pipette.svg');
+  --ui-icon-star: url('/ui-icons/star.svg');
+}
