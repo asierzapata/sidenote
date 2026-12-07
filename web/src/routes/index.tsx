@@ -29,6 +29,7 @@ import {
   dayDate,
   due,
   formatCount,
+  isSettled,
   isUnread,
   localDay,
   longDate,
@@ -45,7 +46,6 @@ export const Route = createFileRoute('/')({ validateSearch: labelSearch, compone
 function entryStatus(e: Entry, today: string): string | null {
   if (e.kind === 'task' && e.done_at) return 'done'
   if (e.snoozed_until && !e.asking) return `snoozed until ${when(e.snoozed_until)}`
-  if (e.dismissed_at) return 'dismissed'
   if (localDay(new Date(e.created_at)) !== today) return `from ${relativeDay(new Date(e.created_at))}`
   return null
 }
@@ -438,7 +438,7 @@ function LedgerRow({
   const text = snippet(entry.body)
   const status = entryStatus(entry, today)
   const minutes = entry.kind === 'report' ? readTime(entry.body) : null
-  const quiet = !entry.asking && !!(entry.dismissed_at || entry.done_at || entry.snoozed_until)
+  const quiet = isSettled(entry)
   const timeText = time(entry.surfaced_at)
 
   return (

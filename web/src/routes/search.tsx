@@ -29,6 +29,7 @@ import {
   authorName,
   dayDate,
   formatCount,
+  isSettled,
   isUnread,
   localDay,
   relativeDay,
@@ -492,7 +493,7 @@ function SearchScreen() {
           entries.map((entry, idx) => {
             const urgent = entry.asking && entry.attention === 'urgent'
             const unread = isUnread(entry)
-            const quiet = !entry.asking && !!(entry.dismissed_at || entry.done_at || entry.snoozed_until)
+            const quiet = isSettled(entry)
             const state = entryState(entry, today)
             const snip = snippet(entry.body)
             const dateLabel = archiveDate(entry.surfaced_at, today)

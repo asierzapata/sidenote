@@ -95,7 +95,20 @@ export function snippet(body: string) {
     .trim()
 }
 
-export const isUnread = (e: Entry) => e.author.kind !== 'owner' && !e.read_at
+/** Not opened yet. Dismissing counts as dealing with it, so a dismissed entry is never unread. */
+export const isUnread = (e: Entry) => e.author.kind !== 'owner' && !e.read_at && !e.dismissed_at
+
+/**
+ * Nothing left for me here, so the row is drawn quiet. One rule everywhere: a row is loud
+ * while it asks for me, is unread (or changed since I read it), or is an open task.
+ * Done, dismissed and snoozed entries are settled however they got there.
+ */
+export const isSettled = (e: Entry) => {
+  if (e.asking) return false
+  if (e.done_at || e.dismissed_at || e.snoozed_until) return true
+  if (e.kind === 'task') return false
+  return !isUnread(e) && !e.edited_since_read
+}
 
 const FIELD_NAMES: Record<string, string> = {
   title: 'the title',

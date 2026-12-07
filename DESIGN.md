@@ -48,6 +48,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: two stacked bars (wordmark, then date) spent a row above the feed on the screen opened most; the wordmark adds nothing on the home screen.
   <!-- 2026-12-06: "Also implemente the todays phone header" -->
 
+- **A feed or archive row has two looks, loud and quiet, and one rule decides which (`isSettled` in `web/src/lib/format.ts`): loud while it asks for me, is unread or changed since I read it, or is an open task; quiet (`data-quiet`, dimmed) once it is read, done, dismissed or snoozed. Unread rows also get the accent dot and a heavier title. Today's feed never stamps a row `dismissed`; the Archive's state column may.**
+  Why: a read row that still looked as loud as an unread one read as "needs your attention", and dismissed rows got a third, in-between look. Read/unread is the model people already know from mail.
+  <!-- 2026-12-07: "this should be a simple read/not read situation. I kinda read the Edpuzzle-claude one but appears like I need to pay attention to it" -->
+
 ## Interaction
 
 - **Always build interactive UI controls (buttons, checkboxes, inputs, textareas, popovers, dialogs, collapsibles, segmented controls, toasts) with `@ui-sdk/react/*` primitives rather than hand-rolled `<button>` or `role=` widget markup, and keep `<meta property="csp-nonce" />` in `web/index.html`.**
