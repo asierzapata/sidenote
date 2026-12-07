@@ -885,14 +885,37 @@ body:has(.ag-root) {
   flex-shrink: 0;
 }
 
-.ag-pane-hint {
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-hairline);
-  font: var(--type-footnote);
-  color: var(--color-text-secondary);
+.ag-lives {
+  align-self: flex-start;
 }
 
-.ag-pane-hint code {
+.ag-chat-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ag-chat-url .ag-token-code {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.ag-chat-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.ag-chat-apps .ag-kv {
+  align-items: baseline;
+}
+
+.ag-chat-apps dd {
+  white-space: normal;
+  color: var(--color-text-secondary);
 }

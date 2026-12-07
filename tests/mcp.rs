@@ -196,6 +196,8 @@ async fn a_chat_app_connects_as_the_agent_i_approve_and_files_through_tools() {
     );
 
     let code = h.approve(client_id, json!({ "name": "gemini" })).await;
+    let agents = h.json(Method::GET, "/api/v1/agents", Some(&h.owner), None).await.json;
+    assert_eq!(agents["agents"][0]["connected_app"], "Gemini", "known from the moment I approve");
     let tokens = h.exchange(client_id, &code).await;
     assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.json);
     assert_eq!(tokens.json["token_type"], "Bearer");

@@ -28,8 +28,12 @@ const SELECT: &str = "SELECT id, name, color, expected_interval_minutes, last_se
         expected_interval_minutes IS NOT NULL
         AND strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_seen_at, created_at),
                      '+' || expected_interval_minutes || ' minutes') < ?1,
-        (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
-         WHERE g.agent_id = agents.id ORDER BY g.id DESC LIMIT 1)
+        COALESCE(
+            (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
+             WHERE g.agent_id = agents.id ORDER BY g.id DESC LIMIT 1),
+            -- Approved, and the app hasn't fetched its tokens yet.
+            (SELECT c.name FROM oauth_codes o JOIN oauth_clients c ON c.id = o.client_id
+             WHERE o.agent_id = agents.id AND o.expires_at > ?1 LIMIT 1))
     FROM agents";
 
 fn from_row(row: &Row) -> rusqlite::Result<Agent> {

@@ -47,6 +47,14 @@ const ACTIONS: Action[] = [
     destination: 'Quick capture',
   },
   {
+    id: 'connect-chat',
+    title: 'Connect a chat app',
+    description: 'Add Sidenote to Gemini, ChatGPT or Claude as an MCP connector.',
+    keywords: ['mcp', 'gemini', 'chatgpt', 'claude', 'connector', 'connect', 'agent', 'chat'],
+    icon: <AgentsIcon size={14} />,
+    destination: '/agents',
+  },
+  {
     id: 'today',
     title: 'Today',
     description: 'The live feed of dispatches, asks, and open tasks.',
@@ -210,6 +218,8 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
         return navigate({ to: '/context' })
       case 'agents':
         return navigate({ to: '/agents' })
+      case 'connect-chat':
+        return navigate({ to: '/agents', search: { new: 'chat' } })
       case 'search':
         return navigate({ to: '/search' })
       case 'labels':

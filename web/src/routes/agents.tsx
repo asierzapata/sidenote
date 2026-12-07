@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -32,7 +32,7 @@ import {
   SelectValue,
 } from '@ui-sdk/react/select'
 import { Separator } from '@ui-sdk/react/separator'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Check, Close, Plus } from '../components/Icons'
 import { useToast } from '../components/Toast'
@@ -41,7 +41,13 @@ import { ago, formatCount, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, useScorecard, type NewToken } from '../lib/queries'
 
-export const Route = createFileRoute('/agents')({ component: AgentsScreen })
+type Lives = 'machine' | 'chat'
+
+export const Route = createFileRoute('/agents')({
+  validateSearch: (search: Record<string, unknown>): { new?: Lives } =>
+    search.new === 'machine' || search.new === 'chat' ? { new: search.new } : {},
+  component: AgentsScreen,
+})
 
 const AGENT_COLORS = [
   { hex: '#2f5fa3', name: 'Cobalt' },
@@ -79,6 +85,7 @@ function AgentsScreen() {
   const [filter, setFilter] = useState<'all' | 'quiet'>('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
+  const [lives, setLives] = useState<Lives>('machine')
   const [mintedToken, setMintedToken] = useState<(NewToken & { name: string }) | null>(null)
   const [confirmState, setConfirmState] = useState<{ agent: Agent; kind: 'rotate' | 'revoke' } | null>(null)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
@@ -109,7 +116,8 @@ function AgentsScreen() {
     [visible, selectedId],
   )
 
-  function openCreate() {
+  function openCreate(kind: Lives = 'machine') {
+    setLives(kind)
     setFormError(null)
     setNewName('')
     setNewColor(AGENT_COLORS[agents.length % AGENT_COLORS.length]!.hex)
@@ -140,6 +148,35 @@ function AgentsScreen() {
     },
     n: () => openCreate(),
   })
+
+  const search = Route.useSearch()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!search.new || isPending) return
+    openCreate(search.new)
+    navigate({ to: '/agents', search: {}, replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.new, isPending])
+
+  // A chat app approved while its instructions are open lands here as a new agent: show it.
+  const knownIds = useRef<Set<number> | null>(null)
+  const waitingForChat = creating && lives === 'chat'
+  useEffect(() => {
+    if (!waitingForChat) {
+      knownIds.current = null
+      return
+    }
+    if (!knownIds.current) {
+      knownIds.current = new Set(agents.map((a) => a.id))
+      return
+    }
+    const arrived = agents.find((a) => !knownIds.current!.has(a.id))
+    if (arrived) {
+      setCreating(false)
+      setSelectedId(arrived.id)
+      toast({ message: `${arrived.connected_app ?? 'A chat app'} connected as ${arrived.name}` })
+    }
+  }, [waitingForChat, agents, toast])
 
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
@@ -208,7 +245,7 @@ function AgentsScreen() {
   const paneContent = mintedToken ? (
     <TokenRevealBlock {...mintedToken} onDone={() => setMintedToken(null)} />
   ) : creating || agents.length === 0 ? (
-    <form className="ag-pane-section" onSubmit={handleCreate}>
+    <div className="ag-pane-section">
       <div className="ag-pane-head">
         <div className="ag-pane-heading">
           <span className="ag-eyebrow">New correspondent</span>
@@ -220,30 +257,48 @@ function AgentsScreen() {
           </Button>
         )}
       </div>
-      <p className="ag-pane-lede">
-        Each agent gets its own token. It can read everything here and write when it has something for you.
-        Nothing here talks back.
-      </p>
-      <p className="ag-pane-hint">
-        Chat apps like Gemini, ChatGPT or Claude connect on their own: add{' '}
-        <code>{window.location.origin}/mcp</code> as a custom connector there, and approve it here when it asks.
-      </p>
-      <AgentFormFields
-        autoFocus={!isMobile && creating}
-        name={newName}
-        setName={setNewName}
-        color={newColor}
-        setColor={setNewColor}
-        interval={newInterval}
-        setInterval={setNewInterval}
-        error={formError}
-      />
-      <div className="ag-pane-actions">
-        <Button type="submit" className="pill pill-small pill-primary" disabled={!newName.trim() || action.isPending}>
-          {action.isPending ? 'Creating…' : 'Create & issue token'}
-        </Button>
-      </div>
-    </form>
+      <SegmentedControl
+        aria-label="Where the agent lives"
+        className="ag-seg ag-lives"
+        value={lives}
+        onValueChange={(v) => {
+          if (v === 'machine' || v === 'chat') setLives(v)
+        }}
+      >
+        <SegmentedControlIndicator className="ag-seg-ind" />
+        <SegmentedControlItem value="machine" className="ag-seg-item">
+          Lives in a machine
+        </SegmentedControlItem>
+        <SegmentedControlItem value="chat" className="ag-seg-item">
+          Lives in a chat
+        </SegmentedControlItem>
+      </SegmentedControl>
+      {lives === 'chat' ? (
+        <ChatConnect />
+      ) : (
+        <form className="ag-form-stack" onSubmit={handleCreate}>
+          <p className="ag-pane-lede">
+            A job you run somewhere, on a schedule or when something happens. It gets its own token, reads
+            everything here and writes when it has something for you. Nothing here talks back.
+          </p>
+          <AgentFormFields
+            autoFocus={!isMobile && creating}
+            name={newName}
+            setName={setNewName}
+            color={newColor}
+            setColor={setNewColor}
+            interval={newInterval}
+            setInterval={setNewInterval}
+            error={formError}
+          />
+          <div className="ag-pane-actions">
+            <Button type="submit" className="pill pill-small pill-primary" disabled={!newName.trim() || action.isPending}>
+              {action.isPending ? 'Creating…' : 'Create & issue token'}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   ) : selected ? (
     <AgentInspector
       key={selected.id}
@@ -296,7 +351,7 @@ function AgentsScreen() {
             </SegmentedControlItem>
           </SegmentedControl>
 
-          <Button className="pill pill-small pill-primary ag-new-btn" onClick={openCreate}>
+          <Button className="pill pill-small pill-primary ag-new-btn" onClick={() => openCreate()}>
             <Plus size={13} />
             <span>New agent</span>
           </Button>
@@ -329,10 +384,10 @@ function AgentsScreen() {
               <p>
                 {filter === 'quiet'
                   ? 'Every scheduled agent is checking in on time.'
-                  : 'No agents yet. Each agent gets its own token, so everything it writes carries its name.'}
+                  : 'No agents yet. An agent lives in a machine, with its own token, or in a chat app like Gemini. Everything it writes carries its name.'}
               </p>
               {filter === 'all' && isMobile && (
-                <Button className="pill pill-small pill-primary" onClick={openCreate}>
+                <Button className="pill pill-small pill-primary" onClick={() => openCreate()}>
                   <Plus size={13} />
                   <span>New agent</span>
                 </Button>
@@ -370,7 +425,7 @@ function AgentsScreen() {
                           </span>
                         </span>
                         <span className="ag-row-sub">
-                          {cadenceLabel(a.expected_interval_minutes)} ·{' '}
+                          {a.connected_app ?? cadenceLabel(a.expected_interval_minutes)} ·{' '}
                           {a.last_seen_at ? `last seen ${ago(a.last_seen_at)}` : 'never checked in'}
                         </span>
                       </span>
@@ -423,7 +478,9 @@ function AgentsScreen() {
               : `Rotate token for ${confirmState?.agent.name ?? ''}?`}
           </AlertDialogTitle>
           <AlertDialogDescription className="ag-dialog-desc">
-            {confirmState?.kind === 'revoke'
+            {confirmState?.kind === 'revoke' && confirmState.agent.connected_app
+              ? `${confirmState.agent.connected_app} is disconnected immediately. Entries it already wrote stay in Sidenote.`
+              : confirmState?.kind === 'revoke'
               ? 'Its token stops working immediately. Entries it already wrote stay in Sidenote.'
               : 'A new token is generated once and the current token stops working immediately.'}
           </AlertDialogDescription>
@@ -436,7 +493,11 @@ function AgentsScreen() {
               }
               onClick={handleConfirm}
             >
-              {confirmState?.kind === 'revoke' ? 'Revoke agent' : 'Generate new token'}
+              {confirmState?.kind === 'revoke'
+                ? confirmState.agent.connected_app
+                  ? 'Disconnect and revoke'
+                  : 'Revoke agent'
+                : 'Generate new token'}
             </AlertDialogClose>
           </div>
         </AlertDialogContent>
@@ -498,8 +559,8 @@ function AgentInspector({
         </div>
         {agent.connected_app && (
           <div className="ag-kv">
-            <dt>Connected</dt>
-            <dd>Through {agent.connected_app}</dd>
+            <dt>Lives in</dt>
+            <dd dir="auto">{agent.connected_app}</dd>
           </div>
         )}
         <div className="ag-kv">
@@ -525,6 +586,7 @@ function AgentInspector({
           setColor={setColor}
           interval={interval}
           setInterval={setInterval}
+          cadence={!agent.connected_app}
         />
         {dirty && (
           <div className="ag-pane-actions reveal">
@@ -550,11 +612,13 @@ function AgentInspector({
       <div className="ag-danger-zone">
         <span className="ag-eyebrow">Credentials</span>
         <div className="ag-cred-actions">
-          <Button className="pill pill-small" onClick={onAskRotate}>
-            Rotate token
-          </Button>
+          {!agent.connected_app && (
+            <Button className="pill pill-small" onClick={onAskRotate}>
+              Rotate token
+            </Button>
+          )}
           <Button className="pill pill-quiet pill-small pill-danger" onClick={onAskRevoke}>
-            Revoke
+            {agent.connected_app ? 'Disconnect and revoke' : 'Revoke'}
           </Button>
         </div>
       </div>
@@ -629,7 +693,9 @@ function AgentFormFields({
   setInterval,
   error,
   autoFocus,
+  cadence = true,
 }: {
+  cadence?: boolean
   name: string
   setName: (v: string) => void
   color: string
@@ -683,32 +749,85 @@ function AgentFormFields({
         </div>
       </div>
 
-      <Field className="ag-field">
-        <FieldLabel className="ag-field-label">Expected cadence</FieldLabel>
-        <Select
-          items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
-          value={selectedCadenceValue}
-          onValueChange={(next) => {
-            const match = cadenceItems.find((o) => o.value === next)
-            setInterval(match ? match.minutes : null)
-          }}
-          presentation="auto"
-        >
-          <SelectTrigger className="ag-select-trigger">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
-            {cadenceItems.map((o) => (
-              <SelectItem key={o.value} value={o.value} className="ag-select-item">
-                <span>{o.label}</span>
-                <SelectItemIndicator className="ag-select-check">
-                  <Check size={12} />
-                </SelectItemIndicator>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      {cadence && (
+        <Field className="ag-field">
+          <FieldLabel className="ag-field-label">Expected cadence</FieldLabel>
+          <Select
+            items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
+            value={selectedCadenceValue}
+            onValueChange={(next) => {
+              const match = cadenceItems.find((o) => o.value === next)
+              setInterval(match ? match.minutes : null)
+            }}
+            presentation="auto"
+          >
+            <SelectTrigger className="ag-select-trigger">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+              {cadenceItems.map((o) => (
+                <SelectItem key={o.value} value={o.value} className="ag-select-item">
+                  <span>{o.label}</span>
+                  <SelectItemIndicator className="ag-select-check">
+                    <Check size={12} />
+                  </SelectItemIndicator>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+    </div>
+  )
+}
+
+const CHAT_APPS = [
+  { name: 'Gemini', where: 'Add a custom connector in the Gemini app’s settings.' },
+  { name: 'ChatGPT', where: 'Add a connector in settings, with developer mode on.' },
+  { name: 'Claude', where: 'Add a custom connector in claude.ai’s settings.' },
+]
+
+function ChatConnect() {
+  const url = `${window.location.origin}/mcp`
+  const [copied, setCopied] = useState(false)
+  const toast = useToast()
+
+  return (
+    <div className="ag-form-stack ag-chat">
+      <p className="ag-pane-lede">
+        A chat app like Gemini connects itself over MCP. You approve it in Sidenote, it becomes an agent here, and it
+        files what you ask it to in the chat.
+      </p>
+      <div className="ag-field">
+        <span className="ag-field-label">Connector URL</span>
+        <div className="ag-chat-url">
+          <code className="ag-token-code">{url}</code>
+          <Button
+            className="pill pill-small pill-primary"
+            onClick={() =>
+              navigator.clipboard.writeText(url).then(
+                () => setCopied(true),
+                () => toast({ message: 'Clipboard copy failed — copy the URL manually.' }),
+              )
+            }
+          >
+            {copied ? 'Copied' : 'Copy URL'}
+          </Button>
+        </div>
+      </div>
+      <ol className="ag-chat-steps">
+        <li>Paste the URL as a custom connector in the chat app.</li>
+        <li>It opens Sidenote to ask which agent it connects as. Keep the suggested name or pick an agent.</li>
+        <li>It shows up in this list. Revoking it disconnects the app.</li>
+      </ol>
+      <dl className="ag-kv-list ag-chat-apps">
+        {CHAT_APPS.map((app) => (
+          <div key={app.name} className="ag-kv">
+            <dt>{app.name}</dt>
+            <dd>{app.where}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
