@@ -1,5 +1,5 @@
 // Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
-// notification levels per device, my day's hours, the timezone, and sign out.
+// notification levels per device, my day's hours, the timezone, the app version, and sign out.
 
 import {
   AlertDialog,
@@ -35,6 +35,7 @@ import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../
 import { useDayHours, useSetDayHours } from '../lib/queries'
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
+import { buildTime, checkForUpdate, currentBuild, reloadApp, useUpdateStatus } from '../lib/update'
 import { Check, Close } from './Icons'
 import { useToast } from './Toast'
 
@@ -151,7 +152,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         <DrawerContent className="pf-margin" initialFocus="content">
           <header className="pf-margin-head">
             <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
-            <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, and session</DrawerDescription>
+            <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, version, and session</DrawerDescription>
             <DrawerClose className="icon-btn" aria-label="Close preferences">
               <Close size={15} />
             </DrawerClose>
@@ -234,6 +235,8 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                 <code className="pf-mono">{tz}</code>, synced from this device.
               </p>
             </section>
+
+            <Version open={open} />
           </div>
 
           <footer className="pf-margin-foot">
@@ -268,6 +271,59 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         </AlertDialogContent>
       </AlertDialog>
     </>
+  )
+}
+
+const BUILT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Which build this window runs, whether the server has a newer one, and a way to load it,
+ *  for when the "new version" toast went by unseen. */
+function Version({ open }: { open: boolean }) {
+  const status = useUpdateStatus()
+  const dev = import.meta.env.DEV
+
+  // Opening Preferences asks again, so what it shows is current.
+  useEffect(() => {
+    if (open && !dev) void checkForUpdate(true)
+  }, [open, dev])
+
+  const built = (build: string) => {
+    const t = buildTime(build)
+    return t ? BUILT.format(t) : build
+  }
+
+  let line: string
+  if (dev) line = 'Development build, reloads as you edit.'
+  else if (status.waiting)
+    line = status.latest ? `A newer version is ready, built ${built(status.latest)}.` : 'A newer version is ready.'
+  else if (status.checking && !status.checkedAt) line = 'Checking for a newer version…'
+  else if (status.failed) line = "Couldn't reach Sidenote to check for a newer version."
+  else if (status.checkedAt) line = `Up to date, checked ${ago(new Date(status.checkedAt).toISOString())}.`
+  else line = 'Not checked yet.'
+
+  return (
+    <section className="pf-margin-section">
+      <h3 className="pf-eyebrow">Version</h3>
+      <div className="pf-switch-row">
+        <span className="pf-switch-title">
+          Built <code className="pf-mono pf-build">{dev ? 'dev' : built(currentBuild)}</code>
+        </span>
+        {status.waiting ? (
+          <Button className="pill pill-small pill-primary" onClick={reloadApp}>
+            Reload
+          </Button>
+        ) : (
+          !dev && (
+            <Button className="pf-text-btn" disabled={status.checking} onClick={() => void checkForUpdate(true)}>
+              Check now
+            </Button>
+          )
+        )}
+      </div>
+      <p className="pf-desc" role="status" data-update={status.waiting ? 'ready' : undefined}>
+        {line}
+      </p>
+    </section>
   )
 }
 

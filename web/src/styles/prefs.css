@@ -102,6 +102,15 @@
   color: var(--color-text);
 }
 
+.pf-build {
+  margin-left: 6px;
+  color: var(--color-text-secondary);
+}
+
+.pf-desc[data-update='ready'] {
+  color: var(--color-accent);
+}
+
 .pf-switch-label {
   flex-shrink: 0;
   display: inline-flex;

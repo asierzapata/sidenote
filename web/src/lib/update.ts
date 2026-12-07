@@ -6,9 +6,10 @@
 // asks for /version.json when it comes back to the front, when the live stream reconnects
 // (a deploy restarts the server) and every 15 minutes. When the ids differ it reloads the
 // next time the window is out of sight, or at once if the user presses Reload in the toast.
-// It never reloads on its own while text is being written.
+// It never reloads on its own while text is being written. Preferences shows the same state
+// (useUpdateStatus), so a missed toast still leaves a way to check and reload by hand.
 
-import { useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
 import { useToast } from '../components/Toast'
 import { readBreakMode } from './breakFixtures'
@@ -28,8 +29,50 @@ let waiting = false
 let lastCheck = 0
 const listeners = new Set<() => void>()
 
+/** What Preferences shows: the build the server serves, and when that was last asked. */
+export type UpdateStatus = {
+  waiting: boolean
+  /** The build the server serves, once known. */
+  latest: string | null
+  checking: boolean
+  /** When the server last answered, ms since epoch; 0 if it hasn't yet. */
+  checkedAt: number
+  /** The last check failed (offline, mid-deploy). */
+  failed: boolean
+}
+
+let status: UpdateStatus = { waiting: false, latest: null, checking: false, checkedAt: 0, failed: false }
+const statusListeners = new Set<() => void>()
+
+function setStatus(patch: Partial<UpdateStatus>) {
+  status = { ...status, ...patch }
+  for (const listener of statusListeners) listener()
+}
+
 /** Whether a newer build is waiting to be loaded. */
 export const updateWaiting = () => waiting
+
+/** The update state, kept current while the component is mounted. */
+export function useUpdateStatus(): UpdateStatus {
+  return useSyncExternalStore(
+    (listener) => {
+      statusListeners.add(listener)
+      return () => statusListeners.delete(listener)
+    },
+    () => status,
+  )
+}
+
+/** When a build was made, read from its id (base-36 milliseconds, then a random suffix). */
+export function buildTime(build: string): Date | null {
+  const ms = parseInt(build.split('-')[0] ?? '', 36)
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms) : null
+}
+
+/** Loads the newer build now. */
+export function reloadApp() {
+  window.location.reload()
+}
 
 /** Asks the server which build it serves. Safe to call often. */
 export async function checkForUpdate(force = false): Promise<boolean> {
@@ -37,16 +80,17 @@ export async function checkForUpdate(force = false): Promise<boolean> {
   const now = Date.now()
   if (!force && now - lastCheck < MIN_GAP_MS) return waiting
   lastCheck = now
+  setStatus({ checking: true })
   try {
     const res = await fetch('/version.json', { cache: 'no-store' })
-    if (!res.ok) return false
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const { build } = (await res.json()) as { build?: string }
-    if (build && build !== currentBuild) {
-      waiting = true
-      for (const listener of listeners) listener()
-    }
+    if (build && build !== currentBuild) waiting = true
+    setStatus({ checking: false, failed: false, checkedAt: Date.now(), latest: build ?? null, waiting })
+    if (waiting) for (const listener of listeners) listener()
   } catch {
     // Offline or mid-deploy: the next trigger asks again.
+    setStatus({ checking: false, failed: true })
   }
   return waiting
 }
@@ -65,9 +109,7 @@ function writing(): boolean {
   return false
 }
 
-function reload() {
-  window.location.reload()
-}
+const reload = reloadApp
 
 /** Watches for a new build while signed in, and loads it when it won't interrupt. */
 export function useUpdateWatcher() {
