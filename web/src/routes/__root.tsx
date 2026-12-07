@@ -29,6 +29,7 @@ import { readBreakMode } from '../lib/breakFixtures'
 import { ago } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
+import { useUpdateWatcher } from '../lib/update'
 import { keys, useHome, useLabels } from '../lib/queries'
 import { ShellContext } from '../lib/shell'
 
@@ -82,6 +83,7 @@ function compactAgo(iso: string | null) {
 function SignedIn() {
   useTimezoneSync()
   useLiveUpdates()
+  useUpdateWatcher()
   const { data: home } = useHome()
   const { data: labels } = useLabels()
   const navigate = useNavigate()

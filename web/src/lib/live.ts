@@ -12,6 +12,7 @@ import { forgetKey, ownerKey } from './auth'
 import { clientId } from './client'
 import { readBreakMode } from './breakFixtures'
 import { keys } from './queries'
+import { checkForUpdate } from './update'
 
 type Topic = 'entries' | 'agents' | 'context' | 'labels' | 'settings' | 'push'
 
@@ -159,6 +160,8 @@ export function useLiveUpdates() {
             if (message.event === 'ready') {
               setConnected(true)
               backoff = 1_000
+              // A reconnect often means the server restarted, maybe with a new build.
+              checkForUpdate(true)
               client.invalidateQueries({ predicate: (q) => q.state.dataUpdatedAt < openedAt })
             } else if (message.event === 'resync') {
               client.invalidateQueries()

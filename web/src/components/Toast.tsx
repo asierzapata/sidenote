@@ -10,6 +10,12 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 interface ToastMessage {
   message: string
   undo?: () => void
+  /** Another button in place of Undo. */
+  action?: { label: string; onAction: () => void }
+  /** Shows a toast with this id once, updating it instead of stacking a copy. */
+  id?: string
+  /** In ms; `Infinity` keeps it until it's dismissed. */
+  duration?: number
 }
 
 const ToastContext = createContext<(t: ToastMessage) => void>(() => {})
@@ -23,7 +29,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const show = useCallback(
     (t: ToastMessage) => {
-      toaster(t.message, t.undo ? { action: { label: 'Undo', onAction: t.undo } } : undefined)
+      const action = t.action ?? (t.undo ? { label: 'Undo', onAction: t.undo } : undefined)
+      toaster(t.message, { action, id: t.id, duration: t.duration })
     },
     [toaster],
   )
