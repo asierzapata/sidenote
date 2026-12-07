@@ -36,8 +36,15 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
             .call(|conn| Ok((push::ensure_vapid(conn)?, push::list_subscriptions(conn)?)))
             .await?;
 
+        if subs.is_empty() {
+            // Nothing else would show this: the entries are marked pushed all the same.
+            let entry_ids: Vec<i64> = payloads.iter().map(|p| p.entry_id).collect();
+            tracing::warn!(?entry_ids, "urgent entries not pushed: no device has push notifications on");
+        }
+
         let mut gone_ids = Vec::new();
         for payload in &payloads {
+            let sent_before = pushes_sent;
             for sub in &subs {
                 if gone_ids.contains(&sub.id) {
                     continue;
@@ -50,6 +57,11 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
                         let _ = state.db.call(move |conn| push::mark_ok(conn, id, &ok_now)).await;
                     }
                     Delivery::Gone => {
+                        tracing::warn!(
+                            sub_id = sub.id,
+                            device = %sub.user_agent,
+                            "push subscription removed: the push service says it no longer exists"
+                        );
                         gone_ids.push(sub.id);
                         let id = sub.id;
                         let _ = state.db.call(move |conn| push::remove_gone(conn, id)).await;
@@ -58,6 +70,14 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
                         tracing::warn!(sub_id = sub.id, entry_id = payload.entry_id, %err, "web push failed");
                     }
                 }
+            }
+            if !subs.is_empty() {
+                tracing::info!(
+                    entry_id = payload.entry_id,
+                    delivered = pushes_sent - sent_before,
+                    devices = subs.len(),
+                    "urgent push sent"
+                );
             }
         }
     }

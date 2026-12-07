@@ -20,9 +20,11 @@ It takes about 15 seconds once Rust is compiled, and it prints one line per chec
 - `cargo-test`: the unit tests and the API tests in `tests/api.rs`.
 - `web-build`: `tsc --noEmit` and the Vite production build of `web/`.
 - `ui-sdk-roles`: `scripts/check-ui-sdk.sh`, which rejects hand-rolled ARIA widgets.
-- `cargo-build`, `seed`, `api-*`, `web-*`, `server-log`: it builds the binary with the new
+- `cargo-build`, `seed`, `push-e2e`, `api-*`, `web-*`, `server-log`: it builds the binary with the new
   `web/dist` embedded, starts it on a free port with a fresh database in a temp directory,
-  fills it with `scripts/seed.mjs` (which exercises agent creation and filing), then
+  fills it with `scripts/seed.mjs` (which exercises agent creation and filing), runs
+  `scripts/push-e2e.mjs` (urgent entries reach a fake push service, encrypted and signed
+  correctly, and dead subscriptions are dropped), then
   requests every main read endpoint as the owner, checks that a request without a key gets
   401, loads the app shell, a client-side route and a JS asset, and fails if the server
   logged an error or panic.

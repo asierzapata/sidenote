@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks the whole app after a change: Rust tests, the web build, the ui-sdk rule, and a
-# smoke test of the production binary (API and embedded web app) against a throwaway,
-# seeded database. Nothing touches ./data, .verify/ or your owner key.
+# smoke test of the production binary (API, web push and embedded web app) against a
+# throwaway, seeded database. Nothing touches ./data, .verify/ or your owner key.
 #
 #   scripts/verify.sh            # everything
 #   scripts/verify.sh --no-smoke # skip the running-server smoke test
@@ -73,6 +73,8 @@ elif [ "$smoke" = 1 ]; then
     failed+=("smoke")
   else
     run seed env SIDENOTE_URL="$base" SIDENOTE_OWNER_KEY="$key" node scripts/seed.mjs
+    # The real web-push path, against a local fake push service (see the script's header).
+    run push-e2e node --no-warnings scripts/push-e2e.mjs "$base" "$key" "$data/sidenote.db"
 
     # expect NAME STATUS PATH [GREP]: GET PATH as the owner, check the status and, if given,
     # that the body contains GREP.
