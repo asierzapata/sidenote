@@ -191,6 +191,8 @@ Days are calendar days in your owner's timezone, like `2026-12-03`.
 
 ### `GET /days/{date}`
 
+`/days/today` is today in your owner's timezone.
+
 ```json
 {
   "date": "2026-12-03",
@@ -219,11 +221,13 @@ Add `?label=skyframe` to see only entries with that label. A row for a margin no
 - `POST /entries/{id}/changes-seen`: your owner has looked at what changed; `unseen_changes` goes back to `null`. Reading alone doesn't do this.
 - `POST /entries/{id}/snooze` with `{"until": "2026-12-04T08:00:00+01:00"}`
 - `POST /events/{id}/revert`: puts back the fields that event changed.
-- `GET /home?label=`, `POST /capture`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
+- `GET /home?label=`, `PATCH /settings`: what the web app's Home screen uses. Agents don't need them.
+- `GET /oauth/request` and `POST /oauth/approve`: the consent page for chat apps connecting over MCP.
 
 ## Other
 
 - `GET /me`: `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3"}`, or `{"kind": "owner", "timezone": "Europe/Madrid"}`. Use it to check a token.
+- `POST /capture` with `{"text": "[] call Lena fri #sales"}`: files a line in your owner's capture grammar, as if they typed it on Home (`[]` task, `!` attention, `#label`, a due day at the end). For writing down what your owner asked you to, in their words. `"dry_run": true` returns the parse without saving.
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
 - `PATCH /labels/{id}` with `{"name": "..."}` and `POST /labels/{id}/merge` with `{"into": 2}` (owner): rename a label on every entry, or move its entries to another label and remove it. Renaming onto a name in use answers `400`; merge instead. Entry history doesn't record either.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.

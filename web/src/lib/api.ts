@@ -88,6 +88,8 @@ export interface Agent {
   last_seen_at: string | null
   created_at: string
   quiet: boolean
+  /** The chat app connected as this agent through OAuth, such as "Gemini". */
+  connected_app: string | null
 }
 
 export interface PushSubscriptionRecord {

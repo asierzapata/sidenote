@@ -65,7 +65,7 @@ fn client_ip(parts: &Parts, state: &AppState) -> IpAddr {
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
 }
 
-fn bearer(parts: &Parts) -> Option<&str> {
+pub(crate) fn bearer(parts: &Parts) -> Option<&str> {
     let value = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
     let key = value.strip_prefix("Bearer ")?.trim();
     (!key.is_empty()).then_some(key)
@@ -89,7 +89,11 @@ fn resolve(conn: &Connection, token_hash: &str, now: &str) -> Result<Option<(Act
     }
     let agent: Option<(i64, Option<i64>)> = conn
         .query_row(
-            "UPDATE agents SET last_seen_at = ?2 WHERE token_hash = ?1 AND revoked_at IS NULL
+            // Its own token, or the access token of a chat app connected as it (see oauth.rs).
+            "UPDATE agents SET last_seen_at = ?2
+             WHERE revoked_at IS NULL
+               AND (token_hash = ?1
+                    OR id = (SELECT agent_id FROM oauth_grants WHERE access_hash = ?1 AND access_expires_at > ?2))
              RETURNING id, quiet_entry_id",
             params![token_hash, now],
             |row| Ok((row.get(0)?, row.get(1)?)),

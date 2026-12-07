@@ -12,6 +12,8 @@ mod error;
 mod keys;
 pub mod live;
 pub mod markdown;
+mod mcp;
+mod oauth;
 pub mod push;
 pub mod scheduler;
 mod settings;
@@ -20,6 +22,7 @@ mod web;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::routing::{get, post};
 use axum::http::{HeaderName, HeaderValue, header};
 use tokio::sync::Notify;
 use tower_http::limit::RequestBodyLimitLayer;
@@ -61,12 +64,32 @@ impl AppState {
 }
 
 pub fn app(state: AppState) -> Router {
-    let api = api::router()
+    let api: Router = api::router()
         .layer(axum::middleware::from_fn_with_state(state.clone(), live::publish_writes))
         .layer(SetResponseHeaderLayer::overriding(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("no-store"),
-    ));
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+        .with_state(state.clone());
+
+    // What chat apps reach from their own servers or, for some clients, from a browser:
+    // the MCP endpoint, OAuth discovery, registration and tokens. Nothing here reads a
+    // cookie, so any origin may call it. The consent page is the web app's /oauth/authorize.
+    let cors = tower_http::cors::CorsLayer::new()
+        .allow_origin(tower_http::cors::Any)
+        .allow_methods(tower_http::cors::Any)
+        .allow_headers(tower_http::cors::Any)
+        .expose_headers([header::WWW_AUTHENTICATE, HeaderName::from_static("mcp-session-id")]);
+    let connect = Router::new()
+        .route("/.well-known/oauth-protected-resource", get(oauth::protected_resource))
+        .route("/.well-known/oauth-protected-resource/mcp", get(oauth::protected_resource))
+        .route("/.well-known/oauth-authorization-server", get(oauth::authorization_server))
+        .route("/.well-known/openid-configuration", get(oauth::authorization_server))
+        .route("/oauth/register", post(oauth::register))
+        .route("/oauth/token", post(oauth::token))
+        .with_state(state.clone())
+        .merge(mcp::router(api.clone()))
+        .layer(cors);
 
     let headers = [
         (header::CONTENT_SECURITY_POLICY, web::CSP),
@@ -77,9 +100,9 @@ pub fn app(state: AppState) -> Router {
     ];
 
     let mut router = Router::new()
-        .nest("/api/v1", api)
+        .nest_service("/api/v1", api)
+        .merge(connect)
         .fallback(web::serve)
-        .with_state(state)
         .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
         // The default span records method, path and version, never headers, so keys
         // can't reach the log.

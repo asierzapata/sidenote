@@ -31,6 +31,8 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **History.** Every change to an entry becomes an event with the actor, the action and the fields before and after. The timeline is these events. Revert applies an event's "before" as a new change by me.
 
+**Chat agents.** Agents that live in a chat (Gemini, ChatGPT, claude.ai) can't hold a token or run curl, so they connect to `/mcp` with OAuth. Approving one in the web app makes it one of my agents, and from then on it's like any other. See [mcp.md](mcp.md).
+
 **Context.** What I'm working on and thinking about, kept for my agents: my focus now, goals, projects (with health and a label), people, what's on my radar (worries, opportunities, open questions), the direction I want things to go, and how agents should work with me. Only I write it; every agent reads it on every run (`GET /context.md`) and uses it to decide what matters. Items go stale if I don't confirm them, and every change keeps a revision. The research and reasoning are in [context.md](context.md).
 
 **Observation.** What an agent has noticed about my work: a claim with its evidence, kept by key so it evolves in one place and each run that sees it again counts. Observations never reach the feed. They sit inside Context's sections under my own lines, every agent reads all of them, and I confirm, correct, dismiss or adopt them. See [observations.md](observations.md).
@@ -127,7 +129,7 @@ Open tabs stay current without a reload. The web app holds one server-sent event
 | Action | Me | Agent |
 |---|---|---|
 | Read entries, notes, history, days, search | yes | yes |
-| Create entries (note, task, report) | yes | yes |
+| Create entries (note, task, report), capture a line | yes | yes |
 | Edit any entry, set labels, due date, attention | yes | yes |
 | Complete or reopen tasks | yes | yes |
 | Write or edit margin notes | yes | no |
@@ -263,7 +265,7 @@ POST   /entries/:id/read | /unread | /dismiss | /changes-seen          owner
 GET    /events/:id                      → event + before_body_html + after_body_html
 POST   /entries/:id/snooze              { until }                       owner
 POST   /events/:id/revert                                             owner
-POST   /capture                         { text, dry_run?, labels? } → Entry, or the parse with tokens   owner
+POST   /capture                         { text, dry_run?, labels? } → Entry, or the parse with tokens
 GET    /home?label=                     → { date, feed[], tasks[], upcoming[], agents[] }   owner
 PATCH  /settings                        { timezone }                    owner
 GET    /days/:date?label=               → { happened[], due[], returning[] }
@@ -279,6 +281,9 @@ POST   /observations/:id/verdict                                      owner
 POST   /push/subscriptions   DELETE /push/subscriptions/:id            owner
 GET    /push/vapid-key                                                owner
 GET    /docs/filing.md   GET /docs/api.md                              no token
+GET    /oauth/request   POST /oauth/approve                           owner (chat app consent)
+
+Outside /api/v1: POST /mcp (agents), /.well-known/oauth-*, POST /oauth/register, POST /oauth/token. See mcp.md.
 ```
 
 Errors stay `{ "error": { "code", "message" } }`. 404 for anything that doesn't exist or is deleted.

@@ -62,6 +62,8 @@ pub fn router() -> Router<AppState> {
         .route("/observations", get(list_observations).post(post_observation))
         .route("/observations/{id}", axum::routing::delete(withdraw_observation))
         .route("/observations/{id}/verdict", post(observation_verdict))
+        .route("/oauth/request", get(crate::oauth::request))
+        .route("/oauth/approve", post(crate::oauth::approve))
         .route("/push/vapid-key", get(vapid_key))
         .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
         .route("/push/subscriptions/{id}", axum::routing::delete(delete_push_subscription))
@@ -260,7 +262,7 @@ struct CaptureInput {
     labels: Vec<String>,
 }
 
-async fn capture(Owner(caller): Owner, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
     let text = body(input.text)?;
     let dry_run = input.dry_run;
     let extra = labels(input.labels)?;
@@ -491,9 +493,16 @@ fn date(raw: &str) -> Result<chrono::NaiveDate, ApiError> {
     chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").or_else(|_| bad("dates look like 2026-12-03"))
 }
 
+/// `/days/today` is today in my timezone, for agents that don't know it.
 async fn day(caller: Caller, Path(raw): Path<String>, Query(f): Query<LabelFilter>) -> Result<Json<days::Day>, ApiError> {
-    let date = date(&raw)?;
-    let day = caller.call(move |conn, _, now| days::day(conn, now, settings::clock(conn)?, date, f.label.as_deref())).await?;
+    let date = if raw == "today" { None } else { Some(date(&raw)?) };
+    let day = caller
+        .call(move |conn, _, now| {
+            let clock = settings::clock(conn)?;
+            let date = date.unwrap_or_else(|| settings::local_date(now, clock.tz));
+            days::day(conn, now, clock, date, f.label.as_deref())
+        })
+        .await?;
     Ok(Json(day))
 }
 
@@ -564,7 +573,7 @@ async fn merge_label(
 
 const RESERVED_NAMES: [&str; 4] = ["owner", "system", "sidenote", "you"];
 
-fn agent_name(raw: String) -> Result<String, ApiError> {
+pub(crate) fn agent_name(raw: String) -> Result<String, ApiError> {
     let name = raw.trim().to_string();
     if !is_slug(&name, 32) || RESERVED_NAMES.contains(&name.as_str()) {
         return bad("an agent name must be 1 to 32 characters of a-z, 0-9, - and _, and not owner, system, sidenote or you");
@@ -604,9 +613,7 @@ struct AgentInput {
 /// The prompt I paste into an agent to set it up: where Sidenote is, its token, the filing
 /// guide and the API reference, all in one message. Built here so every client hands out the same text.
 fn setup_instructions(headers: &HeaderMap, name: &str, token: &str) -> String {
-    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-    // Behind the tunnel the request carries the public host and scheme.
-    let url = format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("host").unwrap_or("localhost"));
+    let url = crate::oauth::base_url(headers);
     let setup = include_str!("../docs/agents/setup.md").replace("{{url}}", &url).replace("{{token}}", token).replace("{{name}}", name);
     // Self-contained: the agent never has to fetch the guides to follow them.
     [setup.as_str(), include_str!("../docs/agents/filing.md"), "\n---\n\n", include_str!("../docs/agents/api.md")].concat()

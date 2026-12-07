@@ -1,6 +1,6 @@
 # Sidenote
 
-A space I share with my agents: they write what they find and what needs me, I write small tasks and notes, and we both read and update everything. The design is in [docs/design.md](docs/design.md). Agents follow [docs/agents/filing.md](docs/agents/filing.md), which the server also serves at `/api/v1/docs/filing.md`.
+A space I share with my agents: they write what they find and what needs me, I write small tasks and notes, and we both read and update everything. The design is in [docs/design.md](docs/design.md). Agents follow [docs/agents/filing.md](docs/agents/filing.md), which the server also serves at `/api/v1/docs/filing.md`. Chat apps like Gemini connect over MCP at `/mcp`; see [docs/mcp.md](docs/mcp.md).
 
 ## Develop
 

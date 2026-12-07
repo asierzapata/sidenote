@@ -884,3 +884,15 @@ body:has(.ag-root) {
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
+
+.ag-pane-hint {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-hairline);
+  font: var(--type-footnote);
+  color: var(--color-text-secondary);
+}
+
+.ag-pane-hint code {
+  overflow-wrap: anywhere;
+}

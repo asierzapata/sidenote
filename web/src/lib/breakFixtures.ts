@@ -20,6 +20,7 @@ const WORST_AGENTS: Agent[] = [
     last_seen_at: new Date(Date.now() - 420 * 60_000).toISOString(),
     created_at: '2025-01-01T00:00:00Z',
     quiet: true,
+    connected_app: "Enterprise Gemini for Workspace (Reconciler pilot)",
   },
   {
     id: 2,
@@ -29,6 +30,7 @@ const WORST_AGENTS: Agent[] = [
     last_seen_at: new Date(Date.now() - 10_000).toISOString(),
     created_at: '2025-01-01T00:00:00Z',
     quiet: false,
+    connected_app: null,
   },
   {
     id: 3,
@@ -38,6 +40,7 @@ const WORST_AGENTS: Agent[] = [
     last_seen_at: null,
     created_at: '2025-01-01T00:00:00Z',
     quiet: true,
+    connected_app: null,
   },
   {
     id: 4,
@@ -47,6 +50,7 @@ const WORST_AGENTS: Agent[] = [
     last_seen_at: '2025-01-01T08:15:00Z',
     created_at: '2024-06-12T10:00:00Z',
     quiet: true,
+    connected_app: null,
   },
   {
     id: 5,
@@ -56,6 +60,7 @@ const WORST_AGENTS: Agent[] = [
     last_seen_at: new Date(Date.now() - 25 * 60_000).toISOString(),
     created_at: '2026-01-05T14:30:00Z',
     quiet: false,
+    connected_app: null,
   },
 ]
 

@@ -195,7 +195,8 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         (Method::GET, "/home".into(), None),
         (Method::GET, "/search?deleted=true".into(), None),
         (Method::GET, "/live".into(), None),
-        (Method::POST, "/capture".into(), Some(json!({ "text": "x" }))),
+        (Method::GET, "/oauth/request?client_id=x".into(), None),
+        (Method::POST, "/oauth/approve".into(), Some(json!({ "name": "x" }))),
         (Method::PATCH, "/settings".into(), Some(json!({ "timezone": "Europe/Madrid" }))),
         (Method::GET, "/agents".into(), None),
         (Method::POST, "/agents".into(), Some(json!({ "name": "sneaky" }))),
@@ -942,6 +943,12 @@ async fn capture_reads_the_grammar_in_my_timezone() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "nothing left for a title");
     let (status, _) = h.call(Method::PATCH, "/settings", Some(&h.owner.clone()), Some(json!({ "timezone": "Mars/Olympus" }))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // A chat agent captures what I asked it to jot down: same grammar, its own name and level.
+    let token = h.agent("gemini").await;
+    let entry = h.ok(Method::POST, "/capture", &token, Some(json!({ "text": "! [] book flights fri" }))).await;
+    assert_eq!((entry["author"]["name"].clone(), entry["due_on"].clone()), (json!("gemini"), json!("2026-12-04")));
+    assert_eq!((entry["agent_attention"].clone(), entry["owner_attention"].clone()), (json!("normal"), json!("none")));
 }
 
 #[tokio::test]
@@ -1262,7 +1269,10 @@ async fn a_day_ahead_shows_what_is_due_and_what_comes_back() {
     let day = h.ok(Method::GET, "/days/2026-12-05", &owner, None).await;
     assert_eq!(day["returning"], json!([]));
 
-    for bad in ["/days/2026-13-01", "/days/today", "/calendar?month=2026-13", "/calendar?month=dec"] {
+    let today = h.ok(Method::GET, "/days/today", &owner, None).await;
+    assert_eq!(today["date"], "2026-12-05", "today is a day in my timezone");
+
+    for bad in ["/days/2026-13-01", "/days/yesterday", "/calendar?month=2026-13", "/calendar?month=dec"] {
         assert_eq!(h.call(Method::GET, bad, Some(&owner), None).await.0, StatusCode::BAD_REQUEST, "{bad}");
     }
 }

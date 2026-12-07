@@ -1,13 +1,21 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { ApiError, checkKey } from '../lib/api'
 import { saveKey } from '../lib/auth'
 
-export const Route = createFileRoute('/key')({ component: KeyScreen })
+export const Route = createFileRoute('/key')({
+  validateSearch: (search: Record<string, unknown>): { next?: string } =>
+    typeof search.next === 'string' && search.next.startsWith('/') && !search.next.startsWith('//')
+      ? { next: search.next }
+      : {},
+  component: KeyScreen,
+})
 
 function KeyScreen() {
   const navigate = useNavigate()
+  const router = useRouter()
+  const { next } = Route.useSearch()
   const [key, setKey] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
@@ -25,7 +33,8 @@ function KeyScreen() {
         return
       }
       saveKey(trimmed)
-      navigate({ to: '/' })
+      if (next) router.history.push(next)
+      else navigate({ to: '/' })
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError("That key doesn't open Sidenote.")
       else setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -38,7 +47,9 @@ function KeyScreen() {
     <main className="key-screen">
       <form onSubmit={submit} className="key-form">
         <h1 className="key-title">Sidenote</h1>
-        <p className="key-lede">Sign in with your owner key.</p>
+        <p className="key-lede">
+          {next ? 'Sign in with your owner key to connect a chat app.' : 'Sign in with your owner key.'}
+        </p>
         <label className="field">
           <span className="field-label">Owner key</span>
           <input

@@ -113,6 +113,9 @@ elif [ "$smoke" = 1 ]; then
     agent=$(curl -s -H "Authorization: Bearer $key" "$base/api/v1/agents" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
     [ -n "$agent" ] && expect api-scorecard 200 "/api/v1/agents/$agent/scorecard" '"filed"'
     expect api-docs            200 /api/v1/docs/api.md
+    expect oauth-resource      200 /.well-known/oauth-protected-resource/mcp '"authorization_servers"'
+    expect oauth-server        200 /.well-known/oauth-authorization-server '"token_endpoint"'
+    expect web-consent-route   200 "/oauth/authorize?client_id=x" '<div id="root">'
     expect api-context         200 /api/v1/context '"section"'
     expect api-context-md      200 /api/v1/context.md '## Working with me'
     expect api-context-preview 200 /api/v1/context/preview '"html"'

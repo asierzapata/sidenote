@@ -36,7 +36,11 @@ import { ShellContext } from '../lib/shell'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: ({ location }) => {
-    if (!ownerKey() && location.pathname !== '/key') throw redirect({ to: '/key' })
+    if (!ownerKey() && location.pathname !== '/key') {
+      // Signing in from a chat app's connect link comes back to the consent page.
+      const next = location.pathname === '/oauth/authorize' ? location.href : undefined
+      throw redirect({ to: '/key', search: next ? { next } : {} })
+    }
   },
   component: Layout,
 })
@@ -44,14 +48,16 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 function Layout() {
   const key = useOwnerKey()
   const navigate = useNavigate()
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const bare = path === '/oauth/authorize'
 
   useEffect(() => {
-    if (!key) navigate({ to: '/key' })
-  }, [key, navigate])
+    if (!key && path !== '/key') navigate({ to: '/key' })
+  }, [key, path, navigate])
 
   return (
     <ToastProvider>
-      <div className="app">{key ? <SignedIn /> : <Outlet />}</div>
+      <div className="app">{key && !bare ? <SignedIn /> : <Outlet />}</div>
     </ToastProvider>
   )
 }

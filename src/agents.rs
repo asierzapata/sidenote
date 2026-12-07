@@ -19,13 +19,17 @@ pub struct Agent {
     pub created_at: String,
     /// Has gone longer than its expected interval without a request.
     pub quiet: bool,
+    /// The chat app connected as this agent through OAuth, if any (the latest one).
+    pub connected_app: Option<String>,
 }
 
 /// `?1` is now. An agent that has never been seen counts from when it was created.
 const SELECT: &str = "SELECT id, name, color, expected_interval_minutes, last_seen_at, created_at,
         expected_interval_minutes IS NOT NULL
         AND strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_seen_at, created_at),
-                     '+' || expected_interval_minutes || ' minutes') < ?1
+                     '+' || expected_interval_minutes || ' minutes') < ?1,
+        (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id
+         WHERE g.agent_id = agents.id ORDER BY g.id DESC LIMIT 1)
     FROM agents";
 
 fn from_row(row: &Row) -> rusqlite::Result<Agent> {
@@ -37,10 +41,11 @@ fn from_row(row: &Row) -> rusqlite::Result<Agent> {
         last_seen_at: row.get(4)?,
         created_at: row.get(5)?,
         quiet: row.get(6)?,
+        connected_app: row.get(7)?,
     })
 }
 
-fn get(conn: &Connection, now: &str, id: i64) -> Result<Agent, ApiError> {
+pub(crate) fn get(conn: &Connection, now: &str, id: i64) -> Result<Agent, ApiError> {
     conn.query_row(&format!("{SELECT} WHERE id = ?2 AND revoked_at IS NULL"), params![now, id], from_row)
         .optional()?
         .ok_or(ApiError::NotFound)
@@ -135,6 +140,8 @@ pub fn rotate(conn: &Connection, id: i64) -> Result<(String, String), ApiError> 
         )
         .optional()?
         .ok_or(ApiError::NotFound)?;
+    // New credentials all round: a chat app connected as this agent has to connect again.
+    conn.execute("DELETE FROM oauth_grants WHERE agent_id = ?1", params![id])?;
     Ok((name, token))
 }
 
@@ -144,6 +151,7 @@ pub fn revoke(conn: &Connection, now: &str, id: i64) -> Result<(), ApiError> {
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
+    conn.execute("DELETE FROM oauth_grants WHERE agent_id = ?1", params![id])?;
     Ok(())
 }
 

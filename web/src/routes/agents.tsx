@@ -224,6 +224,10 @@ function AgentsScreen() {
         Each agent gets its own token. It can read everything here and write when it has something for you.
         Nothing here talks back.
       </p>
+      <p className="ag-pane-hint">
+        Chat apps like Gemini, ChatGPT or Claude connect on their own: add{' '}
+        <code>{window.location.origin}/mcp</code> as a custom connector there, and approve it here when it asks.
+      </p>
       <AgentFormFields
         autoFocus={!isMobile && creating}
         name={newName}
@@ -492,6 +496,12 @@ function AgentInspector({
           <dt>Last seen</dt>
           <dd className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</dd>
         </div>
+        {agent.connected_app && (
+          <div className="ag-kv">
+            <dt>Connected</dt>
+            <dd>Through {agent.connected_app}</dd>
+          </div>
+        )}
         <div className="ag-kv">
           <dt>Created</dt>
           <dd className="ag-mono">{when(agent.created_at)}</dd>

@@ -137,7 +137,8 @@ fn topics_for(path: &str) -> Option<(Vec<Topic>, Option<i64>)> {
         "capture" | "events" => vec![Topic::Entries],
         "entries" => return Some((vec![Topic::Entries], second.and_then(|s| s.parse().ok()))),
         "labels" => vec![Topic::Labels],
-        "agents" => vec![Topic::Agents],
+        // Approving a chat app can create an agent.
+        "agents" | "oauth" => vec![Topic::Agents],
         "context" | "observations" => vec![Topic::Context],
         "settings" => vec![Topic::Settings],
         "push" => vec![Topic::Push],
