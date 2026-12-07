@@ -269,12 +269,16 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const mainRef = useRef<HTMLElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
-  // On open, and again when an agent edits it while it's open (the next refetch shows it).
+  // Read on open, and again when an agent edits it while it's open (the next refetch shows
+  // it). Only once per opening: "Mark unread" here must stick until I come back to it.
+  const readOnOpen = useRef<number | null>(null)
   useEffect(() => {
-    const unreadAgentEntry = entry.author.kind !== 'owner' && (!entry.read_at || entry.edited_since_read)
-    if (unreadAgentEntry && !action.isPending) action.mutate({ kind: 'read', id: entry.id })
+    const opening = readOnOpen.current !== entry.id
+    readOnOpen.current = entry.id
+    const unread = (opening && !entry.read_at) || entry.edited_since_read
+    if (unread && !action.isPending) action.mutate({ kind: 'read', id: entry.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry.id, entry.read_at, entry.edited_since_read])
+  }, [entry.id, entry.edited_since_read])
 
   // Unseen changes that go away (seen elsewhere, or reverted) take their view with them.
   useEffect(() => {
@@ -552,10 +556,10 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             presentation="auto"
             onAction={(val) => {
               if (val === 'dismiss') attention.dismiss(entry)
-              if (val === 'unread') {
+              if (val === 'unread' || val === 'read') {
                 action.mutate(
-                  { kind: 'unread', id: entry.id },
-                  { onSuccess: () => toast({ message: 'Marked unread' }) },
+                  { kind: val, id: entry.id },
+                  { onSuccess: () => toast({ message: val === 'read' ? 'Marked read' : 'Marked unread' }) },
                 )
               }
               if (val === 'delete') handleDelete()
@@ -595,17 +599,13 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   <span>Dismiss</span>
                 </MenuItem>
               )}
-              {entry.author.kind !== 'owner' && entry.read_at && (
-                <>
-                  <MenuItem value="unread" className="en-menu-item">
-                    <MenuItemIcon>
-                      <MailUnreadIcon size={14} />
-                    </MenuItemIcon>
-                    <span>Mark unread</span>
-                  </MenuItem>
-                  <MenuSeparator className="en-menu-sep" />
-                </>
-              )}
+              <MenuItem value={entry.read_at ? 'unread' : 'read'} className="en-menu-item">
+                <MenuItemIcon>
+                  <MailUnreadIcon size={14} />
+                </MenuItemIcon>
+                <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
+              </MenuItem>
+              <MenuSeparator className="en-menu-sep" />
               <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
                 <MenuItemIcon>
                   <TrashIcon size={14} />

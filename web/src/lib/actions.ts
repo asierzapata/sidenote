@@ -28,6 +28,19 @@ export function useAttention() {
         },
       )
     },
+    setRead(entry: Entry, read: boolean) {
+      action.mutate(
+        { kind: read ? 'read' : 'unread', id: entry.id },
+        {
+          onSuccess: () =>
+            toast({
+              message: read ? 'Marked read' : 'Marked unread',
+              undo: () => action.mutate({ kind: read ? 'unread' : 'read', id: entry.id }),
+            }),
+          onError: fail,
+        },
+      )
+    },
     dismiss(entry: Entry) {
       action.mutate(
         { kind: 'dismiss', id: entry.id },

@@ -134,6 +134,12 @@ function HomeScreen() {
           e.preventDefault()
           attention.dismiss(entry)
         }
+      } else if (e.key === 'u' && clampedFocus >= 0) {
+        const entry = feed[clampedFocus]
+        if (entry) {
+          e.preventDefault()
+          attention.setRead(entry, !entry.read_at)
+        }
       } else if (e.key === 's' && clampedFocus >= 0) {
         const entry = feed[clampedFocus]
         if (entry?.asking) {
@@ -197,7 +203,7 @@ function HomeScreen() {
           {feed.length > 0 && (
             <span className="lg-keys-hint" aria-hidden="true">
               <kbd>J</kbd>
-              <kbd>K</kbd> move · <kbd>S</kbd> snooze · <kbd>D</kbd> dismiss
+              <kbd>K</kbd> move · <kbd>U</kbd> unread · <kbd>S</kbd> snooze · <kbd>D</kbd> dismiss
             </span>
           )}
           {asking.length > 0 && (

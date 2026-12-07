@@ -591,12 +591,15 @@ async fn the_entry_asks_at_the_higher_of_my_level_and_the_agents() {
 // ---------------------------------------------------------------------------------------
 
 #[tokio::test]
-async fn what_i_write_is_read_and_cannot_be_marked_unread() {
+async fn what_i_write_starts_read_and_i_can_mark_it_unread() {
     let h = Harness::new();
     let (_, note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Idea" })).await;
     assert!(note["read_at"].is_string());
-    let (status, _) = h.call(Method::POST, &format!("/entries/{}/unread", id(&note)), Some(&h.owner.clone()), None).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let unread = h.ok(Method::POST, &format!("/entries/{}/unread", id(&note)), &h.owner, None).await;
+    assert_eq!(unread["read_at"], Value::Null, "I can keep my own note in front of me");
+    let read = h.ok(Method::POST, &format!("/entries/{}/read", id(&note)), &h.owner, None).await;
+    assert!(read["read_at"].is_string());
+    assert_eq!(h.actions(id(&note)).await, ["created"], "reading is not history");
 }
 
 #[tokio::test]

@@ -734,9 +734,6 @@ pub fn add_note(conn: &mut Connection, now: &str, parent_id: i64, body: String) 
 pub fn set_read(conn: &mut Connection, now: &str, id: i64, read: bool) -> Result<Entry, ApiError> {
     let tx = immediate(conn)?;
     let current = load_live(&tx, id)?;
-    if !read && matches!(current.author, Author::Owner) {
-        return Err(ApiError::BadRequest("your own entries are always read".into()));
-    }
     let seen = if read { seen_after_reading(&tx, id, &current.state, now)? } else { current.state.changes_seen_at.clone() };
     write(&tx, id, Writer::Owner, now, false, None, |old| {
         Ok(State { read_at: read.then(|| now.to_string()), changes_seen_at: seen, ..old.clone() })
