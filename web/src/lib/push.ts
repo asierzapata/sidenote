@@ -1,5 +1,5 @@
 // Browser Web Push helpers: service worker registration, VAPID key conversion, and
-// subscribing or unsubscribing this device against /api/v1/push/*.
+// subscribing this device against /api/v1/push/*.
 
 import { api, type PushSubscriptionRecord } from './api'
 
@@ -80,17 +80,6 @@ export async function enablePushOnThisDevice(): Promise<PushSubscriptionRecord> 
     auth,
     user_agent: deviceLabel(),
   })
-}
-
-export async function disablePushOnThisDevice(serverId?: number): Promise<void> {
-  if ('serviceWorker' in navigator) {
-    const reg = await navigator.serviceWorker.getRegistration('/sw.js')
-    const sub = await reg?.pushManager.getSubscription()
-    if (sub) await sub.unsubscribe().catch(() => {})
-  }
-  if (serverId !== undefined) {
-    await api<void>('DELETE', `/push/subscriptions/${serverId}`)
-  }
 }
 
 function deviceLabel(): string {

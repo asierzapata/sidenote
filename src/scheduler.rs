@@ -1,4 +1,4 @@
-//! Background scheduler: settles ended snoozes, sends due urgent web pushes, and files
+//! Background scheduler: settles ended snoozes, sends due web pushes, and files
 //! (or clears) quiet-agent system notes. Every step is idempotent. Whatever a pass changes
 //! is published to open tabs (see `live`).
 
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::AppState;
 use crate::db::stamp;
-use crate::entries;
+use crate::entries::{self, Level};
 use crate::error::ApiError;
 use crate::live::{Change, Topic};
 use crate::push::{self, Delivery};
@@ -22,7 +22,7 @@ pub struct TickReport {
     pub quiet_cleared: usize,
 }
 
-/// Runs one full scheduler pass: claim & send due urgent pushes, then sync quiet agents.
+/// Runs one full scheduler pass: claim & send due pushes, then sync quiet agents.
 /// Safe to call concurrently or repeatedly at the same instant.
 pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
     let now = stamp(state.clock.now());
@@ -36,16 +36,24 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
             .call(|conn| Ok((push::ensure_vapid(conn)?, push::list_subscriptions(conn)?)))
             .await?;
 
-        if subs.is_empty() {
-            // Nothing else would show this: the entries are marked pushed all the same.
-            let entry_ids: Vec<i64> = payloads.iter().map(|p| p.entry_id).collect();
-            tracing::warn!(?entry_ids, "urgent entries not pushed: no device has push notifications on");
-        }
-
         let mut gone_ids = Vec::new();
         for payload in &payloads {
+            // Each device takes only the levels it chose. A surfacing no device takes is still
+            // claimed: switching a device to All later doesn't replay old entries.
+            let targets: Vec<_> = subs.iter().filter(|sub| sub.level.takes(payload.level)).collect();
+            if targets.is_empty() {
+                if payload.level == Level::Urgent {
+                    // Nothing else would show this: the entry is marked pushed all the same.
+                    tracing::warn!(
+                        entry_id = payload.entry_id,
+                        devices = subs.len(),
+                        "urgent entry not pushed: no device takes urgent pushes"
+                    );
+                }
+                continue;
+            }
             let sent_before = pushes_sent;
-            for sub in &subs {
+            for sub in targets {
                 if gone_ids.contains(&sub.id) {
                     continue;
                 }
@@ -71,14 +79,13 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
                     }
                 }
             }
-            if !subs.is_empty() {
-                tracing::info!(
-                    entry_id = payload.entry_id,
-                    delivered = pushes_sent - sent_before,
-                    devices = subs.len(),
-                    "urgent push sent"
-                );
-            }
+            tracing::info!(
+                entry_id = payload.entry_id,
+                level = payload.level.as_str(),
+                delivered = pushes_sent - sent_before,
+                devices = subs.len(),
+                "push sent"
+            );
         }
     }
 
@@ -103,7 +110,7 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
 }
 
 /// Spawns the single background scheduler task. Runs every minute, and also immediately
-/// whenever `state.wake_scheduler()` is called (e.g. an urgent entry is filed or re-raised,
+/// whenever `state.wake_scheduler()` is called (e.g. an entry starts asking,
 /// or a quiet agent checks back in).
 pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {

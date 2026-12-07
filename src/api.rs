@@ -64,7 +64,7 @@ pub fn router() -> Router<AppState> {
         .route("/observations/{id}/verdict", post(observation_verdict))
         .route("/push/vapid-key", get(vapid_key))
         .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
-        .route("/push/subscriptions/{id}", axum::routing::delete(delete_push_subscription))
+        .route("/push/subscriptions/{id}", axum::routing::patch(patch_push_subscription).delete(delete_push_subscription))
         .route("/docs/filing.md", get(|| markdown_doc(include_str!("../docs/agents/filing.md"))))
         .route("/docs/api.md", get(|| markdown_doc(include_str!("../docs/agents/api.md"))))
         .fallback(|| async { ApiError::NotFound })
@@ -318,7 +318,8 @@ async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<i
     let reraise = input.reraise;
     let (entry, created) =
         caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, key, reraise)).await?;
-    if entry.asking && entry.attention == Level::Urgent {
+    // Whether it pushes, and to which devices, is the scheduler's call: wake it for anything asking.
+    if entry.asking {
         caller.wake_scheduler();
     }
     let mut res = (if created { StatusCode::CREATED } else { StatusCode::OK }, Json(&entry)).into_response();
@@ -422,7 +423,8 @@ async fn patch_entry(caller: Caller, Path(id): Path<i64>, Body(input): Body<Patc
         reraise: input.reraise,
     };
     let entry = caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?;
-    if entry.asking && entry.attention == Level::Urgent {
+    // Whether it pushes, and to which devices, is the scheduler's call: wake it for anything asking.
+    if entry.asking {
         caller.wake_scheduler();
     }
     Ok(Json(entry))
@@ -977,6 +979,20 @@ async fn create_push_subscription(
         })
         .await?;
     Ok((StatusCode::CREATED, Json(sub)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PushSubscriptionPatch {
+    level: push::DeviceLevel,
+}
+
+async fn patch_push_subscription(
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+    Body(input): Body<PushSubscriptionPatch>,
+) -> Result<Json<push::Subscription>, ApiError> {
+    Ok(Json(caller.call(move |conn, _, _| push::set_level(conn, id, input.level)).await?))
 }
 
 async fn delete_push_subscription(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {

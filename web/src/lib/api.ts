@@ -90,10 +90,14 @@ export interface Agent {
   quiet: boolean
 }
 
+/** Which pushes a device takes: nothing, urgent entries only, or everything an agent files that asks. */
+export type PushLevel = 'off' | 'urgent' | 'all'
+
 export interface PushSubscriptionRecord {
   id: number
   endpoint: string
   user_agent: string
+  level: PushLevel
   created_at: string
   last_ok_at: string | null
 }

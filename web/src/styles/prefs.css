@@ -424,3 +424,14 @@
     padding-left: 16px;
   }
 }
+
+/* Notifications: this device's level, Off | Urgent | All, with what it means below */
+.pf-level {
+  display: grid;
+  gap: 6px;
+}
+
+.pf-level .pf-switch-row {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
