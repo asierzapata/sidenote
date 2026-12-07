@@ -1,5 +1,5 @@
 /*
- * Sidenote Base Styles — Tactile Premium Paper ("Cotton Rag" / "Warm Charcoal")
+ * Sidenote Base Styles — Pure Editorial (ported from Darkframe)
  */
 
 *,
@@ -38,20 +38,6 @@ body {
   font: var(--type-callout);
   letter-spacing: var(--type-callout-tracking);
   -webkit-font-smoothing: antialiased;
-}
-
-/* Whisper-subtle cotton paper tooth across the viewport (CSP-safe static SVG) */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  pointer-events: none;
-  background-image: url('/paper-grain.svg');
-  background-repeat: repeat;
-  background-size: 240px 240px;
-  opacity: var(--grain-opacity);
-  mix-blend-mode: var(--grain-blend);
 }
 
 a {
@@ -161,8 +147,9 @@ code {
 }
 
 .wordmark {
-  font: 600 20px/24px var(--font-serif);
-  letter-spacing: -0.35px;
+  font: var(--type-wordmark);
+  letter-spacing: var(--type-wordmark-tracking);
+  text-transform: uppercase;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -245,27 +232,30 @@ code {
 .pill {
   height: 32px;
   padding: 0 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--color-hairline-strong);
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   color: var(--color-text);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
+  letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
   text-decoration: none;
-  box-shadow: var(--shadow-slip);
+  box-shadow: none;
   transition:
     transform var(--motion-press) var(--ease-out),
     background var(--motion-fast) ease,
-    border-color var(--motion-fast) ease;
+    border-color var(--motion-fast) ease,
+    opacity var(--motion-fast) ease;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pill:hover {
-    background: var(--color-surface-raised);
+    background: var(--color-surface-active);
+    border-color: var(--color-text);
   }
 }
 
@@ -274,15 +264,15 @@ code {
 }
 
 .pill:disabled {
-  opacity: 0.45;
+  opacity: 0.32;
   cursor: default;
 }
 
 .pill-small {
   height: 26px;
   padding: 0 9px;
-  font-size: 12.5px;
-  border-radius: var(--radius-sm);
+  font-size: 12px;
+  border-radius: 5px;
 }
 
 .pill-quiet {
@@ -294,21 +284,23 @@ code {
 
 @media (hover: hover) and (pointer: fine) {
   .pill-quiet:hover {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    background: var(--color-surface-raised);
+    border-color: transparent;
     color: var(--color-text);
   }
 }
 
 .pill-primary {
-  border-color: transparent;
+  border-color: var(--color-text);
   background: var(--color-text);
-  color: var(--color-background);
-  font-weight: 550;
+  color: var(--color-on-accent);
+  font-weight: 600;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pill-primary:hover {
-    background: color-mix(in srgb, var(--color-text) 86%, var(--color-background));
+    background: var(--color-text);
+    opacity: 0.86;
   }
 }
 
@@ -752,8 +744,8 @@ code {
   padding: 28px;
   background: var(--color-surface);
   border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-sheet);
+  border-radius: var(--radius-plate);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -761,8 +753,8 @@ code {
 
 .key-title {
   margin: 0;
-  font: 600 32px/38px var(--font-serif);
-  letter-spacing: -0.5px;
+  font: var(--type-large-title);
+  letter-spacing: var(--type-large-title-tracking);
 }
 
 .key-lede,
@@ -797,9 +789,9 @@ code {
     /* Same left edge as the sheet below it, which is inset by the notch. */
     padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px
       calc(16px + env(safe-area-inset-left));
-    background: color-mix(in srgb, var(--color-background) 88%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--color-chrome);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--color-hairline);
   }
 
@@ -815,14 +807,14 @@ code {
   }
 
   .circle-btn {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border: 1px solid var(--color-hairline-strong);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
+    border: 1px solid var(--color-hairline);
+    border-radius: 7px;
+    background: var(--color-surface-raised);
     color: var(--color-text-secondary);
-    box-shadow: var(--shadow-slip);
+    box-shadow: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -842,20 +834,27 @@ code {
     display: none;
   }
 
-  /* Floating Liquid Glass tab bar + round capture button. A translucent capsule that
-   * lets the page show through (blur + saturation), a lit rim along its top edge, and
-   * tabs drawn icon-over-label so all four sections fit any phone width. */
+  /* Floating icon-only bottom bar: full-width frosted blur across the entire bar.
+   * Seamless on empty canvas, softly blurs scrolled content underneath. */
   .tabbar-wrap {
     position: fixed;
-    left: max(14px, env(safe-area-inset-left));
-    right: max(14px, env(safe-area-inset-right));
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 20;
     display: flex;
     align-items: center;
-    justify-content: flex-start;
     gap: 10px;
-    pointer-events: none;
+    padding: 8px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-background) 56%, transparent) 0%,
+      color-mix(in srgb, var(--color-background) 84%, transparent) 100%
+    );
+    backdrop-filter: blur(24px) saturate(1.5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    border-top: 1px solid color-mix(in srgb, var(--color-hairline) 70%, transparent);
   }
 
   .tabbar {
@@ -864,83 +863,73 @@ code {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
-    align-items: stretch;
-    gap: 2px;
-    height: 64px;
-    padding: 5px;
-    border-radius: var(--radius-pill);
-    border: 1px solid color-mix(in srgb, var(--color-hairline-strong) 70%, transparent);
-    background: color-mix(in srgb, var(--color-surface) 76%, transparent);
-    backdrop-filter: blur(24px) saturate(1.8);
-    -webkit-backdrop-filter: blur(24px) saturate(1.8);
-    box-shadow:
-      inset 0 1px 0 var(--glass-edge),
-      inset 0 -1px 0 color-mix(in srgb, var(--glass-edge) 30%, transparent),
-      var(--shadow-pill);
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0;
+    border-radius: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
   }
 
-  /* Equal columns, icon over label. The weight stays 500 when active (the tint and the
-   * glass pill mark it), so switching tabs never nudges the neighbouring labels. */
+  /* Icon-only equal columns; text labels stay available to screen readers. */
   .tabbar-item {
     position: relative;
     z-index: 1;
     flex: 1 1 0;
     min-width: 0;
+    height: 44px;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    border-radius: var(--radius-pill);
+    border-radius: 8px;
     color: var(--color-text-secondary);
     text-decoration: none;
-    font-size: 10.5px;
-    line-height: 13px;
-    font-weight: 500;
-    letter-spacing: 0.1px;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
     touch-action: manipulation;
     transition:
       transform var(--motion-press) var(--ease-out),
-      background-color var(--motion-fast) ease,
       color var(--motion-fast) ease;
   }
 
   .tabbar-item svg {
     flex-shrink: 0;
-    width: 21px;
-    height: 21px;
+    width: 20px;
+    height: 20px;
   }
 
   .tabbar-item span:not(.urgent-dot) {
-    max-width: 100%;
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    text-overflow: ellipsis;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
 
   .tabbar-item:active {
-    background: color-mix(in srgb, var(--color-text) 7%, transparent);
     transform: scale(var(--motion-press-scale));
   }
 
-  /* The selected tab: accent tint; the glass pill is the sliding .tabbar-ind. */
   .tabbar-item[data-status='active'] {
-    color: var(--color-accent);
+    color: var(--color-text);
   }
 
   .tabbar-ind {
     position: absolute;
-    top: 5px;
-    bottom: 5px;
-    left: 5px;
-    width: calc((100% - 10px - 3 * 2px) / 4);
-    border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--color-text) 8%, transparent);
-    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 60%, transparent);
-    transform: translateX(calc(var(--tab-i, 0) * (100% + 2px)));
+    top: 4px;
+    bottom: 4px;
+    left: 0;
+    width: calc((100% - 3 * 4px) / 4);
+    border-radius: 8px;
+    background: var(--color-surface-active);
+    box-shadow: inset 0 0 0 1px var(--color-hairline);
+    transform: translateX(calc(var(--tab-i, 0) * (100% + 4px)));
     transition:
       transform 220ms var(--ease-out),
       opacity 150ms ease;
@@ -952,12 +941,10 @@ code {
     transition: opacity 150ms ease;
   }
 
-  /* Out of the flow, on the icon's corner: the dot arriving with the attention data
-   * must not push the other tabs sideways. */
   .tabbar-item .urgent-dot {
     position: absolute;
-    top: 7px;
-    right: calc(50% - 17px);
+    top: 9px;
+    right: calc(50% - 14px);
     transition:
       opacity 200ms var(--ease-out),
       transform 200ms var(--ease-out);
@@ -972,16 +959,14 @@ code {
 
   .tabbar-add {
     pointer-events: auto;
-    width: 64px;
-    height: 64px;
+    width: 38px;
+    height: 36px;
     flex-shrink: 0;
     border: 0;
-    border-radius: var(--radius-pill);
+    border-radius: 8px;
     background: var(--color-text);
-    color: var(--color-background);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--glass-edge) 45%, transparent),
-      var(--shadow-pill);
+    color: var(--color-on-accent);
+    box-shadow: none;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -992,14 +977,19 @@ code {
     transition: transform var(--motion-press) var(--ease-out);
   }
 
+  .tabbar-add svg {
+    width: 18px;
+    height: 18px;
+  }
+
   .tabbar-add:active {
     transform: scale(var(--motion-press-scale));
   }
 
-  /* Reduce transparency: solid material, same shape. */
+  /* Reduce transparency: solid backing, no blur. */
   @media (prefers-reduced-transparency: reduce) {
-    .tabbar {
-      background: var(--color-surface);
+    .tabbar-wrap {
+      background: var(--color-background);
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }

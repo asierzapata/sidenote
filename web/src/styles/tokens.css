@@ -1,75 +1,82 @@
 @import "@ui-sdk/core/layer.css";
 
 /*
- * Sidenote Design Tokens — Tactile Premium Paper ("Cotton Rag" / "Warm Charcoal")
+ * Sidenote Design Tokens — Pure Editorial (ported from Darkframe)
  *
- * Three distinct stationery stocks:
- *   - desk   (--color-background)     : warm linen desk mat / sidebar backdrop
- *   - sheet  (--color-surface)        : ivory cotton paper for dispatches, reading folio, capture slip
- *   - inset  (--color-surface-raised) : recessed stock for quick notes, quiet cards, code blocks
+ * Achromatic monochrome hierarchy:
+ *   - canvas  (--color-background)     : #000000 (dark) / #f4f4f4 (light) — outer stage & masthead
+ *   - deck    (--color-surface)        : #080808 (dark) / #ffffff (light) — framed ledger sheet
+ *   - slip    (--color-surface-slip)   : #0c0c0c (dark) / #fafafa (light) — side pane & capture strip
+ *   - surface (--color-surface-raised) : #111111 (dark) / #efefef (light) — tactile control fill
+ *   - active  (--color-surface-active) : #1a1a1a (dark) / #e5e5e5 (light) — pressed / selected fill
  *
- * Uses `color-scheme: light dark` and `light-dark()` with a `@media (prefers-color-scheme: dark)`
- * fallback so both OS preference and manual Preferences override work cleanly.
+ * Zero decorative brand hue: primary actions use crisp monochrome inversion (#fff / #000).
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Raw light ("Cotton Rag") palette */
-  --l-desk: #efece5;
-  --l-sheet: #faf8f4;
-  --l-inset: #e8e4db;
-  --l-slip: #f5f2eb;
-  --l-hairline: rgba(28, 25, 20, 0.09);
-  --l-hairline-strong: rgba(28, 25, 20, 0.17);
-  --l-ink: #1c1914;
-  --l-ink-secondary: #5c564b;
-  --l-ink-tertiary: #8a8275;
-  --l-accent: #9e5516;
-  --l-accent-muted: rgba(158, 85, 22, 0.11);
-  --l-on-accent: #faf8f4;
-  --l-danger: #b83322;
-  --l-danger-muted: rgba(184, 51, 34, 0.08);
-  --l-positive: #2d7350;
-  --l-needs: #9a5d09;
-  --l-needs-mark: #c47d14;
-  --l-needs-muted: rgba(196, 125, 20, 0.09);
-  --l-needs-line: rgba(196, 125, 20, 0.36);
-  --l-urgent-line: rgba(184, 51, 34, 0.36);
-  --l-scrim: rgba(28, 25, 20, 0.36);
-  --l-due-bg: rgba(47, 95, 163, 0.09);
-  --l-due-fg: #2b5797;
+  /* Pure Editorial Light */
+  --l-desk: #f4f4f4;
+  --l-sheet: #ffffff;
+  --l-inset: #efefef;
+  --l-active: #e5e5e5;
+  --l-slip: #fafafa;
+  --l-chrome: rgba(255, 255, 255, 0.84);
+  --l-hairline: rgba(0, 0, 0, 0.12);
+  --l-hairline-strong: rgba(0, 0, 0, 0.26);
+  --l-ink: #000000;
+  --l-ink-secondary: rgba(0, 0, 0, 0.62);
+  --l-ink-tertiary: rgba(0, 0, 0, 0.46);
+  --l-accent: #000000;
+  --l-accent-muted: rgba(0, 0, 0, 0.08);
+  --l-on-accent: #ffffff;
+  --l-danger: #c92a2a;
+  --l-danger-muted: rgba(201, 42, 42, 0.08);
+  --l-positive: #000000;
+  --l-needs: #000000;
+  --l-needs-mark: #000000;
+  --l-needs-muted: rgba(0, 0, 0, 0.05);
+  --l-needs-line: rgba(0, 0, 0, 0.28);
+  --l-urgent-line: rgba(201, 42, 42, 0.42);
+  --l-scrim: rgba(0, 0, 0, 0.36);
+  --l-due-bg: rgba(0, 0, 0, 0.07);
+  --l-due-fg: rgba(0, 0, 0, 0.78);
 
-  /* Raw dark ("Warm Charcoal") palette */
-  --d-desk: #12110f;
-  --d-sheet: #1b1916;
-  --d-inset: #24211d;
-  --d-slip: #171512;
-  --d-hairline: rgba(240, 236, 228, 0.08);
-  --d-hairline-strong: rgba(240, 236, 228, 0.16);
-  --d-ink: #f0ece4;
-  --d-ink-secondary: #a69f93;
-  --d-ink-tertiary: #756e63;
-  --d-accent: #e5a04b;
-  --d-accent-muted: rgba(229, 160, 75, 0.14);
-  --d-on-accent: #1a1206;
-  --d-danger: #f06a5b;
-  --d-danger-muted: rgba(240, 106, 91, 0.13);
-  --d-positive: #74c295;
-  --d-needs: #f0b34c;
-  --d-needs-mark: #e8a53a;
-  --d-needs-muted: rgba(232, 165, 58, 0.11);
-  --d-needs-line: rgba(232, 165, 58, 0.38);
-  --d-urgent-line: rgba(240, 106, 91, 0.4);
-  --d-scrim: rgba(8, 7, 6, 0.65);
-  --d-due-bg: rgba(122, 168, 232, 0.14);
-  --d-due-fg: #8bb5f0;
+  /* Pure Editorial Dark (Darkframe baseline) */
+  --d-desk: #000000;
+  --d-sheet: #080808;
+  --d-inset: #111111;
+  --d-active: #1a1a1a;
+  --d-slip: #0c0c0c;
+  --d-chrome: rgba(20, 20, 20, 0.84);
+  --d-hairline: rgba(255, 255, 255, 0.14);
+  --d-hairline-strong: rgba(255, 255, 255, 0.28);
+  --d-ink: #ffffff;
+  --d-ink-secondary: rgba(255, 255, 255, 0.62);
+  --d-ink-tertiary: rgba(255, 255, 255, 0.46);
+  --d-accent: #ffffff;
+  --d-accent-muted: rgba(255, 255, 255, 0.1);
+  --d-on-accent: #000000;
+  --d-danger: #ff5a52;
+  --d-danger-muted: rgba(255, 90, 82, 0.12);
+  --d-positive: #ffffff;
+  --d-needs: #ffffff;
+  --d-needs-mark: #ffffff;
+  --d-needs-muted: rgba(255, 255, 255, 0.06);
+  --d-needs-line: rgba(255, 255, 255, 0.32);
+  --d-urgent-line: rgba(255, 90, 82, 0.46);
+  --d-scrim: rgba(0, 0, 0, 0.72);
+  --d-due-bg: rgba(255, 255, 255, 0.1);
+  --d-due-fg: rgba(255, 255, 255, 0.82);
 
   /* Fallback defaults (light) for browsers without light-dark() */
   --color-background: var(--l-desk);
   --color-surface: var(--l-sheet);
   --color-surface-raised: var(--l-inset);
+  --color-surface-active: var(--l-active);
   --color-surface-slip: var(--l-slip);
+  --color-chrome: var(--l-chrome);
   --color-hairline: var(--l-hairline);
   --color-hairline-strong: var(--l-hairline-strong);
   --color-text: var(--l-ink);
@@ -90,59 +97,55 @@
   --color-due-bg: var(--l-due-bg);
   --color-due-fg: var(--l-due-fg);
 
-  /* Paper grain & shadows (light default) */
-  --grain-opacity: 0.04;
-  --grain-blend: multiply;
-  --shadow-sheet:
-    0 1px 0 rgba(28, 25, 20, 0.04),
-    0 2px 6px rgba(28, 25, 20, 0.04),
-    0 10px 24px -10px rgba(28, 25, 20, 0.07);
-  --shadow-sheet-hover:
-    0 1px 0 rgba(28, 25, 20, 0.05),
-    0 4px 12px rgba(28, 25, 20, 0.06),
-    0 14px 28px -10px rgba(28, 25, 20, 0.09);
-  --shadow-slip: 0 1px 2px rgba(28, 25, 20, 0.04);
+  /* Flat hairline surfaces; subtle elevation reserved for floating chrome */
+  --grain-opacity: 0;
+  --grain-blend: normal;
+  --shadow-sheet: none;
+  --shadow-sheet-hover: none;
+  --shadow-slip: none;
   --shadow-raised:
-    0 4px 12px rgba(28, 25, 20, 0.08),
-    0 16px 36px -8px rgba(28, 25, 20, 0.14);
+    0 12px 32px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.08);
   --shadow-pill:
-    0 2px 8px rgba(28, 25, 20, 0.08),
-    0 10px 24px -6px rgba(28, 25, 20, 0.14);
+    0 8px 24px rgba(0, 0, 0, 0.12),
+    0 1px 4px rgba(0, 0, 0, 0.08);
   /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
-  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-edge: rgba(255, 255, 255, 0.72);
 
-  /* Fonts: Apple native editorial pairing (New York + SF Pro + SF Mono) */
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Fonts: Native platform sans + tabular monospace; serif retained for reader typeface toggle */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
   --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Type scale */
-  --type-large-title: 600 34px/40px var(--font-serif);
-  --type-large-title-tracking: -0.6px;
-  --type-title: 600 22px/28px var(--font-sans);
-  --type-title-tracking: -0.3px;
-  --type-headline: 600 17px/22px var(--font-sans);
-  --type-headline-tracking: -0.2px;
-  --type-body: 400 16px/23px var(--font-sans);
-  --type-body-tracking: -0.15px;
-  --type-callout: 400 15px/21px var(--font-sans);
-  --type-callout-tracking: -0.1px;
+  /* Optical type scale (Darkframe Pure Editorial) */
+  --type-large-title: 300 34px/40px var(--font-sans);
+  --type-large-title-tracking: -0.02em;
+  --type-wordmark: 600 12px/16px var(--font-sans);
+  --type-wordmark-tracking: 0.22em;
+  --type-title: 400 22px/28px var(--font-sans);
+  --type-title-tracking: -0.015em;
+  --type-headline: 500 17px/22px var(--font-sans);
+  --type-headline-tracking: -0.015em;
+  --type-body: 400 15px/22px var(--font-sans);
+  --type-body-tracking: -0.005em;
+  --type-callout: 400 14.5px/21px var(--font-sans);
+  --type-callout-tracking: 0;
   --type-footnote: 400 13px/18px var(--font-sans);
-  --type-link: 500 15px/21px var(--font-sans);
-  --type-label: 500 11px/14px var(--font-mono);
-  --type-label-tracking: 0.9px;
-  --type-data: 500 15px/20px var(--font-mono);
+  --type-link: 500 14.5px/21px var(--font-sans);
+  --type-label: 500 10.5px/14px var(--font-sans);
+  --type-label-tracking: 0.13em;
+  --type-data: 500 12px/16px var(--font-mono);
 
   /* Editorial reader scale */
-  --type-reader-title: 600 34px/41px var(--font-serif);
-  --type-reader-title-compact: 600 27px/33px var(--font-serif);
-  --type-reader-title-tracking: -0.45px;
-  --type-prose-h2: 600 20px/26px var(--font-sans);
-  --type-code: 400 14px/21px var(--font-mono);
-  --code-inline-scale: 0.84em;
-  --type-note: 400 16px/25px var(--font-serif);
-  --prose-size: 18.5px;
-  --prose-line: 30px;
+  --type-reader-title: 300 34px/40px var(--font-sans);
+  --type-reader-title-compact: 300 26px/32px var(--font-sans);
+  --type-reader-title-tracking: -0.02em;
+  --type-prose-h2: 500 20px/26px var(--font-sans);
+  --type-code: 400 13.5px/21px var(--font-mono);
+  --code-inline-scale: 0.86em;
+  --type-note: 400 15px/23px var(--font-sans);
+  --prose-size: 16.5px;
+  --prose-line: 27px;
   --measure-prose: 680px;
 
   /* Spacing */
@@ -154,9 +157,10 @@
   --space-five: 32px;
   --space-six: 64px;
 
-  /* Tactile stationery radii */
+  /* Geometry: sharp plates (0px), continuous controls (10px), capsules (999px) */
+  --radius-plate: 0px;
   --radius-sm: 6px;
-  --radius-md: 9px;
+  --radius-md: 10px;
   --radius-lg: 12px;
   --radius-xl: 18px;
   --radius-pill: 999px;
@@ -164,16 +168,16 @@
   /* Motion */
   /* The tabular time/date gutter on every list screen (DESIGN.md). */
   --gutter-time: 64px;
-  --motion-press: 160ms;
+  --motion-press: 120ms;
   --motion-fast: 150ms;
   --motion-press-scale: 0.97;
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --max-content-width: 800px;
 
-  accent-color: var(--color-accent);
+  accent-color: var(--color-text);
 
   /* Map <meta name="color-scheme"> override back to CSS color-scheme */
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
@@ -188,7 +192,9 @@
     --color-background: var(--d-desk);
     --color-surface: var(--d-sheet);
     --color-surface-raised: var(--d-inset);
+    --color-surface-active: var(--d-active);
     --color-surface-slip: var(--d-slip);
+    --color-chrome: var(--d-chrome);
     --color-hairline: var(--d-hairline);
     --color-hairline-strong: var(--d-hairline-strong);
     --color-text: var(--d-ink);
@@ -208,22 +214,13 @@
     --color-scrim: var(--d-scrim);
     --color-due-bg: var(--d-due-bg);
     --color-due-fg: var(--d-due-fg);
-    --grain-opacity: 0.03;
-    --grain-blend: overlay;
-    --shadow-sheet:
-      0 1px 0 rgba(255, 255, 255, 0.04) inset,
-      0 2px 8px rgba(0, 0, 0, 0.28);
-    --shadow-sheet-hover:
-      0 1px 0 rgba(255, 255, 255, 0.06) inset,
-      0 6px 18px rgba(0, 0, 0, 0.36);
-    --shadow-slip: 0 1px 2px rgba(0, 0, 0, 0.24);
     --shadow-raised:
-      0 0 0 1px rgba(240, 236, 228, 0.08),
-      0 16px 40px rgba(0, 0, 0, 0.55);
+      0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 20px 48px rgba(0, 0, 0, 0.78);
     --shadow-pill:
-      0 0 0 1px rgba(240, 236, 228, 0.1),
-      0 10px 28px rgba(0, 0, 0, 0.55);
-    --glass-edge: rgba(255, 255, 255, 0.12);
+      0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 12px 32px rgba(0, 0, 0, 0.72);
+    --glass-edge: rgba(255, 255, 255, 0.18);
   }
 
   /* Modern light-dark() follows both OS preference and <meta> override automatically */
@@ -231,7 +228,9 @@
     --color-background: light-dark(var(--l-desk), var(--d-desk));
     --color-surface: light-dark(var(--l-sheet), var(--d-sheet));
     --color-surface-raised: light-dark(var(--l-inset), var(--d-inset));
+    --color-surface-active: light-dark(var(--l-active), var(--d-active));
     --color-surface-slip: light-dark(var(--l-slip), var(--d-slip));
+    --color-chrome: light-dark(var(--l-chrome), var(--d-chrome));
     --color-hairline: light-dark(var(--l-hairline), var(--d-hairline));
     --color-hairline-strong: light-dark(var(--l-hairline-strong), var(--d-hairline-strong));
     --color-text: light-dark(var(--l-ink), var(--d-ink));
@@ -254,52 +253,31 @@
   }
 }
 
-/* Explicit dark/light overrides for non-color shadow & grain tokens */
+/* Explicit dark/light overrides for non-color shadow & glass tokens */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
-  --grain-opacity: 0.03;
-  --grain-blend: overlay;
-  --shadow-sheet:
-    0 1px 0 rgba(255, 255, 255, 0.04) inset,
-    0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-sheet-hover:
-    0 1px 0 rgba(255, 255, 255, 0.06) inset,
-    0 6px 18px rgba(0, 0, 0, 0.36);
-  --shadow-slip: 0 1px 2px rgba(0, 0, 0, 0.24);
   --shadow-raised:
-    0 0 0 1px rgba(240, 236, 228, 0.08),
-    0 16px 40px rgba(0, 0, 0, 0.55);
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 20px 48px rgba(0, 0, 0, 0.78);
   --shadow-pill:
-    0 0 0 1px rgba(240, 236, 228, 0.1),
-    0 10px 28px rgba(0, 0, 0, 0.55);
-  --glass-edge: rgba(255, 255, 255, 0.12);
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 12px 32px rgba(0, 0, 0, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.18);
 }
 
 :root:has(> head > meta[name="color-scheme"][content="light"]) {
-  --grain-opacity: 0.04;
-  --grain-blend: multiply;
-  --shadow-sheet:
-    0 1px 0 rgba(28, 25, 20, 0.04),
-    0 2px 6px rgba(28, 25, 20, 0.04),
-    0 10px 24px -10px rgba(28, 25, 20, 0.07);
-  --shadow-sheet-hover:
-    0 1px 0 rgba(28, 25, 20, 0.05),
-    0 4px 12px rgba(28, 25, 20, 0.06),
-    0 14px 28px -10px rgba(28, 25, 20, 0.09);
-  --shadow-slip: 0 1px 2px rgba(28, 25, 20, 0.04);
   --shadow-raised:
-    0 4px 12px rgba(28, 25, 20, 0.08),
-    0 16px 36px -8px rgba(28, 25, 20, 0.14);
+    0 12px 32px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.08);
   --shadow-pill:
-    0 2px 8px rgba(28, 25, 20, 0.08),
-    0 10px 24px -6px rgba(28, 25, 20, 0.14);
-  /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
-  --glass-edge: rgba(255, 255, 255, 0.7);
+    0 8px 24px rgba(0, 0, 0, 0.12),
+    0 1px 4px rgba(0, 0, 0, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.72);
 }
 
 @media (max-width: 600px) {
   :root {
-    --prose-size: 17.5px;
-    --prose-line: 28px;
+    --prose-size: 16px;
+    --prose-line: 26px;
   }
 }
 

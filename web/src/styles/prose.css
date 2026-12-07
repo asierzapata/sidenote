@@ -73,10 +73,10 @@
 }
 
 .prose a {
-  color: var(--color-accent);
+  color: var(--color-text);
   text-decoration-line: underline;
-  text-decoration-color: var(--color-accent-muted);
-  text-decoration-thickness: 2px;
+  text-decoration-color: var(--color-hairline-strong);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
   transition: text-decoration-color var(--motion-fast) ease;
 }
@@ -132,7 +132,8 @@
 
 .prose pre {
   background: var(--color-surface-raised);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-plate);
   padding: var(--space-three);
   overflow-x: auto;
   font: var(--type-code);

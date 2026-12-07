@@ -37,8 +37,9 @@ body::before {
 
 .lg-wordmark {
   flex-shrink: 0;
-  font: 600 17px/22px var(--font-serif);
-  letter-spacing: -0.3px;
+  font: var(--type-wordmark);
+  letter-spacing: var(--type-wordmark-tracking);
+  text-transform: uppercase;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -65,8 +66,9 @@ body::before {
   background: transparent;
   color: var(--color-text-secondary);
   text-decoration: none;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
+  letter-spacing: 0.01em;
   transition:
     color var(--motion-fast) ease,
     transform var(--motion-press) var(--ease-out);
@@ -107,15 +109,15 @@ body::before {
 /* A full-width bar clipped to the active tab, so the slide never touches layout. */
 .lg-mast-indicator {
   position: absolute;
-  bottom: 8px;
+  bottom: 0;
   left: 0;
   right: 0;
-  height: 2px;
-  background: var(--color-accent);
+  height: 1.5px;
+  background: var(--color-text);
   clip-path: inset(
-    0 calc(100% - var(--active-tab-left) - var(--active-tab-width)) 0 var(--active-tab-left) round 2px
+    0 calc(100% - var(--active-tab-left) - var(--active-tab-width)) 0 var(--active-tab-left)
   );
-  transition: clip-path 200ms var(--ease-in-out);
+  transition: clip-path 200ms var(--ease-out);
 }
 
 .lg-mast-indicator:not([data-visible]) {
@@ -142,7 +144,7 @@ body::before {
   align-items: center;
   gap: 6px;
   border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
   color: var(--color-text-secondary);
@@ -166,9 +168,9 @@ body::before {
 }
 
 .lg-mast-tool[data-on] {
-  background: var(--color-accent-muted);
-  border-color: transparent;
-  color: var(--color-accent);
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-on-accent);
 }
 
 .lg-mast-tool svg {
@@ -215,7 +217,9 @@ body::before {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--color-surface);
+  background: var(--color-chrome);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   color: var(--color-text);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-lg);
@@ -421,9 +425,9 @@ body:has(.lg-home:not(.dy)) {
   min-width: 0;
   min-height: calc(100dvh - 62px);
   background: var(--color-surface);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sheet);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-plate);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   overflow: clip;
@@ -486,8 +490,8 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-title {
   margin: 0;
-  font: 600 17px/22px var(--font-sans);
-  letter-spacing: -0.25px;
+  font: 400 17px/22px var(--font-sans);
+  letter-spacing: -0.015em;
   white-space: nowrap;
 }
 
@@ -500,12 +504,12 @@ body:has(.lg-home:not(.dy)) {
 .lg-active-filter {
   height: 22px;
   padding: 0 8px;
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: 999px;
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-  font-size: 12px;
-  font-weight: 550;
+  border: 1px solid var(--color-text);
+  border-radius: 5px;
+  background: var(--color-text);
+  color: var(--color-on-accent);
+  font-size: 11.5px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -536,22 +540,23 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-status-pill {
-  height: 26px;
+  height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--color-needs-line);
-  background: var(--color-needs-muted);
-  color: var(--color-needs);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-text);
+  background: var(--color-text);
+  color: var(--color-on-accent);
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
   transform-origin: right center;
   transition:
+    opacity 150ms ease,
     background 150ms ease,
-    opacity 200ms var(--ease-out),
     transform 160ms var(--ease-out);
 }
 
@@ -617,7 +622,7 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-capture:focus-within {
   background: var(--color-surface);
-  box-shadow: inset 0 -2px 0 var(--color-accent);
+  box-shadow: inset 0 -1.5px 0 var(--color-text);
 }
 
 .lg-capture[data-busy] {
@@ -839,9 +844,10 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-row-badge {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--color-needs);
+  font: 600 10px/14px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text);
   white-space: nowrap;
 }
 
@@ -861,7 +867,8 @@ body:has(.lg-home:not(.dy)) {
 .lg-row-title {
   font-size: 15px;
   line-height: 21px;
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   color: var(--color-text);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -869,12 +876,12 @@ body:has(.lg-home:not(.dy)) {
   overflow: hidden;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  transition: color 150ms ease;
+  transition: opacity 150ms ease;
 }
 
 .lg-row-title[data-unread],
 .lg-row[data-asking] .lg-row-title {
-  font-weight: 600;
+  font-weight: 550;
 }
 
 .lg-row-title[data-done] {
@@ -884,7 +891,7 @@ body:has(.lg-home:not(.dy)) {
 
 @media (hover: hover) and (pointer: fine) {
   .lg-row-link:hover .lg-row-title {
-    color: var(--color-accent);
+    opacity: 0.72;
   }
 }
 
@@ -911,15 +918,19 @@ body:has(.lg-home:not(.dy)) {
   margin: 0;
   padding: 32px 20px;
   text-align: center;
-  font: italic 400 13.5px/20px var(--font-serif);
+  font: 500 10.5px/16px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--color-text-tertiary);
 }
 
 .lg-feed-end {
-  margin: 12px 0 0;
-  padding: 12px 18px;
+  margin: 16px 0 0;
+  padding: 14px 18px;
   text-align: center;
-  font: italic 400 13.5px/20px var(--font-serif);
+  font: 500 10.5px/16px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--color-text-tertiary);
 }
 
@@ -1195,8 +1206,9 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-check[data-checked] {
-  border-color: var(--color-positive);
-  background: var(--color-positive);
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-on-accent);
 }
 
 .lg-check-ind {
@@ -1463,8 +1475,8 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-title {
-    font: 600 20px/24px var(--font-serif);
-    letter-spacing: -0.35px;
+    font: 300 24px/30px var(--font-sans);
+    letter-spacing: -0.02em;
   }
 
   .lg-title-long,
@@ -1486,7 +1498,9 @@ body:has(.lg-home:not(.dy)) {
    * above the feed. Same height, padding and material as the shell's .mobile-bar. */
   .lg-home:not(.dy) > .lg-bar {
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-    background: color-mix(in srgb, var(--color-background) 88%, transparent);
+    background: var(--color-chrome);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--color-hairline);
     margin-bottom: 10px;
   }
@@ -1542,7 +1556,7 @@ body:has(.lg-home:not(.dy)) {
     box-shadow: none;
     clip-path: inset(
       0 calc(100% - var(--segmented-control-indicator-left) - var(--segmented-control-indicator-width)) 0
-        var(--segmented-control-indicator-left) round 999px
+        var(--segmented-control-indicator-left) round 5px
     );
     transition: clip-path 200ms var(--ease-in-out);
   }
@@ -1556,14 +1570,14 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-mobile-label-item {
-    height: 28px;
-    padding: 0 11px;
+    height: 27px;
+    padding: 0 9px;
     max-width: 180px;
     border: 1px solid var(--color-hairline-strong);
-    border-radius: 999px;
+    border-radius: 5px;
     background: transparent;
     color: var(--color-text-secondary);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
     display: inline-flex;
@@ -1588,10 +1602,10 @@ body:has(.lg-home:not(.dy)) {
     color: var(--color-background);
   }
 
-  /* Option A: Feed | Tasks segmented switch */
+  /* Option A: Feed | Tasks editorial mode rail (Darkframe Develop | Refine style) */
   .lg-mobile-switch-wrap {
     display: block;
-    padding: 0 16px 10px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--color-hairline);
   }
 
@@ -1599,31 +1613,32 @@ body:has(.lg-home:not(.dy)) {
     position: relative;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 3px;
+    padding: 0;
     border: 0;
-    border-radius: var(--radius-md);
-    background: var(--color-surface-raised);
+    border-radius: 0;
+    background: transparent;
     box-shadow: none;
     isolation: isolate;
   }
 
   .lg-mobile-switch-ind {
     position: absolute;
-    z-index: -1;
-    top: 0;
+    z-index: 1;
+    top: auto;
+    bottom: -1px;
     left: 0;
     width: var(--segmented-control-indicator-width);
-    height: var(--segmented-control-indicator-height);
+    height: 1.5px;
     transform: translate3d(
       var(--segmented-control-indicator-left),
-      var(--segmented-control-indicator-top),
+      0,
       0
     );
     border: 0;
-    border-radius: calc(var(--radius-md) - 3px);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-slip);
-    transition: transform 200ms var(--ease-in-out);
+    border-radius: 0;
+    background: var(--color-text);
+    box-shadow: none;
+    transition: transform 200ms var(--ease-out);
   }
 
   .lg-mobile-switch-ind:not([data-visible]) {
@@ -1635,13 +1650,14 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-mobile-switch-item {
-    height: 32px;
+    height: 40px;
     border: 0;
-    border-radius: calc(var(--radius-md) - 3px);
+    border-radius: 0;
     background: transparent;
     color: var(--color-text-secondary);
-    font-size: 13.5px;
-    font-weight: 500;
+    font: 500 11px/14px var(--font-sans);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
     display: flex;
     align-items: center;
     justify-content: center;

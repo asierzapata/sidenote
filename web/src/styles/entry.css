@@ -1670,27 +1670,14 @@ body:has(.en-root) {
   }
 
   :root:has(.en-root) .tabbar-wrap {
-    transform-origin: center bottom;
-    transition: transform 280ms var(--ease-drawer);
-  }
-
-  :root:has(.en-root) .tabbar-item > svg,
-  :root:has(.en-root) .tabbar-item > span:not(.urgent-dot) {
     transition:
-      transform 280ms var(--ease-drawer),
-      opacity 180ms var(--ease-drawer);
+      opacity 220ms var(--ease-drawer),
+      transform 280ms var(--ease-drawer);
   }
 
   :root[data-chrome-min]:has(.en-root) .tabbar-wrap {
-    transform: scale(0.82);
-  }
-
-  :root[data-chrome-min]:has(.en-root) .tabbar-item > span:not(.urgent-dot) {
-    opacity: 0;
-  }
-
-  :root[data-chrome-min]:has(.en-root) .tabbar-item > svg {
-    transform: translateY(8px);
+    opacity: 0.4;
+    transform: translateY(4px);
   }
 }
 
