@@ -748,6 +748,11 @@ body:has(.ag-root) {
   justify-content: flex-end;
 }
 
+/* The drawer's own title says "New agent" and its close button cancels. */
+.ag-mobile-drawer .ag-pane-head:has(.ag-pane-heading) {
+  display: none;
+}
+
 .ag-mobile-drawer .ag-swatch[data-selected] {
   box-shadow:
     0 0 0 2px var(--color-surface),
