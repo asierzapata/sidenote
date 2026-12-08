@@ -116,6 +116,10 @@
   vertical-align: -1px;
 }
 
+.prose input[type='checkbox'][data-interactive] {
+  cursor: pointer;
+}
+
 .prose hr {
   border: 0;
   border-top: 1px solid var(--color-hairline-strong);
@@ -380,4 +384,140 @@
 
 .prose ol > li[data-diff='removed']::marker {
   content: '';
+}
+
+/* ---- Copy affordances on code blocks & headings ---- */
+
+.prose pre.prose-pre-copyable {
+  position: relative;
+  padding-top: 30px;
+}
+
+.prose .prose-code-actions {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+}
+
+.prose .prose-copy-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: 500 11px/1 var(--font-mono);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.prose pre.prose-pre-copyable:hover .prose-copy-btn,
+.prose .prose-copy-btn:focus-visible,
+.prose .prose-copy-btn[data-copied] {
+  opacity: 1;
+}
+
+.prose .prose-copy-btn[data-copied] {
+  color: var(--color-positive);
+  border-color: color-mix(in srgb, var(--color-positive) 40%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .prose .prose-copy-btn:hover {
+    background: var(--color-surface-slip);
+    color: var(--color-text);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .prose .prose-copy-btn {
+    opacity: 1;
+  }
+}
+
+.prose .prose-heading-anchor {
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: baseline;
+}
+
+.prose .prose-anchor-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font: 500 13px/1 var(--font-mono);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.prose .prose-heading-copyable:hover .prose-anchor-btn,
+.prose .prose-anchor-btn:focus-visible,
+.prose .prose-anchor-btn[data-copied] {
+  opacity: 1;
+}
+
+.prose .prose-anchor-btn[data-copied] {
+  color: var(--color-positive);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .prose .prose-anchor-btn:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .prose .prose-anchor-btn {
+    opacity: 0.7;
+  }
+}
+
+/* ---- Quoted margin note highlights ---- */
+
+.prose mark.prose-quote-mark {
+  background: transparent;
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  transition: background-color 240ms ease;
+}
+
+.prose mark.prose-quote-mark[data-flash] {
+  background: var(--color-accent-muted);
+  animation: prose-quote-flash 950ms var(--ease-out);
+}
+
+@keyframes prose-quote-flash {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose mark.prose-quote-mark[data-flash] {
+    animation: none;
+  }
 }

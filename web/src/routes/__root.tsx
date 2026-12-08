@@ -21,13 +21,14 @@ import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
 import { AgentsIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
+import { ShortcutsDialog } from '../components/ShortcutsDialog'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { ownerKey, useOwnerKey } from '../lib/auth'
 import { readBreakMode } from '../lib/breakFixtures'
 import { ago } from '../lib/format'
-import { useKeys } from '../lib/keyboard'
+import { hasOpenOverlay, useKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
 import { useConnection } from '../lib/offline'
 import { takeShareOpen } from '../lib/share'
@@ -101,6 +102,7 @@ function SignedIn() {
   const connection = useConnection()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
 
@@ -111,7 +113,12 @@ function SignedIn() {
     path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : null
 
   useKeys({
-    '/': () => setPaletteOpen(true),
+    '/': () => {
+      if (!hasOpenOverlay()) setPaletteOpen(true)
+    },
+    '?': () => {
+      if (shortcutsOpen || !hasOpenOverlay()) setShortcutsOpen((v) => !v)
+    },
   })
 
   useEffect(() => {
@@ -359,6 +366,8 @@ function SignedIn() {
         />
 
         <PreferencesDrawer open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
         <UrgentModal />
       </div>

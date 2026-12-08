@@ -22,6 +22,7 @@ import { Check, Close, Search } from '../components/Icons'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
 import { hasOpenOverlay } from '../lib/keyboard'
+import { setNavList } from '../lib/nav-list'
 import type { Entry, Kind } from '../lib/api'
 import {
   askingLabel,
@@ -169,6 +170,7 @@ function SearchScreen() {
     return rawEntries
   }, [rawEntries, scope])
 
+  const navigableIds = useMemo(() => entries.filter((e) => !e.deleted_at).map((e) => e.id), [entries])
   const filtered = !!(params.q || params.kind || params.label || params.author || scope !== 'all')
   const clampedFocus = entries.length > 0 ? Math.min(focusedIdx, entries.length - 1) : -1
 
@@ -196,6 +198,7 @@ function SearchScreen() {
         const entry = entries[clampedFocus]
         if (entry && !entry.deleted_at) {
           e.preventDefault()
+          setNavList(navigableIds, 'Search')
           navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
         }
       } else if (e.key === 'd' && clampedFocus >= 0) {
@@ -214,7 +217,7 @@ function SearchScreen() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [entries, clampedFocus, navigate, attention])
+  }, [entries, navigableIds, clampedFocus, navigate, attention])
 
   const authorItems = useMemo(() => {
     const base = [
@@ -613,7 +616,12 @@ function SearchScreen() {
                     )}
                     </div>
                   ) : (
-                  <Link to="/entries/$id" params={{ id: String(entry.id) }} className="sr-entry-link">
+                  <Link
+                    to="/entries/$id"
+                    params={{ id: String(entry.id) }}
+                    className="sr-entry-link"
+                    onClick={() => setNavList(navigableIds, 'Search')}
+                  >
                     <span className="sr-entry-line">
                       <span
                         className="sr-entry-title"

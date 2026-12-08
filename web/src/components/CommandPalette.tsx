@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Agent, Entry, Label } from '../lib/api'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
+import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
 
@@ -202,7 +203,10 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
     const [kind, ...rest] = value.split(':')
     const key = rest.join(':')
     if (value === FULL_SEARCH) return navigate({ to: '/search', search: { q: debounced } })
-    if (kind === 'entry') return navigate({ to: '/entries/$id', params: { id: key } })
+    if (kind === 'entry') {
+      setNavList(entries.map((e) => e.id), debounced ? 'Search' : 'Recent')
+      return navigate({ to: '/entries/$id', params: { id: key } })
+    }
     if (kind === 'label') return navigate({ to: '/', search: { label: key } })
     if (kind === 'agent') return navigate({ to: '/search', search: { author: key } })
     switch (value) {

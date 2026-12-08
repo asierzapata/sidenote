@@ -1690,3 +1690,182 @@ body:has(.en-root) {
     transition: none;
   }
 }
+
+/* ---- Next / Previous entry navigation --------------------------------------- */
+
+.en-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  margin-right: 2px;
+  border-right: 1px solid var(--color-hairline);
+}
+
+.en-nav-count {
+  font: 500 11.5px/16px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px 0 2px;
+  white-space: nowrap;
+}
+
+.en-nav-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 500 12px/1 var(--font-mono);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.en-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-nav-btn:not(:disabled):hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+}
+
+@media (max-width: 820px) {
+  .en-nav-count {
+    display: none;
+  }
+
+  .en-nav-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* ---- Reading progress hairline ---------------------------------------------- */
+
+.en-progress {
+  position: relative;
+  flex-shrink: 0;
+  height: 2px;
+  width: 100%;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.en-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--color-accent);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/* ---- Floating quote action & quoted margin notes ---------------------------- */
+
+.en-quote-float {
+  position: fixed;
+  z-index: 30;
+  transform: translateX(-50%);
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: 500 12px/1 var(--font-sans);
+  box-shadow: var(--shadow-raised);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition:
+    background-color 140ms ease,
+    transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-quote-float:hover {
+    background: var(--color-surface-raised);
+  }
+}
+
+.en-margin-quoted {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.en-margin-quote-btn {
+  width: 100%;
+  margin: 0;
+  padding: 2px 0 4px;
+  border: 0;
+  border-bottom: 1px dashed var(--color-hairline-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: italic 400 13.5px/19px var(--font-serif);
+  text-align: left;
+  cursor: pointer;
+  display: block;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.en-margin-quote-inner {
+  display: block;
+}
+
+.en-margin-quote-inner > p,
+.en-margin-quote-static > p {
+  margin: 0;
+}
+
+.en-margin-quote-btn::before,
+.en-margin-quote-static::before {
+  content: '“';
+  margin-right: 2px;
+  color: var(--color-text-tertiary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-margin-quote-btn:hover {
+    color: var(--color-text);
+    border-bottom-color: var(--color-accent);
+  }
+}
+
+.en-margin-quote-stale-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.en-margin-quote-static {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--color-text-tertiary);
+  font: italic 400 13.5px/19px var(--font-serif);
+}
+
+.en-margin-quote-stale {
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}

@@ -32,6 +32,8 @@ import {
   Calendar,
   Check,
   Chevron,
+  CopyIcon,
+  LinkIcon,
   ListIcon,
   MailUnreadIcon,
   MoreIcon,
@@ -62,7 +64,14 @@ import {
 
   when,
 } from '../lib/format'
-import { useKeys } from '../lib/keyboard'
+import { hasOpenOverlay, useKeys } from '../lib/keyboard'
+import { getNavList, getSavedScroll, saveScroll } from '../lib/nav-list'
+import {
+  extractLeadingQuote,
+  splitLeadingBlockquoteHtml,
+  toggleMarkdownCheckbox,
+  type ProseQuote,
+} from '../lib/quote-match'
 import {
   applyEntry,
   keys,
@@ -137,7 +146,14 @@ function EntryScreen() {
   const navigate = useNavigate()
   const back = () => (window.history.length > 1 ? router.history.back() : navigate({ to: '/' }))
 
-  useKeys({ Escape: back, u: back })
+  useKeys({
+    Escape: () => {
+      if (!hasOpenOverlay()) back()
+    },
+    u: () => {
+      if (!hasOpenOverlay()) back()
+    },
+  })
 
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
@@ -173,12 +189,43 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const unseenIds = useMemo(() => new Set(unseen?.events ?? []), [unseen])
   const unseenEvents = events.filter((e) => unseenIds.has(e.id))
 
-  // Which changes the body shows: none, the ones I haven't seen, or one event of history.
-  const [viewing, setViewing] = useState<'unseen' | number | null>(null)
+  // Capture the version the reader opened so live SSE edits don't swap text mid-read.
+  const [snapshot, setSnapshot] = useState(() => ({
+    title: entry.title,
+    body: entry.body,
+    body_html: entry.body_html,
+    updated_at: entry.updated_at,
+  }))
+  const selfEditRef = useRef(false)
+  const hasExternalUpdate =
+    entry.updated_at !== snapshot.updated_at && (entry.body !== snapshot.body || entry.title !== snapshot.title)
+
+  useEffect(() => {
+    if (entry.updated_at === snapshot.updated_at) return
+    if (selfEditRef.current || (entry.body === snapshot.body && entry.title === snapshot.title)) {
+      selfEditRef.current = false
+      setSnapshot({
+        title: entry.title,
+        body: entry.body,
+        body_html: entry.body_html,
+        updated_at: entry.updated_at,
+      })
+    }
+  }, [entry.updated_at, entry.body, entry.body_html, entry.title, snapshot.updated_at, snapshot.body, snapshot.title])
+
+  const liveUpdate = hasExternalUpdate && !selfEditRef.current
+
+  // Which changes the body shows: none, a live SSE update, unseen edits, or one event of history.
+  const [viewing, setViewing] = useState<'live' | 'unseen' | number | null>(null)
   const { data: viewedEvent } = useEvent(typeof viewing === 'number' ? viewing : null)
   const [hunk, setHunk] = useState(0)
 
   const shown = useMemo(() => {
+    if (viewing === 'live' && liveUpdate) {
+      const body = diffHtml(snapshot.body_html, entry.body_html)
+      const title = snapshot.title !== entry.title ? diffWords(snapshot.title, entry.title) : null
+      return { html: body.html, hunks: body.hunks, title }
+    }
     if (viewing === 'unseen' && unseen) {
       const body = unseen.before_body_html !== null ? diffHtml(unseen.before_body_html, entry.body_html) : null
       const title = typeof unseen.before.title === 'string' ? diffWords(unseen.before.title, entry.title) : null
@@ -195,8 +242,14 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         typeof before.title === 'string' && typeof after.title === 'string' ? diffWords(before.title, after.title) : null
       return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title }
     }
+    if (liveUpdate) {
+      return { html: snapshot.body_html, hunks: 0, title: null }
+    }
     return { html: entry.body_html, hunks: 0, title: null }
-  }, [viewing, unseen, viewedEvent, entry.body_html, entry.title])
+  }, [viewing, liveUpdate, snapshot.body_html, snapshot.title, unseen, viewedEvent, entry.body_html, entry.title])
+
+  const displayTitle = liveUpdate && viewing === null ? snapshot.title : entry.title
+  const displayBody = liveUpdate && viewing === null ? snapshot.body : entry.body
 
   const { html: preparedHtml, headings } = useMemo(() => prepareProse(shown.html), [shown.html])
   const hasToc = headings.length >= 2
@@ -207,6 +260,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const [instantTab, setInstantTab] = useState(false)
   const [mobileView, setMobileView] = useState<'brief' | 'margin' | 'history'>('brief')
   const [snoozeOpen, setSnoozeOpen] = useState(false)
+  const [labelsOpen, setLabelsOpen] = useState(false)
   const [tocPopoverOpen, setTocPopoverOpen] = useState(false)
   const [activeHeading, setActiveHeading] = useState<string | null>(() => headings[0]?.id ?? null)
   const [draft, setDraft] = useDraft(`note-new.${entry.id}`)
@@ -215,6 +269,27 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     null,
     (v) => v === null,
   )
+  const [progress, setProgress] = useState(0)
+  const [showProgress, setShowProgress] = useState(false)
+  const [selectionQuote, setSelectionQuote] = useState<{ text: string; top: number; left: number } | null>(null)
+  const [matchedQuoteIds, setMatchedQuoteIds] = useState<Set<number>>(() => new Set())
+
+  const navList = useMemo(() => getNavList(), [entry.id])
+  const navIdx = navList ? navList.ids.indexOf(entry.id) : -1
+  const prevId = navIdx > 0 ? navList!.ids[navIdx - 1]! : null
+  const nextId = navIdx >= 0 && navIdx < navList!.ids.length - 1 ? navList!.ids[navIdx + 1]! : null
+  const goToEntry = (targetId: number) => navigate({ to: '/entries/$id', params: { id: String(targetId) } })
+
+  const proseQuotes = useMemo<ProseQuote[]>(
+    () =>
+      entry.notes
+        .map((n) => {
+          const text = extractLeadingQuote(n.body)
+          return text ? { noteId: n.id, text } : null
+        })
+        .filter((q): q is ProseQuote => q !== null),
+    [entry.notes],
+  )
 
   // Content an agent rewrites on every keyed post would be lost, so it stays read-only.
   const editable = !entry.key
@@ -222,6 +297,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const flagged = entry.owner_attention !== 'none'
 
   function edit(patch: Record<string, unknown>, message: string, undo: Record<string, unknown>, refetch = false) {
+    if ('body' in patch || 'title' in patch) selfEditRef.current = true
     action.mutate(
       { kind: 'patch', id: entry.id, patch },
       {
@@ -229,14 +305,19 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           if (refetch) client.invalidateQueries({ queryKey: keys.entry(entry.id) })
           toast({
             message,
-            undo: () =>
+            undo: () => {
+              if ('body' in undo || 'title' in undo) selfEditRef.current = true
               action.mutate(
                 { kind: 'patch', id: entry.id, patch: undo },
                 { onSuccess: () => refetch && client.invalidateQueries({ queryKey: keys.entry(entry.id) }) },
-              ),
+              )
+            },
           })
         },
-        onError: (e) => toast({ message: e.message }),
+        onError: (e) => {
+          selfEditRef.current = false
+          toast({ message: e.message })
+        },
       },
     )
   }
@@ -272,6 +353,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   const mainRef = useRef<HTMLElement>(null)
+  const bodyWrapRef = useRef<HTMLDivElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
   // Read on open, and again when an agent edits it while it's open (the next refetch shows
@@ -310,10 +392,83 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewing, shown.hunks, preparedHtml])
 
-  function showChanges(which: 'unseen' | number | null) {
+  function showChanges(which: 'live' | 'unseen' | number | null) {
     setHunk(0)
     setViewing(which)
     if (which !== null) setMobileView('brief')
+  }
+
+  function loadLatest(andMarkSeen = false) {
+    setSnapshot({
+      title: entry.title,
+      body: entry.body,
+      body_html: entry.body_html,
+      updated_at: entry.updated_at,
+    })
+    setViewing((v) => (v === 'live' ? null : v))
+    if (andMarkSeen && unseen) markSeen()
+  }
+
+  function handleToggleCheckbox(index: number) {
+    if (!editable || viewing !== null || liveUpdate) return
+    const nextBody = toggleMarkdownCheckbox(entry.body, index)
+    if (nextBody === null || nextBody === entry.body) return
+    edit({ body: nextBody }, 'Checklist updated', { body: entry.body }, true)
+  }
+
+  function copyLink() {
+    const url = `${window.location.origin}/entries/${entry.id}`
+    navigator.clipboard
+      ?.writeText(url)
+      .then(() => toast({ message: 'Link copied' }))
+      .catch(() => toast({ message: 'Could not copy link' }))
+  }
+
+  function copyMarkdown() {
+    const md = entry.body.trim() ? `# ${entry.title}\n\n${entry.body}` : `# ${entry.title}`
+    navigator.clipboard
+      ?.writeText(md)
+      .then(() => toast({ message: 'Copied as markdown' }))
+      .catch(() => toast({ message: 'Could not copy markdown' }))
+  }
+
+  function quoteSelection(rawText: string) {
+    const lines = rawText
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => `> ${line.trim()}`)
+    const block = `${lines.join('\n')}\n\n`
+    const nextDraft = draft.trim() ? `${draft.trimEnd()}\n\n${block}` : block
+    setDraft(nextDraft)
+    setSelectionQuote(null)
+    window.getSelection()?.removeAllRanges()
+    setInstantTab(true)
+    setSideTab('margin')
+    setMobileView('margin')
+    window.requestAnimationFrame(() => {
+      const ta = noteRef.current
+      if (!ta) return
+      ta.focus()
+      ta.setSelectionRange(nextDraft.length, nextDraft.length)
+    })
+  }
+
+  function jumpToQuote(noteId: number) {
+    setMobileView('brief')
+    window.requestAnimationFrame(() => {
+      const marks = mainRef.current?.querySelectorAll<HTMLElement>(`mark.prose-quote-mark[data-quote-note="${noteId}"]`)
+      if (!marks?.length) return
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      marks[0]!.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      marks.forEach((m) => {
+        m.removeAttribute('data-flash')
+        void m.offsetWidth
+        m.setAttribute('data-flash', '')
+      })
+      window.setTimeout(() => {
+        marks.forEach((m) => m.removeAttribute('data-flash'))
+      }, 1000)
+    })
   }
 
   function markSeen() {
@@ -324,6 +479,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   function revertEvent(ev: EntryEvent) {
+    selfEditRef.current = true
     action.mutate(
       { kind: 'revert', id: entry.id, eventId: ev.id },
       {
@@ -331,20 +487,122 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           client.invalidateQueries({ queryKey: keys.entry(entry.id) })
           toast({
             message: 'Reverted',
-            undo: () =>
+            undo: () => {
+              selfEditRef.current = true
               undoLast(client, entry.id, 'reverted')
                 .then(() => client.invalidateQueries({ queryKey: keys.entry(entry.id) }))
-                .catch((err: Error) => toast({ message: err.message })),
+                .catch((err: Error) => {
+                  selfEditRef.current = false
+                  toast({ message: err.message })
+                })
+            },
           })
         },
-        onError: (err) => toast({ message: err.message }),
+        onError: (err) => {
+          selfEditRef.current = false
+          toast({ message: err.message })
+        },
       },
     )
   }
 
-  useEffect(() => {
-    mainRef.current?.scrollTo({ top: 0 })
+  // Restore saved reading position (or URL hash anchor) when opening an entry.
+  useLayoutEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    const hash = window.location.hash.slice(1)
+    if (hash) {
+      const target = el.querySelector<HTMLElement>(`#${CSS.escape(hash)}`)
+      if (target) {
+        target.scrollIntoView({ block: 'start' })
+        return
+      }
+    }
+    const saved = getSavedScroll(entry.id)
+    el.scrollTo({ top: saved ?? 0 })
   }, [entry.id])
+
+  // Persist scroll position (debounced) and update the hairline reading progress bar.
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    let saveTimer: number | null = null
+    let frame = 0
+
+    const updateProgress = () => {
+      const max = el.scrollHeight - el.clientHeight
+      const long = el.scrollHeight > el.clientHeight * 2 && max > 0
+      setShowProgress(long)
+      setProgress(long ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0)
+    }
+
+    const onScroll = () => {
+      if (saveTimer !== null) window.clearTimeout(saveTimer)
+      saveTimer = window.setTimeout(() => saveScroll(entry.id, el.scrollTop), 150)
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          updateProgress()
+        })
+      }
+    }
+
+    updateProgress()
+    const ro = new ResizeObserver(updateProgress)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    el.addEventListener('scroll', onScroll, { passive: true })
+
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      ro.disconnect()
+      cancelAnimationFrame(frame)
+      if (saveTimer !== null) window.clearTimeout(saveTimer)
+      saveScroll(entry.id, el.scrollTop)
+    }
+  }, [entry.id, preparedHtml, editing])
+
+  // Track text selections inside the reader prose to show the floating Quote button.
+  useEffect(() => {
+    if (editing) {
+      setSelectionQuote(null)
+      return
+    }
+    const updateSelection = () => {
+      const proseEl = bodyWrapRef.current?.querySelector('.prose')
+      const sel = window.getSelection()
+      if (!proseEl || !sel || sel.isCollapsed || sel.rangeCount === 0) {
+        setSelectionQuote(null)
+        return
+      }
+      const text = sel.toString().trim()
+      if (!text) {
+        setSelectionQuote(null)
+        return
+      }
+      const range = sel.getRangeAt(0)
+      if (!proseEl.contains(range.startContainer) || !proseEl.contains(range.endContainer)) {
+        setSelectionQuote(null)
+        return
+      }
+      const rect = range.getBoundingClientRect()
+      if (rect.width === 0 && rect.height === 0) {
+        setSelectionQuote(null)
+        return
+      }
+      const top = rect.top > 56 ? rect.top - 36 : rect.bottom + 8
+      const left = Math.min(window.innerWidth - 52, Math.max(52, rect.left + rect.width / 2))
+      setSelectionQuote({ text, top, left })
+    }
+
+    const el = mainRef.current
+    document.addEventListener('selectionchange', updateSelection)
+    el?.addEventListener('scroll', updateSelection, { passive: true })
+    return () => {
+      document.removeEventListener('selectionchange', updateSelection)
+      el?.removeEventListener('scroll', updateSelection)
+    }
+  }, [editing, preparedHtml])
 
   // Phones: the floating top bars' height (shell bar + entry bar + view switch), which
   // the reading pane pads by so its first lines start below them.
@@ -432,28 +690,58 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const effectiveSideTab = sideTab === 'outline' && !hasToc ? 'margin' : sideTab
 
   useKeys({
+    j: () => {
+      if (!hasOpenOverlay() && !editing && nextId !== null) goToEntry(nextId)
+    },
+    k: () => {
+      if (!hasOpenOverlay() && !editing && prevId !== null) goToEntry(prevId)
+    },
+    d: () => {
+      if (hasOpenOverlay() || editing) return
+      if (entry.kind === 'task') attention.setDone(entry, !entry.done_at)
+      else if (entry.asking) attention.dismiss(entry)
+    },
+    l: () => {
+      if (!hasOpenOverlay() && !editing && editable) setLabelsOpen((v) => !v)
+    },
     n: () => {
+      if (hasOpenOverlay()) return
+      if (selectionQuote?.text) {
+        quoteSelection(selectionQuote.text)
+        return
+      }
       setInstantTab(true)
       setSideTab('margin')
       setMobileView('margin')
       window.requestAnimationFrame(() => noteRef.current?.focus())
     },
     h: () => {
+      if (hasOpenOverlay()) return
       setInstantTab(true)
       setSideTab('history')
       setMobileView('history')
     },
     o: () => {
-      if (hasToc) {
+      if (!hasOpenOverlay() && hasToc) {
         setInstantTab(true)
         setSideTab('outline')
       }
     },
-    s: () => setSnoozeOpen((v) => !v),
-    e: startEditing,
-    f: () => !entry.done_at && toggleFlag(),
-    '[': () => jumpToChange(hunk - 1),
-    ']': () => jumpToChange(hunk + 1),
+    s: () => {
+      if (!editing && (snoozeOpen || !hasOpenOverlay())) setSnoozeOpen((v) => !v)
+    },
+    e: () => {
+      if (!hasOpenOverlay()) startEditing()
+    },
+    f: () => {
+      if (!hasOpenOverlay() && !entry.done_at) toggleFlag()
+    },
+    '[': () => {
+      if (!hasOpenOverlay()) jumpToChange(hunk - 1)
+    },
+    ']': () => {
+      if (!hasOpenOverlay()) jumpToChange(hunk + 1)
+    },
   })
 
   function updatePrefs(patch: Partial<ReaderPrefs>) {
@@ -526,6 +814,30 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         </div>
 
         <div className="lg-bar-right en-bar-actions">
+          {navIdx >= 0 && navList && (
+            <div className="en-nav-group" title={navList.label}>
+              <span className="en-nav-count">
+                {formatCount(navIdx + 1)} of {formatCount(navList.ids.length)}
+              </span>
+              <Button
+                className="en-nav-btn"
+                disabled={prevId === null}
+                aria-label="Previous entry (k)"
+                onClick={() => prevId !== null && goToEntry(prevId)}
+              >
+                ↑
+              </Button>
+              <Button
+                className="en-nav-btn"
+                disabled={nextId === null}
+                aria-label="Next entry (j)"
+                onClick={() => nextId !== null && goToEntry(nextId)}
+              >
+                ↓
+              </Button>
+            </div>
+          )}
+
           <ReaderPrefsPopover prefs={prefs} onChange={updatePrefs} />
 
           {entry.kind === 'task' && (
@@ -570,6 +882,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               if (val === 'delete') handleDelete()
               if (val === 'edit') startEditing()
               if (val === 'flag') toggleFlag()
+              if (val === 'copy-link') copyLink()
+              if (val === 'copy-md') copyMarkdown()
               if (val === 'note' || val === 'task' || val === 'report') setKind(val)
             }}
           >
@@ -610,6 +924,18 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </MenuItemIcon>
                 <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
               </MenuItem>
+              <MenuItem value="copy-link" className="en-menu-item">
+                <MenuItemIcon>
+                  <LinkIcon size={14} />
+                </MenuItemIcon>
+                <span>Copy link</span>
+              </MenuItem>
+              <MenuItem value="copy-md" className="en-menu-item">
+                <MenuItemIcon>
+                  <CopyIcon size={14} />
+                </MenuItemIcon>
+                <span>Copy as markdown</span>
+              </MenuItem>
               <MenuSeparator className="en-menu-sep" />
               <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
                 <MenuItemIcon>
@@ -621,6 +947,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           </Menu>
         </div>
       </header>
+
+      {showProgress && mobileView === 'brief' && (
+        <div className="en-progress" aria-hidden="true">
+          <div className="en-progress-fill" style={{ transform: `scaleX(${progress})` }} />
+        </div>
+      )}
 
       <section className="en-prop-strip" aria-label="Entry properties">
         <div className="en-prop">
@@ -714,6 +1046,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   title={entry.title}
                   value={entry.labels}
                   onChange={setLabels}
+                  open={labelsOpen}
+                  onOpenChange={setLabelsOpen}
                   triggerClassName="en-prop-edit en-label-edit"
                 >
                   {entry.labels.length ? <Pencil size={11} /> : <span className="en-meta-quiet">Add</span>}
@@ -929,7 +1263,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </Field>
               ) : (
                 <h1 className="en-title" data-done={entry.done_at ? true : undefined} dir="auto">
-                  {shown.title ? <DiffText parts={shown.title} /> : entry.title || 'Untitled'}
+                  {shown.title ? <DiffText parts={shown.title} /> : displayTitle || 'Untitled'}
                 </h1>
               )}
             </div>
@@ -941,6 +1275,17 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 hunk={hunk}
                 onJump={jumpToChange}
                 onClose={() => showChanges(null)}
+              />
+            ) : liveUpdate ? (
+              <LiveUpdateStrip
+                actor={events[0] ? authorName(events[0].actor) : authorName(entry.author)}
+                showing={viewing === 'live'}
+                hunks={shown.hunks}
+                hunk={hunk}
+                onJump={jumpToChange}
+                onToggle={() => showChanges(viewing === 'live' ? null : 'live')}
+                onLoadLatest={() => loadLatest(false)}
+                onGotIt={() => loadLatest(true)}
               />
             ) : (
               unseen && (
@@ -984,9 +1329,17 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   </Button>
                 </div>
               </div>
-            ) : entry.body.trim() || shown.hunks > 0 ? (
-              <div className="en-body" data-diffing={viewing !== null || undefined}>
-                <Prose html={preparedHtml} prepared />
+            ) : displayBody.trim() || shown.hunks > 0 ? (
+              <div ref={bodyWrapRef} className="en-body" data-diffing={viewing !== null || undefined}>
+                <Prose
+                  html={preparedHtml}
+                  prepared
+                  showCopyAffordances={viewing === null}
+                  onCopyHeadingLink={() => toast({ message: 'Section link copied' })}
+                  onToggleCheckbox={editable && viewing === null && !liveUpdate ? handleToggleCheckbox : undefined}
+                  quotes={viewing === null ? proseQuotes : undefined}
+                  onMatchedQuotes={setMatchedQuoteIds}
+                />
               </div>
             ) : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>
@@ -1048,6 +1401,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                       note={n}
                       parentId={entry.id}
                       isNew={n.id === newNoteId}
+                      hasQuoteMatch={matchedQuoteIds.has(n.id)}
+                      onJumpToQuote={() => jumpToQuote(n.id)}
                       onSettled={() => setNewNoteId(null)}
                     />
                   ))
@@ -1103,6 +1458,17 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           </Tabs>
         </aside>
       </div>
+
+      {selectionQuote && (
+        <Button
+          className="en-quote-float"
+          style={{ top: `${selectionQuote.top}px`, left: `${selectionQuote.left}px` }}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => quoteSelection(selectionQuote.text)}
+        >
+          Quote
+        </Button>
+      )}
     </main>
   )
 }
@@ -1111,17 +1477,26 @@ function MarginNote({
   note,
   parentId,
   isNew,
+  hasQuoteMatch,
+  onJumpToQuote,
   onSettled,
 }: {
   note: Rendered
   parentId: number
   isNew: boolean
+  hasQuoteMatch: boolean
+  onJumpToQuote: () => void
   onSettled: () => void
 }) {
   const noteAction = useNoteAction(parentId)
   const toast = useToast()
   const [draft, setDraft] = usePersisted<string | null>(`note-edit.${note.id}`, null, (v) => v === null)
   const edited = note.updated_at !== note.created_at
+  const leadingQuote = useMemo(() => extractLeadingQuote(note.body), [note.body])
+  const split = useMemo(
+    () => (leadingQuote ? splitLeadingBlockquoteHtml(note.body_html) : null),
+    [leadingQuote, note.body_html],
+  )
 
   function save(value: string) {
     const body = value.trim()
@@ -1155,7 +1530,30 @@ function MarginNote({
       onTransitionEnd={isNew ? onSettled : undefined}
     >
       {draft === null ? (
-        <Prose html={note.body_html} className="prose-note" />
+        split?.quoteHtml ? (
+          <div className="en-margin-quoted">
+            {hasQuoteMatch ? (
+              <Button
+                className="en-margin-quote-btn"
+                aria-label="Jump to quoted passage"
+                onClick={onJumpToQuote}
+              >
+                <span className="en-margin-quote-inner" dangerouslySetInnerHTML={{ __html: split.quoteHtml }} />
+              </Button>
+            ) : (
+              <div className="en-margin-quote-stale-wrap">
+                <blockquote
+                  className="en-margin-quote-static"
+                  dangerouslySetInnerHTML={{ __html: split.quoteHtml }}
+                />
+                <span className="en-margin-quote-stale">passage changed</span>
+              </div>
+            )}
+            {split.restHtml.trim() && <Prose html={split.restHtml} className="prose-note" />}
+          </div>
+        ) : (
+          <Prose html={note.body_html} className="prose-note" />
+        )
       ) : (
         <Field>
           <FieldLabel className="visually-hidden">Edit margin note</FieldLabel>
@@ -1433,6 +1831,47 @@ function ChangesStrip({
           ))}
         </ul>
       )}
+      {showing && <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />}
+    </div>
+  )
+}
+
+function LiveUpdateStrip({
+  actor,
+  showing,
+  hunks,
+  hunk,
+  onJump,
+  onToggle,
+  onLoadLatest,
+  onGotIt,
+}: {
+  actor: string
+  showing: boolean
+  hunks: number
+  hunk: number
+  onJump: (i: number) => void
+  onToggle: () => void
+  onLoadLatest: () => void
+  onGotIt: () => void
+}) {
+  return (
+    <div className="en-edited-strip" data-showing={showing || undefined}>
+      <div className="en-edited-row">
+        <Pencil size={13} />
+        <span className="en-edited-text">
+          <span className="en-edited-who">{actor}</span> just updated this
+        </span>
+        <Button className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
+          {showing ? 'Hide changes' : 'Show changes'}
+        </Button>
+        <Button className="en-inline-action" onClick={onLoadLatest}>
+          Load latest
+        </Button>
+        <Button className="en-inline-action en-inline-quiet" onClick={onGotIt}>
+          Got it
+        </Button>
+      </div>
       {showing && <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />}
     </div>
   )
