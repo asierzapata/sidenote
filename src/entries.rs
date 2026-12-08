@@ -616,6 +616,25 @@ pub fn create(
     key: Option<String>,
     reraise: bool,
 ) -> Result<(Entry, bool), ApiError> {
+    create_with(conn, actor, now, content, key, reraise, false)
+}
+
+/// What I asked an agent to jot down: born read unless it asks for attention, so Today
+/// doesn't show my own dictation as something new.
+pub fn create_captured(conn: &mut Connection, actor: Actor, now: &str, content: Content) -> Result<Entry, ApiError> {
+    let born_read = content.attention == Level::None;
+    Ok(create_with(conn, actor, now, content, None, false, born_read)?.0)
+}
+
+fn create_with(
+    conn: &mut Connection,
+    actor: Actor,
+    now: &str,
+    content: Content,
+    key: Option<String>,
+    reraise: bool,
+    born_read: bool,
+) -> Result<(Entry, bool), ApiError> {
     let tx = immediate(conn)?;
     let existing: Option<i64> = match (&key, actor) {
         (None, _) => None,
@@ -645,7 +664,14 @@ pub fn create(
             })?;
             (id, false)
         }
-        None => (insert(&tx, actor.into(), now, State::fresh(content, key, actor.into(), now), None)?, true),
+        None => {
+            let mut state = State::fresh(content, key, actor.into(), now);
+            if born_read {
+                state.read_at = Some(now.to_string());
+                state.changes_seen_at = Some(now.to_string());
+            }
+            (insert(&tx, actor.into(), now, state, None)?, true)
+        }
     };
     Ok((finish(tx, id, now)?, created))
 }

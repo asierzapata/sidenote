@@ -523,7 +523,7 @@ pub fn markdown(conn: &Connection, now: &str, today: &str, reader: Reader) -> Re
         }
         out.push_str(&format!("\n## {}\n\n_{}_\n\n", section.heading(), section.purpose()));
         for item in in_section {
-            out.push_str("- ");
+            out.push_str(&format!("- [#{}] ", item.id));
             if let (Some(status), Section::Radar | Section::Direction) = (&item.status, section) {
                 out.push_str(&format!("{}: ", status_word(status)));
             }

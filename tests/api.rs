@@ -66,10 +66,19 @@ struct Harness {
 
 impl Harness {
     fn new() -> Harness {
+        Self::with_trust(false)
+    }
+
+    /// Served behind the tunnel, which sets the forwarded headers.
+    fn behind_tunnel() -> Harness {
+        Self::with_trust(true)
+    }
+
+    fn with_trust(trust_forwarded: bool) -> Harness {
         let db = Db::open_in_memory().unwrap();
         let owner = admin::init(&db).unwrap();
         let push = Arc::new(FakePush::default());
-        let state = AppState::with_push(db.clone(), false, push.clone());
+        let state = AppState::with_push(db.clone(), trust_forwarded, push.clone());
         let clock = state.clock.clone();
         clock.set(at(T0));
         Harness { app: app(state.clone()), state, db, clock, push, owner }
@@ -771,7 +780,7 @@ async fn an_agent_token_is_shown_once_and_rotating_replaces_it() {
 
 #[tokio::test]
 async fn creating_or_rotating_an_agent_returns_its_setup_instructions() {
-    let h = Harness::new();
+    let h = Harness::behind_tunnel();
     // As the tunnel forwards it: the public host and scheme.
     let send = |method: Method, path: &str, body: Option<Value>| {
         let req = Request::builder()
@@ -1941,4 +1950,27 @@ async fn the_owner_gets_an_event_stream_that_starts_ready_and_carries_changes() 
     h.state.live.close();
     let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap();
     assert!(end.is_none(), "closing ends the stream");
+}
+
+#[tokio::test]
+async fn an_agents_capture_is_born_read_unless_it_asks_for_attention() {
+    let h = Harness::new();
+    let token = h.agent("chat").await;
+    let call = |text: &str| h.call(Method::POST, "/capture", Some(&token), Some(json!({ "text": text })));
+    let (status, quiet) = call("[] call Lena fri").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(quiet["read_at"].is_string(), "dictation starts read");
+    assert_eq!(quiet["author"]["name"], "chat");
+    let (_, loud) = call("! [] call Lena now").await;
+    assert!(loud["read_at"].is_null(), "! asks for attention, so it arrives unread");
+    let (_, written) = h.post(&token, json!({ "kind": "note", "title": "On my own" })).await;
+    assert!(written["read_at"].is_null(), "entries an agent files itself stay unread");
+}
+
+#[tokio::test]
+async fn context_markdown_marks_each_item_with_its_id() {
+    let h = Harness::new();
+    let item = h.context_item(json!({ "section": "goal", "title": "Ship Projections" })).await;
+    let text = h.text("/context.md", &h.owner.clone()).await;
+    assert!(text.contains(&format!("- [#{}] **Ship Projections**", item["id"])), "{text}");
 }

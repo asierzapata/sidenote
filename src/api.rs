@@ -1,7 +1,7 @@
 //! `/api/v1`. Request bodies are checked here and become store types; nothing below this
 //! layer checks them again.
 
-use axum::extract::{FromRequest, Path, Query, Request};
+use axum::extract::{FromRequest, Path, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -286,7 +286,7 @@ async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum
         due_on: parsed.due_on,
         attention: parsed.attention,
     };
-    let (entry, _) = caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, None, false)).await?;
+    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content)).await?;
     Ok((StatusCode::CREATED, Json(entry)).into_response())
 }
 
@@ -614,14 +614,15 @@ struct AgentInput {
 
 /// The prompt I paste into an agent to set it up: where Sidenote is, its token, the filing
 /// guide and the API reference, all in one message. Built here so every client hands out the same text.
-fn setup_instructions(headers: &HeaderMap, name: &str, token: &str) -> String {
-    let url = crate::oauth::base_url(headers);
+fn setup_instructions(headers: &HeaderMap, trust_forwarded: bool, name: &str, token: &str) -> String {
+    let url = crate::oauth::base_url(headers, trust_forwarded);
     let setup = include_str!("../docs/agents/setup.md").replace("{{url}}", &url).replace("{{token}}", token).replace("{{name}}", name);
     // Self-contained: the agent never has to fetch the guides to follow them.
     [setup.as_str(), include_str!("../docs/agents/filing.md"), "\n---\n\n", include_str!("../docs/agents/api.md")].concat()
 }
 
 async fn create_agent(
+    State(state): State<AppState>,
     Owner(caller): Owner,
     headers: HeaderMap,
     Body(input): Body<AgentInput>,
@@ -630,7 +631,7 @@ async fn create_agent(
     let color = input.color.map(color).transpose()?;
     let minutes = input.expected_interval_minutes.map(interval).transpose()?;
     let (agent, token) = caller.call(move |conn, _, now| agents::create(conn, now, name, color, minutes)).await?;
-    let instructions = setup_instructions(&headers, &agent.name, &token);
+    let instructions = setup_instructions(&headers, state.trust_forwarded, &agent.name, &token);
     Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token, "instructions": instructions }))))
 }
 
@@ -663,12 +664,13 @@ async fn agent_scorecard(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Js
 }
 
 async fn rotate_agent(
+    State(state): State<AppState>,
     Owner(caller): Owner,
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (name, token) = caller.call(move |conn, _, _| agents::rotate(conn, id)).await?;
-    let instructions = setup_instructions(&headers, &name, &token);
+    let instructions = setup_instructions(&headers, state.trust_forwarded, &name, &token);
     Ok(Json(json!({ "token": token, "instructions": instructions })))
 }
 

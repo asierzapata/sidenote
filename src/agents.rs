@@ -146,6 +146,7 @@ pub fn rotate(conn: &Connection, id: i64) -> Result<(String, String), ApiError> 
         .ok_or(ApiError::NotFound)?;
     // New credentials all round: a chat app connected as this agent has to connect again.
     conn.execute("DELETE FROM oauth_grants WHERE agent_id = ?1", params![id])?;
+    conn.execute("DELETE FROM oauth_codes WHERE agent_id = ?1", params![id])?;
     Ok((name, token))
 }
 
@@ -156,6 +157,7 @@ pub fn revoke(conn: &Connection, now: &str, id: i64) -> Result<(), ApiError> {
         return Err(ApiError::NotFound);
     }
     conn.execute("DELETE FROM oauth_grants WHERE agent_id = ?1", params![id])?;
+    conn.execute("DELETE FROM oauth_codes WHERE agent_id = ?1", params![id])?;
     Ok(())
 }
 

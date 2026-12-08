@@ -34,8 +34,10 @@ pub struct AppState {
     pub db: db::Db,
     pub clock: db::Clock,
     limiter: Arc<auth::FailureLimiter>,
+    register_limiter: Arc<auth::RequestLimiter>,
+    token_limiter: Arc<auth::RequestLimiter>,
     /// True only behind the Cloudflare Tunnel, where `CF-Connecting-IP` can be trusted.
-    trust_forwarded: bool,
+    pub(crate) trust_forwarded: bool,
     pub push: Arc<dyn push::PushSender>,
     scheduler_wake: Arc<Notify>,
     pub live: live::Live,
@@ -51,6 +53,8 @@ impl AppState {
             db,
             clock: db::Clock::default(),
             limiter: Arc::default(),
+            register_limiter: Arc::new(auth::RequestLimiter::new(20, std::time::Duration::from_secs(3600))),
+            token_limiter: Arc::new(auth::RequestLimiter::new(60, std::time::Duration::from_secs(60))),
             trust_forwarded,
             push,
             scheduler_wake: Arc::new(Notify::new()),
@@ -88,7 +92,7 @@ pub fn app(state: AppState) -> Router {
         .route("/oauth/register", post(oauth::register))
         .route("/oauth/token", post(oauth::token))
         .with_state(state.clone())
-        .merge(mcp::router(api.clone()))
+        .merge(mcp::router(api.clone(), state.trust_forwarded))
         .layer(cors);
 
     let headers = [

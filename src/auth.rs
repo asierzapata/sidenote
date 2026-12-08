@@ -44,6 +44,45 @@ impl FailureLimiter {
     }
 }
 
+/// Counts every request per client IP in a fixed window, for endpoints that anyone may call
+/// (OAuth registration and tokens).
+pub struct RequestLimiter {
+    max: u32,
+    window: Duration,
+    hits: Mutex<HashMap<IpAddr, (Instant, u32)>>,
+}
+
+impl RequestLimiter {
+    pub fn new(max: u32, window: Duration) -> RequestLimiter {
+        RequestLimiter { max, window, hits: Mutex::default() }
+    }
+
+    /// Counts a request; false once the IP is over its budget for the window.
+    pub fn allow(&self, ip: IpAddr) -> bool {
+        let mut map = self.hits.lock().unwrap_or_else(|p| p.into_inner());
+        if map.len() > 10_000 {
+            map.retain(|_, (start, _)| start.elapsed() < self.window);
+        }
+        let entry = map.entry(ip).or_insert((Instant::now(), 0));
+        if entry.0.elapsed() >= self.window {
+            *entry = (Instant::now(), 0);
+        }
+        entry.1 += 1;
+        entry.1 <= self.max
+    }
+}
+
+/// The client's IP, as `client_ip` resolves it.
+pub struct ClientIp(pub IpAddr);
+
+impl FromRequestParts<AppState> for ClientIp {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        Ok(ClientIp(client_ip(parts, state)))
+    }
+}
+
 /// Behind the tunnel every connection comes from cloudflared, so the real client is in
 /// `CF-Connecting-IP`. That header is trusted only when the server is configured to sit
 /// behind the tunnel, where nothing else can reach it.
