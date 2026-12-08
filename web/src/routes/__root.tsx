@@ -19,6 +19,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { AgentsIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ShortcutsDialog } from '../components/ShortcutsDialog'
@@ -60,7 +61,15 @@ function Layout() {
 
   return (
     <ToastProvider>
-      <div className="app">{key && !bare ? <SignedIn /> : <Outlet />}</div>
+      <div className="app">
+        {key && !bare ? (
+          <SignedIn />
+        ) : (
+          <ErrorBoundary resetKey={path}>
+            <Outlet />
+          </ErrorBoundary>
+        )}
+      </div>
     </ToastProvider>
   )
 }
@@ -309,7 +318,9 @@ function SignedIn() {
 
         <div className="lg-stage">
           <div className="lg-canvas" data-sheet={onSheet || undefined}>
-            <Outlet />
+            <ErrorBoundary resetKey={path}>
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </div>
 

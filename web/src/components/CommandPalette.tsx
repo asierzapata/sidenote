@@ -157,7 +157,9 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
       )
     : ACTIONS
   const labels = (allLabels ?? []).filter((l) => l.name.toLowerCase().includes(bare)).slice(0, 6)
-  const agents = (home?.agents ?? []).filter((a) => a.name.toLowerCase().includes(bare)).slice(0, 5)
+  const agents = (home?.agents ?? [])
+    .filter((a) => a.name.toLowerCase().includes(bare) || a.description.toLowerCase().includes(bare))
+    .slice(0, 5)
 
   // autoHighlight picks the first command without reporting it, so an unreported highlight means the first one.
   const values = [
@@ -457,6 +459,11 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
             <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
             <h3 className="cp-heading">{preview.agent.name}</h3>
           </div>
+          {preview.agent.description && (
+            <p className="cp-excerpt" dir="auto">
+              {preview.agent.description}
+            </p>
+          )}
           <p className="cp-excerpt">Last dispatch {ago(preview.agent.last_seen_at)}.</p>
           {preview.entries.length > 0 && <MiniList entries={preview.entries} />}
           <PaneFoot left="Archive filter" right="View dispatches" />

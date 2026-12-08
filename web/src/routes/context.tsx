@@ -52,7 +52,13 @@ import {
   useVerdict,
 } from '../lib/queries'
 
-export const Route = createFileRoute('/context')({ component: ContextScreen })
+export const Route = createFileRoute('/context')({
+  validateSearch: (search: Record<string, unknown>): { item?: number } => {
+    const raw = Number(search.item)
+    return Number.isInteger(raw) && raw > 0 ? { item: raw } : {}
+  },
+  component: ContextScreen,
+})
 
 interface SectionSpec {
   id: ContextSection
@@ -220,7 +226,8 @@ type Sel = { kind: 'item' | 'obs'; id: number }
 const inSection = (o: Observation) => o.verdict !== 'dismissed' && o.verdict !== 'adopted'
 
 function ContextScreen() {
-  const { data, isPending, error } = useContextItems(true)
+  const { item: searchItem } = Route.useSearch()
+  const { data, isPending, error, refetch } = useContextItems(true)
   const { data: agents = [] } = useAgents()
   const action = useContextAction()
   const verdict = useVerdict()
@@ -279,6 +286,17 @@ function ContextScreen() {
   const selectedObs = current?.kind === 'obs' ? (observations.find((o) => o.id === current.id) ?? null) : null
   const isSelected = (kind: Sel['kind'], id: number) => current?.kind === kind && current.id === id
 
+  useEffect(() => {
+    if (!searchItem || isPending) return
+    const target = all.find((i) => i.id === searchItem)
+    if (!target) return
+    setCreating(null)
+    setView('sheet')
+    setSel({ kind: 'item', id: target.id })
+    if (target.archived_at) setShowArchived(true)
+    if (isMobile) setDrawerOpen(true)
+  }, [searchItem, isPending, all, isMobile])
+
   function select(next: Sel) {
     setCreating(null)
     setSel(next)
@@ -314,6 +332,9 @@ function ContextScreen() {
     return (
       <main className="ag-error">
         <p className="quiet">{error.message}</p>
+        <Button className="pill pill-small" onClick={() => refetch()}>
+          Retry
+        </Button>
       </main>
     )
   }

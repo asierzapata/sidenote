@@ -9,7 +9,7 @@ export type Level = 'none' | 'normal' | 'urgent'
 
 export type Author =
   | { kind: 'owner' }
-  | { kind: 'agent'; id: number; name: string; color: string }
+  | { kind: 'agent'; id: number; name: string; color: string; description?: string }
   | { kind: 'system' }
 
 export interface Entry {
@@ -80,16 +80,28 @@ export interface EventDetail extends EntryEvent {
   after_body_html: string | null
 }
 
+export type AgentScope = 'write' | 'read'
+
 export interface Agent {
   id: number
   name: string
   color: string
+  description: string
+  scope: AgentScope
   expected_interval_minutes: number | null
   last_seen_at: string | null
   created_at: string
   quiet: boolean
   /** The chat app connected as this agent through OAuth, such as "Gemini". */
   connected_app: string | null
+}
+
+export interface DeviceKey {
+  id: number
+  name: string
+  scope: string
+  created_at: string
+  last_used_at: string | null
 }
 
 /** Which pushes a device takes: nothing, urgent entries only, or everything an agent files that asks. */
@@ -175,7 +187,9 @@ export interface DayHours {
   evening_hour: number
 }
 
-export type Me = ({ kind: 'owner'; timezone: string } & DayHours) | { kind: 'agent'; id: number; name: string; color: string }
+export type Me =
+  | ({ kind: 'owner'; timezone: string; weekly_digest_enabled: boolean; last_backup_at: string | null } & DayHours)
+  | { kind: 'agent'; id: number; name: string; color: string; description?: string; scope?: AgentScope }
 
 export class ApiError extends Error {
   constructor(
@@ -211,7 +225,7 @@ async function request<T>(method: string, path: string, key: string, body?: unkn
 
 /** Calls the API with the owner key. A 401 means the key was replaced, so the browser
  * forgets it and the app returns to the key screen. */
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function apiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const key = ownerKey()
   if (!key) throw new ApiError(401, 'Signed out')
   try {
@@ -221,6 +235,25 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     throw e
   }
 }
+
+export const api = Object.assign(apiRequest, {
+  deviceKeys: {
+    list: async () => (await apiRequest<{ keys: DeviceKey[] }>('GET', '/device-keys')).keys,
+    create: (name: string) => apiRequest<{ key: DeviceKey; token: string }>('POST', '/device-keys', { name }),
+    revoke: (id: number) => apiRequest<void>('DELETE', `/device-keys/${id}`),
+  },
+  exportJson: () => apiRequest<unknown>('GET', '/export'),
+  labels: {
+    delete: (id: number) => apiRequest<void>('DELETE', `/labels/${id}`),
+  },
+  context: {
+    get: (archived = false) =>
+      apiRequest<{ items: ContextItem[]; updated_at: string | null; observations: Observation[] }>(
+        'GET',
+        `/context${archived ? '?archived=true' : ''}`,
+      ),
+  },
+})
 
 /** Checks a key before it is saved. */
 export function checkKey(key: string) {

@@ -2,6 +2,7 @@
 // day showing who was active and whether something is due, and the open day faces it. On a
 // phone the month folds to the open day's week, with the month one press away.
 
+import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
@@ -29,7 +30,7 @@ import {
 } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
-import { useDay, useEntryAction, useMonth } from '../lib/queries'
+import { keys, undoLast, useDay, useEntryAction, useMonth } from '../lib/queries'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -227,12 +228,21 @@ function actorColors(actors: Author[]) {
 // ---- The day page -------------------------------------------------------------------------
 
 function DayPane({ date, today, label }: { date: string; today: string; label?: string }) {
-  const { data: day, isPending, error } = useDay(date, label)
+  const { data: day, isPending, error, refetch } = useDay(date, label)
   const past = date < today
   const future = date > today
 
   if (isPending) return <section className="dy-page" aria-busy="true" />
-  if (error) return <section className="dy-page"><p className="lg-empty">{error.message}</p></section>
+  if (error) {
+    return (
+      <section className="dy-page lg-error-state">
+        <p className="lg-empty">{error.message}</p>
+        <Button className="pill pill-small" onClick={() => refetch()}>
+          Retry
+        </Button>
+      </section>
+    )
+  }
 
   const open = day.due.filter((e) => !e.done_at).length
   const dayLabel = shortDate(date)
@@ -403,6 +413,7 @@ function HappenedRow({ row, onOpen }: { row: Happened; onOpen: () => void }) {
 
 /** Revert is for what agents changed; my own changes I undo where I made them. */
 function Revert({ event, actor }: { event: EntryEvent; actor: Author }) {
+  const client = useQueryClient()
   const action = useEntryAction()
   const toast = useToast()
   if (actor.kind !== 'agent' || !revertable(event)) return null
@@ -413,7 +424,18 @@ function Revert({ event, actor }: { event: EntryEvent; actor: Author }) {
       onClick={() =>
         action.mutate(
           { kind: 'revert', id: event.entry_id, eventId: event.id },
-          { onSuccess: () => toast({ message: 'Reverted' }), onError: (err) => toast({ message: err.message }) },
+          {
+            onSuccess: () =>
+              toast({
+                message: 'Reverted',
+                undo: () => {
+                  undoLast(client, event.entry_id, 'reverted')
+                    .then(() => client.invalidateQueries({ queryKey: keys.days }))
+                    .catch((err: Error) => toast({ message: err.message }))
+                },
+              }),
+            onError: (err) => toast({ message: err.message }),
+          },
         )
       }
     >

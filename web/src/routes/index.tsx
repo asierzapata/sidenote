@@ -60,7 +60,7 @@ function readTime(body: string): string | null {
 function HomeScreen() {
   const { label } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
-  const { data: home, isPending, error } = useHome(label)
+  const { data: home, isPending, error, refetch } = useHome(label)
   const attention = useAttention()
   const shell = useShell()
 
@@ -175,8 +175,11 @@ function HomeScreen() {
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
     return (
-      <main className="lg-empty">
+      <main className="lg-empty lg-error-state">
         <p className="quiet">{error.message}</p>
+        <Button className="pill pill-small" onClick={() => refetch()}>
+          Retry
+        </Button>
       </main>
     )
   }
@@ -412,7 +415,7 @@ function NowRow({ item, gutter }: { item: ContextItem; gutter: string }) {
   const tone = item.status === 'at_risk' || item.status === 'off_track'
   return (
     <li className="lg-now-item">
-      <Link to="/context" className="lg-up-row lg-now-row" title={item.title}>
+      <Link to="/context" search={{ item: item.id }} className="lg-up-row lg-now-row" title={item.title}>
         <span className="lg-up-title" dir="auto">
           {item.title}
         </span>

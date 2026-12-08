@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard } from './api'
+import { api, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -15,6 +15,7 @@ export const keys = {
   search: (q: SearchParams) => ['search', q] as const,
   labels: ['labels'] as const,
   me: ['me'] as const,
+  deviceKeys: ['device-keys'] as const,
   context: ['context'] as const,
   contextHistory: (id: number) => ['context', 'history', id] as const,
   contextPreview: (agent: number | null) => ['context', 'preview', agent] as const,
@@ -39,6 +40,32 @@ export function useSetDayHours() {
       client.invalidateQueries({ queryKey: keys.home })
       client.invalidateQueries({ queryKey: ['entry'] })
     },
+  })
+}
+
+export function useSetWeeklyDigest() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (enabled: boolean) => api<void>('PATCH', '/settings', { weekly_digest_enabled: enabled }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: keys.me })
+    },
+  })
+}
+
+export const useDeviceKeys = (enabled = true) =>
+  useQuery({
+    queryKey: keys.deviceKeys,
+    queryFn: () => api.deviceKeys.list(),
+    enabled,
+  })
+
+export function useDeviceKeyAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (a: { kind: 'create'; name: string } | { kind: 'revoke'; id: number }) =>
+      a.kind === 'create' ? api.deviceKeys.create(a.name) : (await api.deviceKeys.revoke(a.id), null),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.deviceKeys }),
   })
 }
 
@@ -98,14 +125,21 @@ export const useLabels = () => {
   })
 }
 
-/** Renaming or merging a label changes how entries everywhere read, so everything refetches. */
+/** Renaming, merging or deleting a label changes how entries everywhere read, so everything refetches. */
 export function useLabelAction() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (a: { kind: 'rename'; id: number; name: string } | { kind: 'merge'; id: number; into: number }) =>
-      a.kind === 'rename'
-        ? api<Label>('PATCH', `/labels/${a.id}`, { name: a.name })
-        : api<Label>('POST', `/labels/${a.id}/merge`, { into: a.into }),
+    mutationFn: async (
+      a:
+        | { kind: 'rename'; id: number; name: string }
+        | { kind: 'merge'; id: number; into: number }
+        | { kind: 'delete'; id: number },
+    ): Promise<Label | null> => {
+      if (a.kind === 'rename') return api<Label>('PATCH', `/labels/${a.id}`, { name: a.name })
+      if (a.kind === 'merge') return api<Label>('POST', `/labels/${a.id}/merge`, { into: a.into })
+      await api.labels.delete(a.id)
+      return null
+    },
     onSuccess: () => client.invalidateQueries(),
   })
 }
@@ -294,8 +328,8 @@ export function useAgentAction() {
   return useMutation({
     mutationFn: async (
       a:
-        | { kind: 'create'; name: string; color?: string; expected_interval_minutes?: number | null }
-        | { kind: 'patch'; id: number; name?: string; color?: string; expected_interval_minutes?: number | null }
+        | { kind: 'create'; name: string; color?: string; description?: string; scope?: AgentScope; expected_interval_minutes?: number | null }
+        | { kind: 'patch'; id: number; name?: string; color?: string; description?: string; scope?: AgentScope; expected_interval_minutes?: number | null }
         | { kind: 'rotate' | 'revoke'; id: number },
     ): Promise<NewToken | null> => {
       if (a.kind === 'create') {
@@ -327,11 +361,7 @@ export const useScorecard = (agentId: number) =>
 export const useContextItems = (archived: boolean) =>
   useQuery({
     queryKey: [...keys.context, 'items', archived],
-    queryFn: () =>
-      api<{ items: ContextItem[]; updated_at: string | null; observations: Observation[] }>(
-        'GET',
-        `/context${archived ? '?archived=true' : ''}`,
-      ),
+    queryFn: () => api.context.get(archived),
   })
 
 export const useContextHistory = (id: number) =>
