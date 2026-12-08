@@ -442,7 +442,7 @@ function ContextScreen() {
           {view === 'sheet' && (
             <SegmentedControl
               aria-label="Show"
-              className="ag-seg ag-desktop-filter"
+              className="ag-seg cx-show"
               value={show}
               onValueChange={(v) => {
                 if (v === 'all' || v === 'mine' || v === 'noticed') setShow(v)

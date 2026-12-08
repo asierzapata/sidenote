@@ -1591,6 +1591,24 @@ body:has(.lg-home:not(.dy)) {
     transform: scale(0.97);
   }
 
+  .lg-mobile-labels {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .lg-mobile-label-manage {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 27px;
+    padding: 0 9px;
+    color: var(--color-text-tertiary);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
   .lg-mobile-label-text {
     overflow: hidden;
     text-overflow: ellipsis;

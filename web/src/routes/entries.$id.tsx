@@ -854,6 +854,28 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                           ))}
                         </div>
                       )}
+                      {editable && (
+                        <div className="en-mobile-detail-kv">
+                          <span className="en-prop-k">Kind</span>
+                          <Menu presentation="auto" onAction={(v) => (v === 'note' || v === 'task' || v === 'report') && setKind(v)}>
+                            <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
+                              {KIND_LABEL[entry.kind]}
+                            </MenuTrigger>
+                            <MenuContent side="bottom" align="start" sideOffset={6} className="en-menu">
+                              {kindsFor(entry).map((k) => (
+                                <MenuItem key={k} value={k} className="en-menu-item">
+                                  {k === entry.kind && (
+                                    <MenuItemIcon>
+                                      <Check size={13} />
+                                    </MenuItemIcon>
+                                  )}
+                                  <span>{KIND_LABEL[k]}</span>
+                                </MenuItem>
+                              ))}
+                            </MenuContent>
+                          </Menu>
+                        </div>
+                      )}
                       {entry.key && (
                         <div className="en-mobile-detail-kv">
                           <span className="en-prop-k">Key</span>

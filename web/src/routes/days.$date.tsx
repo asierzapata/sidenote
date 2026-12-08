@@ -8,7 +8,8 @@ import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
 
-import { Check, Chevron, Clock } from '../components/Icons'
+import { DuePopover } from '../components/DuePopover'
+import { Calendar, Check, Chevron, Clock } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
@@ -307,6 +308,17 @@ function DueList({ tasks }: { tasks: Entry[] }) {
               <span className="lg-task-title dy-clamp" title={t.title}>{t.title}</span>
               {t.author.kind === 'agent' && !done && <span className="lg-task-due">{authorName(t.author)}</span>}
             </Link>
+            {!done && !t.key && (
+              <DuePopover
+                title={t.title}
+                value={t.due_on}
+                onPick={(day) => attention.setDue(t, day)}
+                triggerClassName="icon-btn lg-task-due-btn"
+                align="end"
+              >
+                <Calendar size={13} />
+              </DuePopover>
+            )}
           </li>
         )
       })}

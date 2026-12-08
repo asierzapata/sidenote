@@ -778,6 +778,27 @@ body:has(.ag-root) {
     display: none;
   }
 
+  .cx-root .ag-bar-left {
+    display: none;
+  }
+
+  .cx-root .ag-bar-actions {
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .cx-show {
+    flex: 1;
+  }
+
+  .cx-show .ag-seg-item {
+    padding: 0 8px;
+  }
+
+  .ag-bar-actions {
+    gap: 6px;
+  }
+
   .ag-row .ag-status-tag {
     display: none;
   }
