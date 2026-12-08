@@ -49,7 +49,7 @@ fn main() -> anyhow::Result<()> {
     let db = Db::open(&cli.data_dir.join("sidenote.db"))?;
 
     match cli.command {
-        Command::Serve { bind, behind_tunnel } => serve(db, bind, behind_tunnel),
+        Command::Serve { bind, behind_tunnel } => serve(db, cli.data_dir, bind, behind_tunnel),
         Command::Init => {
             let key = admin::init(&db)?;
             println!("Your owner key, shown once. Store it now; you sign in to the web app with it.\n\n  {key}\n");
@@ -70,7 +70,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[tokio::main]
-async fn serve(db: Db, bind: SocketAddr, behind_tunnel: bool) -> anyhow::Result<()> {
+async fn serve(db: Db, data_dir: PathBuf, bind: SocketAddr, behind_tunnel: bool) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -79,7 +79,7 @@ async fn serve(db: Db, bind: SocketAddr, behind_tunnel: bool) -> anyhow::Result<
         .init();
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, behind_tunnel, "sidenote listening");
-    let state = AppState::new(db, behind_tunnel);
+    let state = AppState::new(db, behind_tunnel).with_data_dir(data_dir);
     let _scheduler = sidenote::scheduler::spawn(state.clone());
     let live = state.live.clone();
     axum::serve(listener, app(state).into_make_service_with_connect_info::<SocketAddr>())

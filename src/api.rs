@@ -11,11 +11,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use crate::AppState;
-use crate::agents::{self, AgentPatch};
+use crate::admin;
+use crate::agents::{self, AgentPatch, AgentScope};
 use crate::context::{self, Reader, Section};
 use crate::observations::{self, Verdict};
 use crate::days;
-use crate::auth::{Actor, Caller, Owner};
+use crate::auth::{Actor, AnyCaller, Caller, Owner, WriteCaller};
 use crate::db::stamp;
 use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
 use crate::error::ApiError;
@@ -25,9 +26,10 @@ use crate::{capture, settings};
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/me", get(me))
+        .route("/me", get(me).patch(patch_me))
         .route("/live", get(crate::live::stream))
         .route("/settings", axum::routing::patch(patch_settings))
+        .route("/export", get(export_all))
         .route("/home", get(home))
         .route("/capture", post(capture))
         .route("/entries", get(list_entries).post(create_entry))
@@ -46,12 +48,14 @@ pub fn router() -> Router<AppState> {
         .route("/days/{date}", get(day))
         .route("/calendar", get(calendar))
         .route("/labels", get(list_labels))
-        .route("/labels/{id}", axum::routing::patch(rename_label))
+        .route("/labels/{id}", axum::routing::patch(rename_label).delete(delete_label))
         .route("/labels/{id}/merge", post(merge_label))
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
         .route("/agents/{id}/scorecard", get(agent_scorecard))
+        .route("/device-keys", get(list_device_keys).post(create_device_key))
+        .route("/device-keys/{id}", axum::routing::delete(revoke_device_key))
         .route("/context", get(get_context))
         .route("/context.md", get(context_markdown))
         .route("/context/preview", get(context_preview))
@@ -164,27 +168,75 @@ fn key(raw: String) -> Result<String, ApiError> {
 // Entries
 // ---------------------------------------------------------------------------------------
 
-async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+async fn me(AnyCaller(caller): AnyCaller) -> Result<Json<serde_json::Value>, ApiError> {
     match caller.actor {
         Actor::Owner => {
-            let (timezone, hours) =
-                caller.call(|conn, _, _| Ok((settings::timezone(conn)?, settings::day_hours(conn)?))).await?;
+            let (timezone, hours, weekly_digest_enabled, last_backup_at) = caller
+                .call(|conn, _, _| {
+                    Ok((
+                        settings::timezone(conn)?,
+                        settings::day_hours(conn)?,
+                        settings::weekly_digest_enabled(conn)?,
+                        settings::last_backup_at(conn)?,
+                    ))
+                })
+                .await?;
             Ok(Json(json!({
                 "kind": "owner",
                 "timezone": timezone.name(),
                 "morning_hour": hours.morning,
                 "evening_hour": hours.evening,
+                "weekly_digest_enabled": weekly_digest_enabled,
+                "last_backup_at": last_backup_at,
             })))
         }
         Actor::Agent(id) => {
-            let agent = caller
-                .call(move |conn, _, now| {
-                    agents::list(conn, now)?.into_iter().find(|a| a.id == id).ok_or(ApiError::NotFound)
-                })
-                .await?;
-            Ok(Json(json!({ "kind": "agent", "id": agent.id, "name": agent.name, "color": agent.color })))
+            let agent = caller.call(move |conn, _, now| agents::get(conn, now, id)).await?;
+            Ok(Json(json!({
+                "kind": "agent",
+                "id": agent.id,
+                "name": agent.name,
+                "color": agent.color,
+                "description": agent.description,
+                "scope": agent.scope,
+            })))
+        }
+        Actor::DeviceKey { id } => {
+            let key = caller.call(move |conn, _, _| agents::get_device_key(conn, id)).await?;
+            Ok(Json(json!({
+                "kind": "device_key",
+                "id": key.id,
+                "name": key.name,
+                "scope": key.scope,
+            })))
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MePatchInput {
+    description: String,
+}
+
+async fn patch_me(
+    WriteCaller(caller): WriteCaller,
+    Body(input): Body<MePatchInput>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let Actor::Agent(id) = caller.actor else {
+        return bad("only agents have a description");
+    };
+    let desc = agent_description(input.description)?;
+    let patch = AgentPatch { description: Some(desc), ..Default::default() };
+    let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
+    Ok(Json(json!({
+        "kind": "agent",
+        "id": agent.id,
+        "name": agent.name,
+        "color": agent.color,
+        "description": agent.description,
+        "scope": agent.scope,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -193,6 +245,7 @@ struct SettingsInput {
     timezone: Option<String>,
     morning_hour: Option<u32>,
     evening_hour: Option<u32>,
+    weekly_digest_enabled: Option<bool>,
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
@@ -220,7 +273,14 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
             })
             .await?;
     }
+    if let Some(enabled) = input.weekly_digest_enabled {
+        caller.call(move |conn, _, _| settings::set_weekly_digest_enabled(conn, enabled)).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn export_all(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    Ok(Json(caller.call(|conn, _, now| admin::export(conn, now)).await?))
 }
 
 #[derive(Serialize)]
@@ -262,7 +322,10 @@ struct CaptureInput {
     labels: Vec<String>,
 }
 
-async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+    if matches!(caller.actor, Actor::Agent(_)) && caller.scope == AgentScope::Read {
+        return Err(ApiError::Forbidden);
+    }
     let text = body(input.text)?;
     let dry_run = input.dry_run;
     let extra = labels(input.labels)?;
@@ -310,7 +373,7 @@ struct EntryInput {
     reraise: bool,
 }
 
-async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<impl IntoResponse, ApiError> {
+async fn create_entry(WriteCaller(caller): WriteCaller, Body(input): Body<EntryInput>) -> Result<impl IntoResponse, ApiError> {
     let content = Content {
         kind: input.kind,
         title: title(input.title)?,
@@ -416,7 +479,7 @@ struct PatchInput {
     reraise: bool,
 }
 
-async fn patch_entry(caller: Caller, Path(id): Path<i64>, Body(input): Body<PatchInput>) -> Result<Json<Entry>, ApiError> {
+async fn patch_entry(WriteCaller(caller): WriteCaller, Path(id): Path<i64>, Body(input): Body<PatchInput>) -> Result<Json<Entry>, ApiError> {
     let patch = Patch {
         kind: input.kind,
         title: input.title.map(title).transpose()?,
@@ -572,6 +635,11 @@ async fn merge_label(
     Ok(Json(caller.call(move |conn, _, _| entries::merge_label(conn, id, input.into)).await?))
 }
 
+async fn delete_label(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, _| entries::delete_label(conn, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ---------------------------------------------------------------------------------------
 // Agents
 // ---------------------------------------------------------------------------------------
@@ -602,6 +670,22 @@ fn interval(minutes: i64) -> Result<i64, ApiError> {
     Ok(minutes)
 }
 
+fn agent_description(raw: String) -> Result<String, ApiError> {
+    let desc = raw.trim().to_string();
+    if desc.chars().count() > 200 {
+        return bad("description must be at most 200 characters");
+    }
+    Ok(desc)
+}
+
+fn device_key_name(raw: String) -> Result<String, ApiError> {
+    let name = raw.trim().to_string();
+    if name.is_empty() || name.chars().count() > 64 {
+        return bad("name must be 1 to 64 characters");
+    }
+    Ok(name)
+}
+
 async fn list_agents(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
     let agents = caller.call(|conn, _, now| agents::list(conn, now)).await?;
     Ok(Json(json!({ "agents": agents })))
@@ -612,6 +696,8 @@ async fn list_agents(Owner(caller): Owner) -> Result<Json<serde_json::Value>, Ap
 struct AgentInput {
     name: String,
     color: Option<String>,
+    description: Option<String>,
+    scope: Option<AgentScope>,
     expected_interval_minutes: Option<i64>,
 }
 
@@ -632,8 +718,12 @@ async fn create_agent(
 ) -> Result<impl IntoResponse, ApiError> {
     let name = agent_name(input.name)?;
     let color = input.color.map(color).transpose()?;
+    let description = input.description.map(agent_description).transpose()?.unwrap_or_default();
+    let scope = input.scope.unwrap_or(AgentScope::Write);
     let minutes = input.expected_interval_minutes.map(interval).transpose()?;
-    let (agent, token) = caller.call(move |conn, _, now| agents::create(conn, now, name, color, minutes)).await?;
+    let (agent, token) = caller
+        .call(move |conn, _, now| agents::create(conn, now, name, color, description, scope, minutes))
+        .await?;
     let instructions = setup_instructions(&headers, state.trust_forwarded, &agent.name, &token);
     Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token, "instructions": instructions }))))
 }
@@ -643,6 +733,8 @@ async fn create_agent(
 struct AgentPatchInput {
     name: Option<String>,
     color: Option<String>,
+    description: Option<String>,
+    scope: Option<AgentScope>,
     #[serde(default, deserialize_with = "nullable")]
     expected_interval_minutes: Option<Option<i64>>,
 }
@@ -655,6 +747,8 @@ async fn patch_agent(
     let patch = AgentPatch {
         name: input.name.map(agent_name).transpose()?,
         color: input.color.map(color).transpose()?,
+        description: input.description.map(agent_description).transpose()?,
+        scope: input.scope,
         expected_interval_minutes: input.expected_interval_minutes.map(|m| m.map(interval).transpose()).transpose()?,
     };
     let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
@@ -680,6 +774,31 @@ async fn rotate_agent(
 async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     caller.call(move |conn, _, now| agents::revoke(conn, now, id)).await?;
     caller.wake_scheduler();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_device_keys(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let keys = caller.call(|conn, _, _| agents::list_device_keys(conn)).await?;
+    Ok(Json(json!({ "device_keys": keys })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceKeyInput {
+    name: String,
+}
+
+async fn create_device_key(
+    Owner(caller): Owner,
+    Body(input): Body<DeviceKeyInput>,
+) -> Result<impl IntoResponse, ApiError> {
+    let name = device_key_name(input.name)?;
+    let (key, token) = caller.call(move |conn, _, now| agents::create_device_key(conn, now, name)).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "key": key, "token": token }))))
+}
+
+async fn revoke_device_key(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, now| agents::revoke_device_key(conn, now, id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -735,6 +854,7 @@ async fn context_markdown(caller: Caller) -> Result<impl IntoResponse, ApiError>
     let reader = match caller.actor {
         Actor::Owner => Reader::Everyone,
         Actor::Agent(id) => Reader::Agent(id),
+        Actor::DeviceKey { .. } => return Err(ApiError::Forbidden),
     };
     let text = caller
         .call(move |conn, _, now| {
@@ -902,7 +1022,7 @@ struct ObservationInput {
 }
 
 /// Agents only: what I think goes in my own Context.
-async fn post_observation(caller: Caller, Body(input): Body<ObservationInput>) -> Result<impl IntoResponse, ApiError> {
+async fn post_observation(WriteCaller(caller): WriteCaller, Body(input): Body<ObservationInput>) -> Result<impl IntoResponse, ApiError> {
     let Actor::Agent(agent_id) = caller.actor else {
         return bad("only agents write observations; write your own lines in Context");
     };
@@ -917,7 +1037,7 @@ async fn post_observation(caller: Caller, Body(input): Body<ObservationInput>) -
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(observation)))
 }
 
-async fn withdraw_observation(caller: Caller, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+async fn withdraw_observation(WriteCaller(caller): WriteCaller, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     let Actor::Agent(agent_id) = caller.actor else {
         return bad("only the agent that wrote an observation can withdraw it; dismiss it instead");
     };

@@ -421,7 +421,7 @@ pub async fn approve(State(state): State<AppState>, Owner(caller): Owner, header
             let checked = check(conn, req)?;
             let agent_id = match name {
                 // A new agent's own token is never shown: the chat app gets OAuth tokens instead.
-                Some(name) => agents::create(conn, now, name, None, None)?.0.id,
+                Some(name) => agents::create(conn, now, name, None, String::new(), agents::AgentScope::Write, None)?.0.id,
                 None => agents::get(conn, now, agent_id.unwrap_or_default())?.id,
             };
             finish(conn, now, checked, agent_id, code_hash)

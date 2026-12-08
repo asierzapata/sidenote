@@ -41,6 +41,7 @@ pub struct AppState {
     pub push: Arc<dyn push::PushSender>,
     pub scheduler_wake: Arc<Notify>,
     pub live: live::Live,
+    pub data_dir: Option<std::path::PathBuf>,
 }
 
 impl AppState {
@@ -59,7 +60,13 @@ impl AppState {
             push,
             scheduler_wake: Arc::new(Notify::new()),
             live: live::Live::default(),
+            data_dir: None,
         }
+    }
+
+    pub fn with_data_dir(mut self, data_dir: std::path::PathBuf) -> Self {
+        self.data_dir = Some(data_dir);
+        self
     }
 
     pub fn wake_scheduler(&self) {

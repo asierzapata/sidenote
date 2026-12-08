@@ -128,19 +128,30 @@ fn client_id(raw: &str) -> Option<String> {
 }
 
 /// What a write to `path` (under `/api/v1`) changes.
-fn topics_for(path: &str) -> Option<(Vec<Topic>, Option<i64>)> {
+fn topics_for(method: &Method, path: &str) -> Option<(Vec<Topic>, Option<i64>)> {
     let path = path.strip_prefix("/api/v1").unwrap_or(path);
     let mut parts = path.trim_start_matches('/').split('/');
     let first = parts.next()?;
     let second = parts.next();
+    let third = parts.next();
     let topics = match first {
-        "capture" | "events" => vec![Topic::Entries],
-        "entries" => return Some((vec![Topic::Entries], second.and_then(|s| s.parse().ok()))),
+        "capture" => vec![Topic::Entries, Topic::Labels],
+        "events" => vec![Topic::Entries],
+        "entries" => {
+            let entry_id = second.and_then(|s| s.parse().ok());
+            let mut topics = vec![Topic::Entries];
+            if (second.is_none() && *method == Method::POST)
+                || (entry_id.is_some() && third.is_none() && *method == Method::PATCH)
+            {
+                topics.push(Topic::Labels);
+            }
+            return Some((topics, entry_id));
+        }
         "labels" => vec![Topic::Labels],
         // Approving a chat app can create an agent.
         "agents" | "oauth" => vec![Topic::Agents],
         "context" | "observations" => vec![Topic::Context],
-        "settings" => vec![Topic::Settings],
+        "settings" | "device-keys" => vec![Topic::Settings],
         "push" => vec![Topic::Push],
         _ => return None,
     };
@@ -149,7 +160,8 @@ fn topics_for(path: &str) -> Option<(Vec<Topic>, Option<i64>)> {
 
 /// Publishes every successful write the API answers. Reads never publish.
 pub async fn publish_writes(State(state): State<AppState>, req: Request<Body>, next: Next) -> Response {
-    if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
+    let method = req.method().clone();
+    if matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return next.run(req).await;
     }
     let path = req.uri().path().to_string();
@@ -157,7 +169,7 @@ pub async fn publish_writes(State(state): State<AppState>, req: Request<Body>, n
     let res = next.run(req).await;
     if res.status().is_success()
         && res.extensions().get::<Unchanged>().is_none()
-        && let Some((topics, entry)) = topics_for(&path)
+        && let Some((topics, entry)) = topics_for(&method, &path)
     {
         state.live.publish(Change { topics, entry, origin });
     }
@@ -170,12 +182,14 @@ mod tests {
 
     #[test]
     fn writes_map_to_what_they_change() {
-        assert_eq!(topics_for("/entries/12/dismiss"), Some((vec![Topic::Entries], Some(12))));
-        assert_eq!(topics_for("/api/v1/entries"), Some((vec![Topic::Entries], None)));
-        assert_eq!(topics_for("/events/4/revert"), Some((vec![Topic::Entries], None)));
-        assert_eq!(topics_for("/observations/3/verdict"), Some((vec![Topic::Context], None)));
-        assert_eq!(topics_for("/labels/2/merge"), Some((vec![Topic::Labels], None)));
-        assert_eq!(topics_for("/nope"), None);
+        assert_eq!(topics_for(&Method::POST, "/entries/12/dismiss"), Some((vec![Topic::Entries], Some(12))));
+        assert_eq!(topics_for(&Method::POST, "/api/v1/entries"), Some((vec![Topic::Entries, Topic::Labels], None)));
+        assert_eq!(topics_for(&Method::PATCH, "/entries/12"), Some((vec![Topic::Entries, Topic::Labels], Some(12))));
+        assert_eq!(topics_for(&Method::POST, "/capture"), Some((vec![Topic::Entries, Topic::Labels], None)));
+        assert_eq!(topics_for(&Method::POST, "/events/4/revert"), Some((vec![Topic::Entries], None)));
+        assert_eq!(topics_for(&Method::POST, "/observations/3/verdict"), Some((vec![Topic::Context], None)));
+        assert_eq!(topics_for(&Method::POST, "/labels/2/merge"), Some((vec![Topic::Labels], None)));
+        assert_eq!(topics_for(&Method::POST, "/nope"), None);
     }
 
     #[test]

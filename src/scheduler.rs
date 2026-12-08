@@ -5,13 +5,16 @@
 use std::time::Duration;
 
 use crate::AppState;
+use crate::admin;
 use crate::db::stamp;
 use crate::entries::{self, Level};
 use crate::error::ApiError;
 use crate::live::{Change, Topic};
 use crate::push::{self, Delivery};
+use crate::settings;
 
 const INTERVAL: Duration = Duration::from_secs(60);
+const BACKUP_KEEP: usize = 7;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TickReport {
@@ -20,6 +23,8 @@ pub struct TickReport {
     pub quiet_filed: usize,
     pub snoozes_ended: usize,
     pub quiet_cleared: usize,
+    pub backup_ran: bool,
+    pub weekly_digest_filed: bool,
 }
 
 /// Runs one full scheduler pass: claim & send due pushes, then sync quiet agents.
@@ -108,20 +113,82 @@ pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
     let (quiet_filed, quiet_cleared) =
         state.db.call(move |conn| entries::sync_quiet_agents(conn, &quiet_now)).await?;
 
-    // Open tabs show the ended snooze, the urgent entry and the quiet note now, not on focus.
-    if snoozes_ended + payloads.len() + quiet_filed + quiet_cleared > 0 {
+    let digest_now = now.clone();
+    let weekly_digest_filed =
+        state.db.call(move |conn| entries::maybe_file_weekly_digest(conn, &digest_now)).await?;
+
+    let backup_ran = maybe_backup(state, &now).await;
+
+    // Open tabs show the ended snooze, the urgent entry, the quiet note, and the weekly digest now.
+    let digest_count = usize::from(weekly_digest_filed);
+    if snoozes_ended + payloads.len() + quiet_filed + quiet_cleared + digest_count > 0 {
         let mut topics = vec![Topic::Entries];
         if quiet_filed + quiet_cleared > 0 {
             topics.push(Topic::Agents);
         }
         let entry = match payloads.as_slice() {
-            [only] if snoozes_ended + quiet_filed + quiet_cleared == 0 => Some(only.entry_id),
+            [only] if snoozes_ended + quiet_filed + quiet_cleared + digest_count == 0 => Some(only.entry_id),
             _ => None,
         };
         state.live.publish(Change { topics, entry, origin: None });
     }
 
-    Ok(TickReport { pushes_claimed: payloads.len(), pushes_sent, quiet_filed, snoozes_ended, quiet_cleared })
+    Ok(TickReport {
+        pushes_claimed: payloads.len(),
+        pushes_sent,
+        quiet_filed,
+        snoozes_ended,
+        quiet_cleared,
+        backup_ran,
+        weekly_digest_filed,
+    })
+}
+
+async fn maybe_backup(state: &AppState, now: &str) -> bool {
+    let Some(data_dir) = state.data_dir.clone() else {
+        return false;
+    };
+    let now_dt = state.clock.now();
+    let last = match state.db.call(|conn| settings::last_backup_at(conn)).await {
+        Ok(last) => last,
+        Err(err) => {
+            tracing::error!(?err, "failed to read last_backup_at");
+            return false;
+        }
+    };
+    let due = match last.as_deref().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()) {
+        Some(prev) => now_dt - prev.to_utc() >= chrono::Duration::hours(24),
+        None => true,
+    };
+    if !due {
+        return false;
+    }
+    let db = state.db.clone();
+    let backups_dir = data_dir.join("backups");
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<std::path::PathBuf> {
+        let target = admin::backup_at(&db, &data_dir, &backups_dir, now_dt)?;
+        admin::prune_backups(&backups_dir, BACKUP_KEEP)?;
+        Ok(target)
+    })
+    .await;
+    match res {
+        Ok(Ok(target)) => {
+            let stamp_now = now.to_string();
+            if let Err(err) = state.db.call(move |conn| settings::set_last_backup_at(conn, &stamp_now)).await {
+                tracing::error!(?err, "failed to record last_backup_at");
+            }
+            tracing::info!(path = %target.display(), "daily backup completed");
+            true
+        }
+        Ok(Err(err)) => {
+            tracing::error!(?err, "daily backup failed");
+            false
+        }
+        Err(err) => {
+            tracing::error!(?err, "daily backup task panicked");
+            false
+        }
+    }
 }
 
 /// Spawns the single background scheduler task. Runs every minute, and also immediately

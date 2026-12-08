@@ -479,3 +479,38 @@ async fn forwarded_proto_is_ignored_unless_behind_the_tunnel() {
     let tunnel = H { app: app(AppState::new(db.clone(), true)), clock: Clock::default(), owner: String::new(), db };
     assert_eq!(tunnel.send(req(&tunnel)).await.json["issuer"], "https://sidenote.test");
 }
+
+#[tokio::test]
+async fn read_only_agent_cannot_call_write_tools_and_device_key_is_forbidden_on_mcp() {
+    let h = H::new();
+    let created = h
+        .json(Method::POST, "/api/v1/agents", Some(&h.owner), Some(json!({ "name": "ro-mcp", "scope": "read" })))
+        .await
+        .json;
+    let ro_token = created["token"].as_str().unwrap().to_string();
+
+    // Read tool succeeds.
+    let entries_text = h.tool(&ro_token, "list_entries", json!({})).await;
+    assert!(entries_text.contains("entries"), "{entries_text}");
+
+    // Write tools return isError: true with 403.
+    for (tool, args) in [
+        ("create_entry", json!({ "kind": "note", "title": "Blocked" })),
+        ("capture", json!({ "text": "Blocked" })),
+        ("post_observation", json!({ "key": "k", "section": "goal", "title": "Blocked" })),
+    ] {
+        let r = h.rpc(&ro_token, "tools/call", json!({ "name": tool, "arguments": args })).await;
+        assert_eq!(r.status, StatusCode::OK, "{tool}");
+        assert_eq!(r.json["result"]["isError"], true, "{tool}: {}", r.json);
+        assert!(r.json["result"]["content"][0]["text"].as_str().unwrap().contains("403"), "{tool}: {}", r.json);
+    }
+
+    // Capture-only device key gets 403 on /mcp.
+    let dk = h
+        .json(Method::POST, "/api/v1/device-keys", Some(&h.owner), Some(json!({ "name": "Phone" })))
+        .await
+        .json;
+    let dk_token = dk["token"].as_str().unwrap();
+    let r = h.rpc(dk_token, "ping", json!({})).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}

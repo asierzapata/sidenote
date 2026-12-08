@@ -5,7 +5,7 @@
 //! labels and one history event in the same transaction. New entries go through `insert`.
 //! Nothing else writes `entries`, `entry_labels` or `entry_events`.
 
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate, Timelike};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -28,7 +28,7 @@ enum Writer {
 impl From<Actor> for Writer {
     fn from(actor: Actor) -> Self {
         match actor {
-            Actor::Owner => Writer::Owner,
+            Actor::Owner | Actor::DeviceKey { .. } => Writer::Owner,
             Actor::Agent(id) => Writer::Agent(id),
         }
     }
@@ -105,7 +105,7 @@ sql_enum!(Action {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Author {
     Owner,
-    Agent { id: i64, name: String, color: String },
+    Agent { id: i64, name: String, color: String, description: String },
     System,
 }
 
@@ -317,7 +317,7 @@ pub(crate) fn with_label(column: &str, param: u8) -> String {
     )
 }
 
-pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e.parent_id, e.created_at, e.updated_at,
+pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, a.description, e.parent_id, e.created_at, e.updated_at,
         EXISTS (SELECT 1 FROM entry_events v WHERE v.entry_id = e.id AND v.actor_kind = 'agent'
                 AND v.action IN ('edited', 'completed', 'reopened') AND v.at > e.read_at),
         e.kind, e.title, e.body,
@@ -327,9 +327,20 @@ pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name,
         e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
-pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
+pub(crate) fn author_from(
+    kind: &str,
+    id: Option<i64>,
+    name: Option<String>,
+    color: Option<String>,
+    description: Option<String>,
+) -> Author {
     match (kind, id) {
-        ("agent", Some(id)) => Author::Agent { id, name: name.unwrap_or_default(), color: color.unwrap_or_default() },
+        ("agent", Some(id)) => Author::Agent {
+            id,
+            name: name.unwrap_or_default(),
+            color: color.unwrap_or_default(),
+            description: description.unwrap_or_default(),
+        },
         ("system", _) => Author::System,
         _ => Author::Owner,
     }
@@ -337,32 +348,32 @@ pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, col
 
 pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
     let mut labels: Vec<String> =
-        row.get::<_, Option<String>>(12)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
+        row.get::<_, Option<String>>(13)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
     labels.sort();
     Ok(Stored {
         id: row.get(0)?,
-        author: author_from(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
-        parent_id: row.get(5)?,
-        created_at: row.get(6)?,
-        updated_at: row.get(7)?,
-        edited_since_read: row.get(8)?,
+        author: author_from(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
+        parent_id: row.get(6)?,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+        edited_since_read: row.get(9)?,
         state: State {
-            kind: Kind::parse(&row.get::<_, String>(9)?)?,
-            title: row.get(10)?,
-            body: row.get(11)?,
+            kind: Kind::parse(&row.get::<_, String>(10)?)?,
+            title: row.get(11)?,
+            body: row.get(12)?,
             labels,
-            due_on: row.get(13)?,
-            done_at: row.get(14)?,
-            attention: Level::parse(&row.get::<_, String>(15)?)?,
-            dismissed_at: row.get(16)?,
-            snoozed_until: row.get(17)?,
-            quiet_level: row.get::<_, Option<String>>(18)?.map(|l| Level::parse(&l)).transpose()?,
-            key: row.get(19)?,
-            deleted_at: row.get(20)?,
-            read_at: row.get(21)?,
-            surfaced_at: row.get(22)?,
-            owner_attention: Level::parse(&row.get::<_, String>(23)?)?,
-            changes_seen_at: row.get(24)?,
+            due_on: row.get(14)?,
+            done_at: row.get(15)?,
+            attention: Level::parse(&row.get::<_, String>(16)?)?,
+            dismissed_at: row.get(17)?,
+            snoozed_until: row.get(18)?,
+            quiet_level: row.get::<_, Option<String>>(19)?.map(|l| Level::parse(&l)).transpose()?,
+            key: row.get(20)?,
+            deleted_at: row.get(21)?,
+            read_at: row.get(22)?,
+            surfaced_at: row.get(23)?,
+            owner_attention: Level::parse(&row.get::<_, String>(24)?)?,
+            changes_seen_at: row.get(25)?,
         },
     })
 }
@@ -639,7 +650,7 @@ fn create_with(
     let tx = immediate(conn)?;
     let existing: Option<i64> = match (&key, actor) {
         (None, _) => None,
-        (Some(_), Actor::Owner) => {
+        (Some(_), Actor::Owner | Actor::DeviceKey { .. }) => {
             return Err(ApiError::BadRequest("key is for agents; your own entries don't need one".into()));
         }
         (Some(key), Actor::Agent(agent_id)) => tx
@@ -727,7 +738,7 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
             s.due_on = due_on;
         }
         match (p.attention, actor) {
-            (Some(level), Actor::Owner) => s.owner_attention = level,
+            (Some(level), Actor::Owner | Actor::DeviceKey { .. }) => s.owner_attention = level,
             (Some(level), Actor::Agent(_)) => s.attention = level,
             (None, _) => {}
         }
@@ -1060,7 +1071,7 @@ pub struct Event {
     pub at: String,
 }
 
-const EVENT_SELECT: &str = "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at
+const EVENT_SELECT: &str = "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, a.description, v.action, v.before, v.after, v.at
      FROM entry_events v LEFT JOIN agents a ON a.id = v.agent_id";
 
 fn event_from_row(row: &Row) -> rusqlite::Result<Event> {
@@ -1068,12 +1079,27 @@ fn event_from_row(row: &Row) -> rusqlite::Result<Event> {
     Ok(Event {
         id: row.get(0)?,
         entry_id: row.get(1)?,
-        actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
-        action: Action::parse(&row.get::<_, String>(6)?)?,
-        before: json(row.get(7)?),
-        after: json(row.get(8)?),
-        at: row.get(9)?,
+        actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?),
+        action: Action::parse(&row.get::<_, String>(7)?)?,
+        before: json(row.get(8)?),
+        after: json(row.get(9)?),
+        at: row.get(10)?,
     })
+}
+
+/// Every entry (including margin notes and deleted), oldest first, for export.
+pub fn all_entries(conn: &Connection, now: &str) -> Result<Vec<Entry>, ApiError> {
+    let clock = settings::clock(conn)?;
+    let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY e.id"))?;
+    let rows = stmt.query_map([], stored_from_row)?.map(|r| r.map(|s| s.view(now, clock)));
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Every event across all entries, oldest first, for export.
+pub fn all_events(conn: &Connection) -> Result<Vec<Event>, ApiError> {
+    let mut stmt = conn.prepare(&format!("{EVENT_SELECT} ORDER BY v.id"))?;
+    let rows = stmt.query_map([], event_from_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// An entry's history, oldest first.
@@ -1204,6 +1230,20 @@ pub fn merge_label(conn: &mut Connection, id: i64, into: i64) -> Result<Label, A
     let merged = label(&tx, into)?;
     tx.commit()?;
     Ok(merged)
+}
+
+/// Deletes a label if no entries reference it; otherwise returns 409 Conflict.
+pub fn delete_label(conn: &mut Connection, id: i64) -> Result<(), ApiError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    label(&tx, id)?;
+    let count: i64 =
+        tx.query_row("SELECT COUNT(*) FROM entry_labels WHERE label_id = ?1", params![id], |row| row.get(0))?;
+    if count > 0 {
+        return Err(ApiError::Conflict(format!("label is still used by {count} entries")));
+    }
+    tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
+    tx.commit()?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1520,9 +1560,10 @@ fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str, urgent:
 /// Returns how many notes were filed and how many were cleared.
 pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usize), ApiError> {
     let tx = immediate(conn)?;
-    let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool)> = {
+    let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool, bool)> = {
         let mut stmt = tx.prepare(
             "SELECT id, name, expected_interval_minutes, last_seen_at, created_at, quiet_entry_id,
+                    revoked_at IS NULL,
                     revoked_at IS NULL
                     AND expected_interval_minutes IS NOT NULL
                     AND strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_seen_at, created_at),
@@ -1533,13 +1574,13 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
              ORDER BY id",
         )?;
         let iter = stmt.query_map(params![now], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?))
         })?;
         iter.collect::<Result<_, _>>()?
     };
 
     let (mut filed, mut cleared) = (0, 0);
-    for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_quiet) in rows {
+    for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_active, is_quiet) in rows {
         if is_quiet && quiet_entry_id.is_none() {
             let since = last_seen_at.as_deref().unwrap_or(&created_at);
             let elapsed = format_elapsed(since, now);
@@ -1565,8 +1606,21 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
                 cleared += 1;
                 if let Ok(stored) = load(&tx, entry_id) {
                     if stored.state.deleted_at.is_none() && stored.state.attention != Level::None {
+                        let returned = is_active && interval_mins.is_some();
+                        let back_note = if returned {
+                            let tz = settings::timezone(&tx)?;
+                            DateTime::parse_from_rfc3339(now)
+                                .ok()
+                                .map(|dt| format!("\n\nBack at {}", dt.to_utc().with_timezone(&tz).format("%H:%M")))
+                        } else {
+                            None
+                        };
                         write(&tx, entry_id, Writer::System, now, false, None, |old| {
-                            Ok(State { attention: Level::None, ..old.clone() })
+                            let body = match &back_note {
+                                Some(note) => format!("{}{note}", old.body),
+                                None => old.body.clone(),
+                            };
+                            Ok(State { attention: Level::None, body, ..old.clone() })
                         })?;
                     }
                 }
@@ -1576,6 +1630,124 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
 
     tx.commit()?;
     Ok((filed, cleared))
+}
+
+/// Opt-in weekly look-back: when `weekly_digest_enabled` is true, on Sunday at or after
+/// `evening_hour` in the owner's timezone, files one `system` `report` entry summarizing
+/// the last 7 days if one hasn't already been filed for this ISO week.
+pub fn maybe_file_weekly_digest(conn: &mut Connection, now: &str) -> Result<bool, ApiError> {
+    let tx = immediate(conn)?;
+    if !settings::weekly_digest_enabled(&tx)? {
+        return Ok(false);
+    }
+    let tz = settings::timezone(&tx)?;
+    let hours = settings::day_hours(&tx)?;
+    let now_dt = DateTime::parse_from_rfc3339(now)
+        .map_err(|e| ApiError::Internal(e.into()))?
+        .to_utc();
+    let local = now_dt.with_timezone(&tz);
+    if local.weekday() != chrono::Weekday::Sun || local.hour() < hours.evening {
+        return Ok(false);
+    }
+    let week = local.format("%G-W%V").to_string();
+    if settings::last_weekly_digest_week(&tx)?.as_deref() == Some(week.as_str()) {
+        return Ok(false);
+    }
+
+    let since = stamp(now_dt - chrono::Duration::days(7));
+    let today_str = local.format("%Y-%m-%d").to_string();
+
+    // 1. Tasks completed in the last 7 days.
+    let completed_tasks: Vec<String> = {
+        let mut stmt = tx.prepare(
+            "SELECT title FROM entries
+             WHERE kind = 'task' AND parent_id IS NULL AND deleted_at IS NULL
+               AND done_at IS NOT NULL AND done_at >= ?1
+             ORDER BY done_at DESC, id DESC",
+        )?;
+        let rows = stmt.query_map(params![since], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+
+    // 2. Entries filed per agent in the last 7 days.
+    let agent_counts: Vec<(String, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT a.name, COUNT(*) FROM entries e
+             JOIN agents a ON a.id = e.agent_id
+             WHERE e.author_kind = 'agent' AND e.parent_id IS NULL AND e.deleted_at IS NULL
+               AND e.created_at >= ?1
+             GROUP BY a.id, a.name
+             ORDER BY COUNT(*) DESC, a.name",
+        )?;
+        let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+
+    // 3. Stale Context items.
+    let stale_context: Vec<crate::context::Item> = crate::context::list(&tx, now, &today_str, false)?
+        .into_iter()
+        .filter(|i| i.stale && !i.lapsed)
+        .collect();
+
+    // 4. Unreviewed Observations.
+    let unreviewed_obs: Vec<crate::observations::Observation> = crate::observations::list(
+        &tx,
+        now,
+        &crate::observations::Filter { verdict: Some(None), agent: None },
+    )?
+    .into_iter()
+    .filter(|o| !o.faded)
+    .collect();
+
+    let mut body = String::new();
+    body.push_str(&format!("## Tasks completed ({})\n\n", completed_tasks.len()));
+    if completed_tasks.is_empty() {
+        body.push_str("None in the last 7 days.\n");
+    } else {
+        for title in &completed_tasks {
+            body.push_str(&format!("- {title}\n"));
+        }
+    }
+
+    body.push_str("\n## Entries filed by agents\n\n");
+    if agent_counts.is_empty() {
+        body.push_str("No agent entries in the last 7 days.\n");
+    } else {
+        for (name, count) in &agent_counts {
+            body.push_str(&format!("- **{name}**: {count}\n"));
+        }
+    }
+
+    body.push_str(&format!("\n## Stale Context items ({})\n\n", stale_context.len()));
+    if stale_context.is_empty() {
+        body.push_str("Everything in Context is fresh.\n");
+    } else {
+        for item in &stale_context {
+            body.push_str(&format!("- [{}] {}\n", item.section.as_str(), item.title));
+        }
+    }
+
+    body.push_str(&format!("\n## Unreviewed Observations ({})\n\n", unreviewed_obs.len()));
+    if unreviewed_obs.is_empty() {
+        body.push_str("No unreviewed observations.\n");
+    } else {
+        for obs in &unreviewed_obs {
+            body.push_str(&format!("- **{}** ({})\n", obs.title, obs.agent.name));
+        }
+    }
+
+    let content = Content {
+        kind: Kind::Report,
+        title: format!("Week in Sidenote · {today_str}"),
+        body,
+        labels: vec![],
+        due_on: None,
+        attention: Level::Normal,
+    };
+    insert(&tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)?;
+    settings::set_last_weekly_digest_week(&tx, &week)?;
+    tx.commit()?;
+    Ok(true)
 }
 
 fn format_elapsed(since: &str, now: &str) -> String {
