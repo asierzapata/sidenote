@@ -56,9 +56,34 @@ export interface UnseenChanges {
 
 export type ChangeField = 'kind' | 'title' | 'body' | 'labels' | 'due_on' | 'done_at' | 'attention' | 'owner_attention'
 
+export interface EntryRef {
+  id: number
+  title: string
+  kind: Kind
+  author: Author
+  created_at: string
+}
+
 export interface EntryDetail extends Rendered {
   notes: Rendered[]
   unseen_changes: UnseenChanges | null
+  mentioned_in?: EntryRef[]
+}
+
+export type SearchScope = 'all' | 'asking' | 'open' | 'unread' | 'deleted'
+
+export interface SearchPage {
+  entries: Entry[]
+  next_cursor: number | null
+}
+
+export interface Attachment {
+  id: string
+  filename: string
+  mime_type: string
+  size_bytes: number
+  url: string
+  markdown: string
 }
 
 export type Action =
@@ -169,7 +194,7 @@ export interface Home {
 }
 
 export interface Token {
-  kind: 'task' | 'attention' | 'label' | 'due'
+  kind: 'task' | 'attention' | 'label' | 'due' | 'remind'
   text: string
 }
 
@@ -178,6 +203,7 @@ export interface Parsed {
   title: string
   labels: string[]
   due_on: string | null
+  remind_at: string | null
   attention: Level
   tokens: Token[]
 }
@@ -258,6 +284,67 @@ export const api = Object.assign(apiRequest, {
 /** Checks a key before it is saved. */
 export function checkKey(key: string) {
   return request<Me>('GET', '/me', key)
+}
+
+export function getEntry(id: number, opts?: { includeDeleted?: boolean }) {
+  return api<EntryDetail>('GET', `/entries/${id}${opts?.includeDeleted ? '?include_deleted=true' : ''}`)
+}
+
+export interface SearchQueryParams {
+  q?: string
+  kind?: Kind
+  label?: string
+  author?: string
+  scope?: SearchScope
+  from?: string
+  to?: string
+  cursor?: number
+  limit?: number
+  deleted?: boolean
+}
+
+export function searchEntries(params: SearchQueryParams) {
+  const query = new URLSearchParams()
+  if (params.q) query.set('q', params.q)
+  if (params.kind) query.set('kind', params.kind)
+  if (params.label) query.set('label', params.label)
+  if (params.author) query.set('author', params.author)
+  if (params.scope && params.scope !== 'all') query.set('scope', params.scope)
+  if (params.from) query.set('from', params.from)
+  if (params.to) query.set('to', params.to)
+  if (params.cursor !== undefined) query.set('cursor', String(params.cursor))
+  if (params.limit !== undefined) query.set('limit', String(params.limit))
+  if (params.deleted) query.set('deleted', 'true')
+  const qs = query.toString()
+  return api<SearchPage>('GET', qs ? `/search?${qs}` : '/search')
+}
+
+export async function uploadAttachment(file: File): Promise<Attachment> {
+  const key = ownerKey()
+  if (!key) throw new ApiError(401, 'Signed out')
+  // HTTP headers require ISO-8859-1; replace non-ASCII characters in the filename hint.
+  const safeName = file.name.replace(/[^\x20-\x7E]/g, '_').trim()
+  let res: Response
+  try {
+    res = await fetch('/api/v1/attachments', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'X-Sidenote-Client': clientId,
+        'Content-Type': file.type || 'application/octet-stream',
+        ...(safeName ? { 'X-Filename': safeName } : {}),
+      },
+      body: file,
+    })
+  } catch {
+    throw new ApiError(0, "Can't reach Sidenote. Check your connection.")
+  }
+  if (!res.ok) {
+    if (res.status === 401) forgetKey()
+    const payload = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
+    throw new ApiError(res.status, payload?.error?.message ?? res.statusText)
+  }
+  return (await res.json()) as Attachment
 }
 
 /** Context: what I'm thinking, kept for my agents. Mirrors src/context.rs. */

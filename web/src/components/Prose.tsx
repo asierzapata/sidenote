@@ -1,7 +1,10 @@
+import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { Close } from './Icons'
 import { applyQuoteMarks, clearQuoteMarks, type ProseQuote } from '../lib/quote-match'
 
 export interface TocHeading {
@@ -176,8 +179,10 @@ export function Prose({
 }) {
   const rendered = useMemo(() => (prepared ? html : prepareProse(html).html), [html, prepared])
   const containerRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
   const [codePortals, setCodePortals] = useState<CodePortal[]>([])
   const [headingPortals, setHeadingPortals] = useState<HeadingPortal[]>([])
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
   const lastMatchedRef = useRef<Set<number>>(new Set())
 
   const onMatchedRef = useRef(onMatchedQuotes)
@@ -268,12 +273,45 @@ export function Prose({
 
   function onClick(e: React.MouseEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement
+    const img = target.closest('img')
+    if (img && !target.closest('a')) {
+      const src = img.getAttribute('src')
+      if (src) {
+        e.preventDefault()
+        setLightbox({ src, alt: img.getAttribute('alt')?.trim() || 'Attachment' })
+        return
+      }
+    }
+
     const link = target.closest('a')
     const href = link?.getAttribute('href')
     if (href?.startsWith('#')) {
       e.preventDefault()
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       document.getElementById(href.slice(1))?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      return
+    }
+    if (
+      href?.startsWith('/entries/') &&
+      e.button === 0 &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey &&
+      !e.altKey
+    ) {
+      const match = /^\/entries\/(\d+)(?:\?([^#]*))?(?:#(.*))?$/.exec(href)
+      if (match) {
+        e.preventDefault()
+        const id = match[1]!
+        const qs = match[2] ? new URLSearchParams(match[2]) : null
+        const hash = match[3]
+        navigate({
+          to: '/entries/$id',
+          params: { id },
+          search: qs?.get('deleted') === '1' ? { deleted: '1' } : {},
+          hash: hash || undefined,
+        })
+      }
     }
   }
 
@@ -304,6 +342,34 @@ export function Prose({
           p.id,
         ),
       )}
+      <Dialog open={lightbox !== null} onOpenChange={(open) => !open && setLightbox(null)}>
+        <DialogBackdrop className="prose-lightbox-backdrop" />
+        <DialogContent className="prose-lightbox-content">
+          {lightbox && (
+            <>
+              <div className="prose-lightbox-head">
+                <DialogTitle className="prose-lightbox-title">{lightbox.alt}</DialogTitle>
+                <div className="prose-lightbox-actions">
+                  <a
+                    href={lightbox.src}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="prose-lightbox-open"
+                  >
+                    Open original
+                  </a>
+                  <DialogClose className="icon-btn prose-lightbox-close" aria-label="Close image preview">
+                    <Close size={16} />
+                  </DialogClose>
+                </div>
+              </div>
+              <div className="prose-lightbox-body">
+                <img src={lightbox.src} alt={lightbox.alt} className="prose-lightbox-img" />
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

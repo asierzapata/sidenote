@@ -1566,6 +1566,108 @@ body:has(.en-root) {
   margin-right: auto;
 }
 
+.en-edit[data-dragging] .en-edit-body,
+.en-composer[data-dragging] .en-textarea {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-muted) 40%, var(--color-surface));
+}
+
+.en-composer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.en-attach-btn {
+  width: 26px;
+  height: 26px;
+  color: var(--color-text-tertiary);
+}
+
+.en-deleted-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline-strong);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.en-deleted-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.en-backlinks {
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-hairline-strong);
+}
+
+.en-backlinks-label {
+  display: block;
+  margin-bottom: 8px;
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+.en-backlinks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.en-backlink-item {
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.en-backlink-link {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 0;
+  color: var(--color-text);
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.en-backlink-link:hover .en-backlink-title {
+  color: var(--color-accent);
+}
+
+.en-backlink-title {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.en-backlink-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 400 11.5px/14px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.en-backlink-author {
+  font-family: var(--font-sans);
+  color: var(--color-text-secondary);
+}
+
 .en-margin-foot {
   display: flex;
   align-items: center;

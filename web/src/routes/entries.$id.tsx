@@ -33,6 +33,7 @@ import {
   Check,
   Chevron,
   CopyIcon,
+  ImageIcon,
   LinkIcon,
   ListIcon,
   MailUnreadIcon,
@@ -85,8 +86,14 @@ import {
   useHistory,
   useNoteAction,
 } from '../lib/queries'
+import { IMAGE_ACCEPT, imageFilesFromDataTransfer, insertMarkdownAtCursor, useImageUpload } from '../lib/uploads'
 
-export const Route = createFileRoute('/entries/$id')({ component: EntryScreen })
+export const Route = createFileRoute('/entries/$id')({
+  validateSearch: (raw: Record<string, unknown>): { deleted?: string } => ({
+    deleted: raw.deleted === '1' || raw.deleted === 1 || raw.deleted === true ? '1' : undefined,
+  }),
+  component: EntryScreen,
+})
 
 type ReaderWidth = 'normal' | 'wide'
 type ReaderSize = 'sm' | 'md' | 'lg'
@@ -141,7 +148,8 @@ function stateBadge(entry: EntryDetail): { label: string; level?: 'normal' | 'ur
 
 function EntryScreen() {
   const id = Number(Route.useParams().id)
-  const { data: entry, isPending, error } = useEntry(id)
+  const { deleted } = Route.useSearch()
+  const { data: entry, isPending, error } = useEntry(id, { includeDeleted: deleted === '1' })
   const router = useRouter()
   const navigate = useNavigate()
   const back = () => (window.history.length > 1 ? router.history.back() : navigate({ to: '/' }))
@@ -292,7 +300,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   )
 
   // Content an agent rewrites on every keyed post would be lost, so it stays read-only.
-  const editable = !entry.key
+  const editable = !entry.key && !entry.deleted_at
   const rewriter = entry.key ? (entry.author.kind === 'agent' ? entry.author.name : 'Its agent') : null
   const flagged = entry.owner_attention !== 'none'
 
@@ -355,6 +363,60 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const mainRef = useRef<HTMLElement>(null)
   const bodyWrapRef = useRef<HTMLDivElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  const editBodyRef = useRef<HTMLTextAreaElement>(null)
+  const editFileInputRef = useRef<HTMLInputElement>(null)
+  const noteFileInputRef = useRef<HTMLInputElement>(null)
+  const editUpload = useImageUpload()
+  const noteUpload = useImageUpload()
+  const [editDragging, setEditDragging] = useState(false)
+  const [noteDragging, setNoteDragging] = useState(false)
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+
+  function insertIntoBody(markdown: string) {
+    const cur = editingRef.current
+    if (!cur) return
+    const { next, caret } = insertMarkdownAtCursor(editBodyRef.current, cur.body, markdown)
+    const updated = { ...cur, body: next }
+    editingRef.current = updated
+    setEditing(updated)
+    window.requestAnimationFrame(() => {
+      const ta = editBodyRef.current
+      if (!ta) return
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+    })
+  }
+
+  function insertIntoNote(markdown: string) {
+    const { next, caret } = insertMarkdownAtCursor(noteRef.current, draftRef.current, markdown)
+    draftRef.current = next
+    setDraft(next)
+    window.requestAnimationFrame(() => {
+      const ta = noteRef.current
+      if (!ta) return
+      ta.focus()
+      ta.setSelectionRange(caret, caret)
+    })
+  }
+
+  function handleRestore() {
+    action.mutate(
+      { kind: 'restore', id: entry.id },
+      {
+        onSuccess: () => {
+          client.invalidateQueries({ queryKey: keys.entry(entry.id) })
+          client.invalidateQueries({ queryKey: keys.home })
+          client.invalidateQueries({ queryKey: ['search'] })
+          navigate({ to: '/entries/$id', params: { id: String(entry.id) }, search: {}, replace: true })
+          toast({ message: 'Restored' })
+        },
+        onError: (e) => toast({ message: e.message }),
+      },
+    )
+  }
 
   // Read on open, and again when an agent edits it while it's open (the next refetch shows
   // it). Only once per opening: "Mark unread" here must stick until I come back to it.
@@ -363,9 +425,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const opening = readOnOpen.current !== entry.id
     readOnOpen.current = entry.id
     const unread = (opening && !entry.read_at) || entry.edited_since_read
-    if (unread && !action.isPending) action.mutate({ kind: 'read', id: entry.id })
+    if (!entry.deleted_at && unread && !action.isPending) action.mutate({ kind: 'read', id: entry.id })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entry.id, entry.edited_since_read])
+  }, [entry.id, entry.edited_since_read, entry.deleted_at])
 
   // Unseen changes that go away (seen elsewhere, or reverted) take their view with them.
   useEffect(() => {
@@ -840,7 +902,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
           <ReaderPrefsPopover prefs={prefs} onChange={updatePrefs} />
 
-          {entry.kind === 'task' && (
+          {!entry.deleted_at && entry.kind === 'task' && (
             <Button
               className="pill pill-small en-action-btn"
               data-done={entry.done_at ? true : undefined}
@@ -851,16 +913,18 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             </Button>
           )}
 
-          <SnoozePopover
-            entryTitle={entry.title}
-            size="sm"
-            align="end"
-            open={snoozeOpen}
-            onOpenChange={setSnoozeOpen}
-            onPick={(until) => attention.snooze(entry, until)}
-          />
+          {!entry.deleted_at && (
+            <SnoozePopover
+              entryTitle={entry.title}
+              size="sm"
+              align="end"
+              open={snoozeOpen}
+              onOpenChange={setSnoozeOpen}
+              onPick={(until) => attention.snooze(entry, until)}
+            />
+          )}
 
-          {entry.asking && (
+          {!entry.deleted_at && entry.asking && (
             <Button
               className="pill pill-quiet pill-small en-action-btn en-hide-mobile"
               onClick={() => attention.dismiss(entry)}
@@ -936,13 +1000,17 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </MenuItemIcon>
                 <span>Copy as markdown</span>
               </MenuItem>
-              <MenuSeparator className="en-menu-sep" />
-              <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
-                <MenuItemIcon>
-                  <TrashIcon size={14} />
-                </MenuItemIcon>
-                <span>Delete entry</span>
-              </MenuItem>
+              {!entry.deleted_at && (
+                <>
+                  <MenuSeparator className="en-menu-sep" />
+                  <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
+                    <MenuItemIcon>
+                      <TrashIcon size={14} />
+                    </MenuItemIcon>
+                    <span>Delete entry</span>
+                  </MenuItem>
+                </>
+              )}
             </MenuContent>
           </Menu>
         </div>
@@ -1268,6 +1336,19 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               )}
             </div>
 
+            {entry.deleted_at && (
+              <div className="en-deleted-strip" role="status">
+                <TrashIcon size={13} />
+                <span className="en-deleted-text">
+                  This entry is in the trash
+                  <span className="en-edited-meta"> · deleted {when(entry.deleted_at)}</span>
+                </span>
+                <Button className="en-inline-action" disabled={action.isPending} onClick={handleRestore}>
+                  Restore
+                </Button>
+              </div>
+            )}
+
             {typeof viewing === 'number' ? (
               <EventStrip
                 event={events.find((e) => e.id === viewing) ?? null}
@@ -1304,10 +1385,44 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             )}
 
             {editing ? (
-              <div className="en-edit">
+              <div
+                className="en-edit"
+                data-dragging={editDragging || undefined}
+                onDragOver={(e) => {
+                  if (Array.from(e.dataTransfer.types).includes('Files')) {
+                    e.preventDefault()
+                    if (!editDragging) setEditDragging(true)
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setEditDragging(false)
+                }}
+                onDrop={(e) => {
+                  setEditDragging(false)
+                  const files = imageFilesFromDataTransfer(e.dataTransfer)
+                  if (files.length > 0) {
+                    e.preventDefault()
+                    void editUpload.upload(files, insertIntoBody)
+                  }
+                }}
+              >
+                <input
+                  ref={editFileInputRef}
+                  type="file"
+                  accept={IMAGE_ACCEPT}
+                  multiple
+                  className="visually-hidden"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const files = e.target.files
+                    if (files?.length) void editUpload.upload(files, insertIntoBody)
+                    e.target.value = ''
+                  }}
+                />
                 <Field>
                   <FieldLabel className="visually-hidden">Text, in markdown</FieldLabel>
                   <Textarea
+                    ref={editBodyRef}
                     className="en-edit-body"
                     autoResize
                     rows={8}
@@ -1315,16 +1430,34 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     onValueChange={(body) => setEditing((e) => (e ? { ...e, body } : e))}
                     submitShortcut="mod+enter"
                     onSubmit={() => saveEditing()}
+                    onPaste={(e) => {
+                      const files = imageFilesFromDataTransfer(e.clipboardData)
+                      if (files.length > 0) {
+                        e.preventDefault()
+                        void editUpload.upload(files, insertIntoBody)
+                      }
+                    }}
                     onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
                     placeholder="Details, in markdown"
                   />
                 </Field>
                 <div className="en-edit-foot">
-                  <span className="en-composer-help">Markdown · ⌘Enter saves · Esc cancels</span>
+                  <span className="en-composer-help">
+                    {editUpload.uploading ? 'Uploading image…' : 'Markdown · ⌘Enter saves · Esc cancels'}
+                  </span>
+                  <Button
+                    className="icon-btn en-attach-btn"
+                    aria-label={editUpload.uploading ? 'Uploading image…' : 'Attach image'}
+                    title={editUpload.uploading ? 'Uploading image…' : 'Attach image'}
+                    disabled={editUpload.uploading}
+                    onClick={() => editFileInputRef.current?.click()}
+                  >
+                    <ImageIcon size={15} />
+                  </Button>
                   <Button className="pill pill-small pill-quiet" onClick={() => setEditing(null)}>
                     Cancel
                   </Button>
-                  <Button className="pill pill-small pill-primary" onClick={saveEditing}>
+                  <Button className="pill pill-small pill-primary" disabled={editUpload.uploading} onClick={saveEditing}>
                     Save
                   </Button>
                 </div>
@@ -1409,7 +1542,40 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 )}
               </div>
 
-              <div className="en-composer">
+              <div
+                className="en-composer"
+                data-dragging={noteDragging || undefined}
+                onDragOver={(e) => {
+                  if (Array.from(e.dataTransfer.types).includes('Files')) {
+                    e.preventDefault()
+                    if (!noteDragging) setNoteDragging(true)
+                  }
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setNoteDragging(false)
+                }}
+                onDrop={(e) => {
+                  setNoteDragging(false)
+                  const files = imageFilesFromDataTransfer(e.dataTransfer)
+                  if (files.length > 0) {
+                    e.preventDefault()
+                    void noteUpload.upload(files, insertIntoNote)
+                  }
+                }}
+              >
+                <input
+                  ref={noteFileInputRef}
+                  type="file"
+                  accept={IMAGE_ACCEPT}
+                  multiple
+                  className="visually-hidden"
+                  tabIndex={-1}
+                  onChange={(e) => {
+                    const files = e.target.files
+                    if (files?.length) void noteUpload.upload(files, insertIntoNote)
+                    e.target.value = ''
+                  }}
+                />
                 <Field>
                   <FieldLabel className="visually-hidden">Add a note in your margin</FieldLabel>
                   <Textarea
@@ -1421,23 +1587,73 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     onValueChange={setDraft}
                     submitShortcut="enter"
                     onSubmit={(val) => submitNote(val)}
+                    onPaste={(e) => {
+                      const files = imageFilesFromDataTransfer(e.clipboardData)
+                      if (files.length > 0) {
+                        e.preventDefault()
+                        void noteUpload.upload(files, insertIntoNote)
+                      }
+                    }}
                     placeholder="Add a note… (Enter to save)"
                   />
                 </Field>
                 <div className="en-composer-foot">
-                  <span className="en-composer-help">Private · agents read, never reply</span>
-                  <Button
-                    className="pill pill-small pill-primary"
-                    disabled={!draft.trim() || addNote.isPending}
-                    onClick={() => submitNote()}
-                  >
-                    Save
-                  </Button>
+                  <span className="en-composer-help">
+                    {noteUpload.uploading ? 'Uploading image…' : 'Private · agents read, never reply'}
+                  </span>
+                  <div className="en-composer-actions">
+                    <Button
+                      className="icon-btn en-attach-btn"
+                      aria-label={noteUpload.uploading ? 'Uploading image…' : 'Attach image'}
+                      title={noteUpload.uploading ? 'Uploading image…' : 'Attach image'}
+                      disabled={noteUpload.uploading}
+                      onClick={() => noteFileInputRef.current?.click()}
+                    >
+                      <ImageIcon size={14} />
+                    </Button>
+                    <Button
+                      className="pill pill-small pill-primary"
+                      disabled={!draft.trim() || addNote.isPending || noteUpload.uploading}
+                      onClick={() => submitNote()}
+                    >
+                      Save
+                    </Button>
+                  </div>
                 </div>
               </div>
             </TabsPanel>
 
             <TabsPanel value="history" className="en-tab-panel">
+              {entry.mentioned_in && entry.mentioned_in.length > 0 && (
+                <section className="en-backlinks" aria-label="Mentioned in">
+                  <span className="en-backlinks-label">Mentioned in</span>
+                  <ul className="en-backlinks-list">
+                    {entry.mentioned_in.map((ref) => (
+                      <li key={ref.id} className="en-backlink-item">
+                        <Link
+                          to="/entries/$id"
+                          params={{ id: String(ref.id) }}
+                          className="en-backlink-link"
+                        >
+                          <span className="en-backlink-title" dir="auto">
+                            {ref.title || `#${ref.id}`}
+                          </span>
+                          <span className="en-backlink-meta">
+                            <span
+                              className="dot"
+                              style={{ background: authorColor(ref.author) }}
+                              aria-hidden="true"
+                            />
+                            <span className="en-backlink-author">{authorName(ref.author)}</span>
+                            <span aria-hidden="true">·</span>
+                            <time dateTime={ref.created_at}>{when(ref.created_at)}</time>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {events.length === 0 ? (
                 <p className="en-rail-empty">No history recorded yet.</p>
               ) : (

@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 
-import { api, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard } from './api'
+import { api, getEntry, searchEntries, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard, type SearchPage, type SearchScope } from './api'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -74,6 +74,9 @@ export interface SearchParams {
   kind?: Kind
   label?: string
   author?: string
+  scope?: SearchScope
+  from?: string
+  to?: string
   /** The trash: deleted entries. */
   deleted?: boolean
 }
@@ -87,29 +90,52 @@ export const useMonth = (month: string, label?: string) =>
     queryFn: () => api<Month>('GET', `/calendar?month=${month}${labelQuery(label, '&')}`),
   })
 
+function filterBreakSearch(list: Entry[], params: SearchParams): Entry[] {
+  const q = params.q?.trim().toLowerCase()
+  const scope = params.deleted ? 'deleted' : (params.scope ?? 'all')
+  return list.filter((e) => {
+    if (params.kind && e.kind !== params.kind) return false
+    if (params.label && !e.labels.includes(params.label)) return false
+    if (params.author) {
+      const who = e.author.kind === 'agent' ? e.author.name : e.author.kind
+      if (who !== params.author) return false
+    }
+    if (scope === 'asking' && !e.asking) return false
+    if (scope === 'open' && !(e.kind === 'task' && !e.done_at)) return false
+    if (scope === 'unread' && e.read_at) return false
+    if (scope === 'deleted' && !e.deleted_at) return false
+    if (q && !`${e.title} ${e.body}`.toLowerCase().includes(q)) return false
+    return true
+  })
+}
+
 export const useSearch = (params: SearchParams) => {
   const mode = readBreakMode()
   return useQuery({
     queryKey: [...keys.search(params), mode ?? null],
     queryFn: async () => {
       if (mode && mode !== 'demo') {
-        const list = getBreakFixture(mode).home.feed
-        const q = params.q?.trim().toLowerCase()
-        return list.filter((e) => {
-          if (params.kind && e.kind !== params.kind) return false
-          if (params.label && !e.labels.includes(params.label)) return false
-          if (params.author) {
-            const who = e.author.kind === 'agent' ? e.author.name : e.author.kind
-            if (who !== params.author) return false
-          }
-          if (q && !`${e.title} ${e.body}`.toLowerCase().includes(q)) return false
-          return true
-        })
+        return filterBreakSearch(getBreakFixture(mode).home.feed, params)
       }
-      const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][])
-      return (await api<{ entries: Entry[] }>('GET', `/search?${query}`)).entries
+      return (await searchEntries(params)).entries
     },
     // Keep the last results on screen while the next query loads, so typing doesn't flash.
+    placeholderData: (previous) => previous,
+  })
+}
+
+export const useSearchPages = (params: SearchParams) => {
+  const mode = readBreakMode()
+  return useInfiniteQuery({
+    queryKey: [...keys.search(params), 'pages', mode ?? null],
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }): Promise<SearchPage> => {
+      if (mode && mode !== 'demo') {
+        return { entries: filterBreakSearch(getBreakFixture(mode).home.feed, params), next_cursor: null }
+      }
+      return searchEntries({ ...params, cursor: pageParam })
+    },
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     placeholderData: (previous) => previous,
   })
 }
@@ -167,13 +193,13 @@ export const useHome = (label?: string) => {
   })
 }
 
-export const useEntry = (id: number) => {
+export const useEntry = (id: number, opts?: { includeDeleted?: boolean }) => {
   const mode = readBreakMode()
   return useQuery({
-    queryKey: [...keys.entry(id), mode ?? null],
+    queryKey: [...keys.entry(id), opts?.includeDeleted ? 'deleted' : 'live', mode ?? null],
     queryFn: async () => {
       if (mode && mode !== 'demo') return getEntryBreakFixture(mode).entry
-      return api<EntryDetail>('GET', `/entries/${id}`)
+      return getEntry(id, opts)
     },
   })
 }
@@ -240,7 +266,14 @@ export function applyEntry(client: QueryClient, entry: Entry) {
   // screen (completing a task on Days must tick it), the rest when next shown.
   client.invalidateQueries({ queryKey: keys.days })
   client.invalidateQueries({ queryKey: keys.months })
-  client.setQueriesData<Entry[]>({ queryKey: ['search'] }, (old) => (old ? swap(old) : old))
+  client.setQueriesData<Entry[] | InfiniteData<SearchPage>>({ queryKey: ['search'] }, (old) => {
+    if (!old) return old
+    if (Array.isArray(old)) return swap(old)
+    if ('pages' in old && Array.isArray(old.pages)) {
+      return { ...old, pages: old.pages.map((p) => ({ ...p, entries: swap(p.entries) })) }
+    }
+    return old
+  })
 }
 
 export type EntryAction =

@@ -523,6 +523,24 @@ code {
   opacity: 0.7;
 }
 
+.capture-box[data-dragging] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface));
+}
+
+.capture-tray-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.capture-attach-btn {
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-tertiary);
+}
+
 .capture-input-row {
   display: flex;
   align-items: flex-start;
@@ -619,7 +637,8 @@ code {
   padding-right: 9px;
 }
 
-.chip[data-kind='due'] {
+.chip[data-kind='due'],
+.chip[data-kind='remind'] {
   background: var(--color-due-bg);
   border-color: transparent;
   color: var(--color-due-fg);
