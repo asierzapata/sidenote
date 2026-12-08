@@ -1080,3 +1080,24 @@ code {
 .consent-actions .pill {
   flex: 1;
 }
+
+/* ---- Connection note ------------------------------------------------------------ */
+
+.conn-note {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--color-hairline-strong);
+  border-top: 0;
+  background: var(--color-surface-slip);
+  color: var(--color-text-secondary);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}

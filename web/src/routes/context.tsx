@@ -25,7 +25,7 @@ import {
 } from '@ui-sdk/react/select'
 import { Separator } from '@ui-sdk/react/separator'
 import { Textarea } from '@ui-sdk/react/textarea'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Check, Close, Plus } from '../components/Icons'
 import { Prose } from '../components/Prose'
@@ -39,6 +39,7 @@ import type {
   Observation,
   Verdict,
 } from '../lib/api'
+import { clearDraft, readDraft, writeDraft } from '../lib/drafts'
 import { ago, dayDate, due, formatCount, relativeDay, shortDate, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import {
@@ -67,6 +68,8 @@ interface SectionSpec {
 }
 
 /** Same order as the server's: what changes fastest first. */
+const NEW_DRAFT = 'context-new'
+
 const SECTIONS: SectionSpec[] = [
   {
     id: 'now',
@@ -226,7 +229,7 @@ function ContextScreen() {
   const [view, setView] = useState<'sheet' | 'agents'>('sheet')
   const [show, setShow] = useState<'all' | 'mine' | 'noticed'>('all')
   const [sel, setSel] = useState<Sel | null>(null)
-  const [creating, setCreating] = useState<ContextSection | null>(null)
+  const [creating, setCreating] = useState<ContextSection | null>(() => readDraft<ContextInput>(NEW_DRAFT)?.section ?? null)
   const [showArchived, setShowArchived] = useState(false)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -330,15 +333,24 @@ function ContextScreen() {
       key={`new-${creating}`}
       mode="create"
       initial={emptyInput(creating)}
+      draftKey={NEW_DRAFT}
       agents={agents}
       autoFocus={!isMobile}
       busy={action.isPending}
-      onCancel={rows.length > 0 ? () => setCreating(null) : undefined}
+      onCancel={
+        rows.length > 0
+          ? () => {
+              clearDraft(NEW_DRAFT)
+              setCreating(null)
+            }
+          : undefined
+      }
       onSubmit={(input) =>
         action.mutate(
           { kind: 'create', input },
           {
             onSuccess: (item) => {
+              clearDraft(NEW_DRAFT)
               setCreating(null)
               setSel({ kind: 'item', id: item.id })
               toast({ message: `Added to ${spec(item.section).title}` })
@@ -897,6 +909,7 @@ function ItemInspector({
       <ItemForm
         mode="edit"
         initial={inputOf(item)}
+        draftKey={`context-edit.${item.id}`}
         agents={agents}
         busy={busy}
         onSubmit={(input) => onPatch(input, 'Saved')}
@@ -1031,6 +1044,7 @@ function History({ item, onRestore, busy }: { item: ContextItem; onRestore: (id:
 function ItemForm({
   mode,
   initial,
+  draftKey,
   agents,
   busy,
   autoFocus,
@@ -1039,20 +1053,34 @@ function ItemForm({
 }: {
   mode: 'create' | 'edit'
   initial: ContextInput
+  draftKey: string
   agents: Agent[]
   busy: boolean
   autoFocus?: boolean
   onSubmit: (input: ContextInput) => void
   onCancel?: () => void
 }) {
-  const [draft, setDraft] = useState(initial)
+  const [draft, setDraft] = useState(() => {
+    const saved = readDraft<ContextInput>(draftKey)
+    return saved ? fitSection({ ...initial, ...saved }) : initial
+  })
   const { data: labels = [] } = useLabels()
+  const first = useRef(true)
 
   // A save or a restore changes the item underneath; show what it says now.
-  useEffect(() => setDraft(initial), [initial.section, initial.title, initial.body, initial.status, initial.label, initial.due_on, initial.agent_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (first.current) return void (first.current = false)
+    setDraft(initial)
+  }, [initial.section, initial.title, initial.body, initial.status, initial.label, initial.due_on, initial.agent_id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = spec(draft.section)
   const dirty = !sameInput(draft, initial)
+
+  useEffect(() => {
+    const touched = mode === 'create' ? !!(draft.title.trim() || draft.body.trim()) : dirty
+    if (touched) writeDraft(draftKey, draft)
+    else clearDraft(draftKey)
+  }, [draft, dirty, mode, draftKey])
   const valid = draft.title.trim().length > 0
   const set = (patch: Partial<ContextInput>) => setDraft((d) => fitSection({ ...d, ...patch }))
 

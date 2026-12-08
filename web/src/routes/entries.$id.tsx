@@ -46,6 +46,7 @@ import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
 import { api, type Author, type Entry, type EntryDetail, type EntryEvent, type Kind, type Rendered } from '../lib/api'
+import { useDraft, usePersisted } from '../lib/drafts'
 import { diffHtml, diffWords, type Part } from '../lib/diff'
 import {
   askingLabel,
@@ -208,8 +209,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [tocPopoverOpen, setTocPopoverOpen] = useState(false)
   const [activeHeading, setActiveHeading] = useState<string | null>(() => headings[0]?.id ?? null)
-  const [draft, setDraft] = useState('')
-  const [editing, setEditing] = useState<{ title: string; body: string } | null>(null)
+  const [draft, setDraft] = useDraft(`note-new.${entry.id}`)
+  const [editing, setEditing] = usePersisted<{ title: string; body: string } | null>(
+    `entry-edit.${entry.id}`,
+    null,
+    (v) => v === null,
+  )
 
   // Content an agent rewrites on every keyed post would be lost, so it stays read-only.
   const editable = !entry.key
@@ -1115,7 +1120,7 @@ function MarginNote({
 }) {
   const noteAction = useNoteAction(parentId)
   const toast = useToast()
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = usePersisted<string | null>(`note-edit.${note.id}`, null, (v) => v === null)
   const edited = note.updated_at !== note.created_at
 
   function save(value: string) {

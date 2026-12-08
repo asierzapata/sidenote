@@ -29,6 +29,8 @@ import { readBreakMode } from '../lib/breakFixtures'
 import { ago } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
+import { useConnection } from '../lib/offline'
+import { takeShareOpen } from '../lib/share'
 import { useUpdateWatcher } from '../lib/update'
 import { keys, useHome, useLabels } from '../lib/queries'
 import { ShellContext } from '../lib/shell'
@@ -95,7 +97,8 @@ function SignedIn() {
   const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const label = useRouterState({ select: (s) => (s.location.search as { label?: string }).label })
-  const [capturing, setCapturing] = useState(false)
+  const [capturing, setCapturing] = useState(takeShareOpen)
+  const connection = useConnection()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
@@ -151,6 +154,11 @@ function SignedIn() {
       }}
     >
       <div className="shell">
+        {connection && (
+          <p className="conn-note" role="status" data-state={connection}>
+            {connection === 'offline' ? 'Offline · saved copy' : 'Reconnecting…'}
+          </p>
+        )}
         <header className="lg-masthead">
           <Link to="/" className="lg-wordmark">
             Sidenote

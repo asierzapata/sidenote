@@ -4,6 +4,7 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { forwardRef, useEffect, useRef, useState } from 'react'
 
 import type { Parsed, Token } from '../lib/api'
+import { useDraft } from '../lib/drafts'
 import { dayDate, relativeDay } from '../lib/format'
 import { previewCapture, useCapture } from '../lib/queries'
 import { Plus } from './Icons'
@@ -46,7 +47,7 @@ type Props = {
 
 export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
   function CaptureLine({ onSaved, autoFocus, label, variant = 'bar' }, ref) {
-    const [draft, setDraft] = useState('')
+    const [draft, setDraft] = useDraft('capture')
     const [focused, setFocused] = useState(false)
     const [parsed, setParsed] = useState<Parsed | null>(null)
     const capture = useCapture()

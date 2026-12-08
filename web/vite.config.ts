@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
@@ -15,8 +17,26 @@ const versionFile: Plugin = {
   },
 }
 
+// public/sw.js is copied as is; this gives each build its own copy that names the build and
+// every file the app shell needs, so the worker saves them and the browser sees it changed.
+const workerFile: Plugin = {
+  name: 'sidenote-worker',
+  apply: 'build',
+  writeBundle(options, bundle) {
+    const file = join(options.dir ?? 'dist', 'sw.js')
+    const files = Object.keys(bundle)
+      .filter((name) => name !== 'version.json')
+      .map((name) => `/${name}`)
+    const list = ['/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png', ...files]
+    const source = readFileSync(file, 'utf8')
+      .replace(/'__BUILD__'/, JSON.stringify(build))
+      .replace(/'__PRECACHE__'/, list.map((p) => JSON.stringify(p)).join(', '))
+    writeFileSync(file, source)
+  },
+}
+
 export default defineConfig({
-  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), versionFile],
+  plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), versionFile, workerFile],
   define: { __SIDENOTE_BUILD__: JSON.stringify(build) },
   server: {
     port: 5173,

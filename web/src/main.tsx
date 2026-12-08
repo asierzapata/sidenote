@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client'
 
 import { ApiError } from './lib/api'
 import { isLive } from './lib/live'
+import { registerWorker } from './lib/offline'
+import { consumeShare } from './lib/share'
 import { initTheme } from './lib/theme'
 import { routeTree } from './routeTree.gen'
 import '@ui-sdk/core/web.css'
@@ -22,6 +24,8 @@ import './styles/urgent.css'
 import './styles/prose.css'
 
 initTheme()
+consumeShare()
+registerWorker()
 
 const queryClient = new QueryClient({
   defaultOptions: {
