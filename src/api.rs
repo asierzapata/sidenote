@@ -287,6 +287,9 @@ async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum
         attention: parsed.attention,
     };
     let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content)).await?;
+    if entry.asking {
+        caller.wake_scheduler();
+    }
     Ok((StatusCode::CREATED, Json(entry)).into_response())
 }
 

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::auth::Actor;
+use crate::db::stamp;
 use crate::error::ApiError;
 use crate::push::PushPayload;
 use crate::settings::{self, Clock};
@@ -1291,11 +1292,15 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 // Scheduler work: settling snoozes, claiming urgent pushes, and quiet-agent alerts
 // ---------------------------------------------------------------------------------------
 
-/// Settles ended snoozes and atomically claims every urgent asking entry whose current
-/// surfacing hasn't been pushed yet. Claiming before HTTP delivery guarantees at-most-once
-/// pushes across concurrent wakeups and restarts.
-/// Settles ended snoozes, then claims the urgent pushes now due. Returns how many snoozes
-/// ended and the pushes to send.
+/// A due morning older than this is not pushed: it keeps a database from replaying every
+/// overdue task the first time the scheduler sees it, and the push would be stale anyway.
+const DUE_PUSH_WINDOW_HOURS: i64 = 24;
+
+/// Settles ended snoozes, then claims the pushes now due: urgent entries, entries an agent
+/// or the system raised to normal, and open tasks whose due morning has come. A surfacing is
+/// claimed (marked pushed) before delivery, so concurrent ticks and restarts never send it
+/// twice; failed deliveries are queued per device by `schedule_push_retry`. Returns how many
+/// snoozes ended and the pushes to send.
 pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<PushPayload>), ApiError> {
     let tx = immediate(conn)?;
     let settled = tx.execute(
@@ -1307,53 +1312,189 @@ pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<
         params![now],
     )?;
 
-    // Urgent entries push whoever wrote them. A normal entry pushes only when an agent filed
-    // it: capturing my own task shouldn't ping my phone. Which devices get it is decided at
-    // send time, so a surfacing is claimed once whatever the devices are set to.
-    type Due = (i64, String, String, String, Option<String>, String, bool);
-    let due: Vec<Due> = {
+    // Urgent entries push whoever wrote them. A normal entry pushes when someone other than me
+    // raised it (an agent, or the system for a quiet agent), including an agent raising my own
+    // entry: capturing my own task shouldn't ping my phone. Which devices get it is decided
+    // at send time, so a surfacing is claimed once whatever the devices are set to.
+    let due: Vec<(i64, String)> = {
         let mut stmt = tx.prepare(
-            "SELECT e.id, e.title, e.body, e.author_kind, a.name, e.surfaced_at,
-                    (e.attention = 'urgent' OR e.owner_attention = 'urgent') AS urgent
+            "SELECT e.id, e.surfaced_at
              FROM entries e
-             LEFT JOIN agents a ON a.id = e.agent_id
              WHERE e.deleted_at IS NULL
                AND e.parent_id IS NULL
                AND e.done_at IS NULL
                AND e.dismissed_at IS NULL
                AND e.snoozed_until IS NULL
-               AND (e.attention = 'urgent' OR e.owner_attention = 'urgent'
-                    OR (e.author_kind = 'agent' AND (e.attention = 'normal' OR e.owner_attention = 'normal')))
+               AND (e.attention IN ('urgent', 'normal') OR e.owner_attention = 'urgent'
+                    OR (e.author_kind = 'agent' AND e.owner_attention = 'normal'))
                AND (e.pushed_surfaced_at IS NULL OR e.pushed_surfaced_at < e.surfaced_at)
              ORDER BY e.surfaced_at, e.id",
         )?;
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
-        })?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect::<Result<_, _>>()?
     };
 
+    // Open tasks come due at my morning hour: a surfacing no stored column records, so it's
+    // worked out here, the same way reads do.
+    let clock = settings::clock(&tx)?;
+    let oldest = stamp(
+        DateTime::parse_from_rfc3339(now).map_err(|e| ApiError::Internal(e.into()))?.to_utc()
+            - chrono::Duration::hours(DUE_PUSH_WINDOW_HOURS),
+    );
+    let candidates: Vec<(i64, Option<String>)> = {
+        let mut stmt = tx.prepare(
+            "SELECT id, pushed_surfaced_at FROM entries
+             WHERE kind = 'task' AND due_on IS NOT NULL AND done_at IS NULL AND deleted_at IS NULL
+               AND parent_id IS NULL AND dismissed_at IS NULL AND snoozed_until IS NULL
+             ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut due = due;
+    for (id, pushed) in candidates {
+        if due.iter().any(|(d, _)| *d == id) {
+            continue;
+        }
+        let stored = load(&tx, id)?;
+        let raw_surfaced_at = stored.state.surfaced_at.clone();
+        let entry = stored.view(now, clock);
+        // Only when the due morning is what surfaced it: a task I create already due is mine.
+        if entry.due_asking
+            && entry.surfaced_at > raw_surfaced_at
+            && entry.surfaced_at.as_str() >= oldest.as_str()
+            && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str())
+        {
+            due.push((id, entry.surfaced_at));
+        }
+    }
+
     let mut payloads = Vec::with_capacity(due.len());
-    for (id, title, body, author_kind, agent_name, surfaced_at, urgent) in due {
+    for (id, surfaced_at) in due {
         tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
-        payloads.push(PushPayload {
-            entry_id: id,
-            level: if urgent { Level::Urgent } else { Level::Normal },
-            title,
-            body: push_preview(&author_kind, agent_name.as_deref(), &body),
-            url: format!("/entries/{id}"),
-        });
+        // A new surfacing starts over: retries for the previous one are stale.
+        tx.execute("DELETE FROM push_retries WHERE entry_id = ?1", params![id])?;
+        if let Some(payload) = push_payload(&tx, id)? {
+            payloads.push(payload);
+        }
     }
 
     tx.commit()?;
     Ok((settled, payloads))
 }
 
-fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> String {
+/// The push for an entry as it stands now: urgent if anyone asks at urgent, else normal.
+fn push_payload(conn: &Connection, id: i64) -> Result<Option<PushPayload>, ApiError> {
+    Ok(conn
+        .query_row(
+            "SELECT e.title, e.body, e.author_kind, a.name,
+                    (e.attention = 'urgent' OR e.owner_attention = 'urgent')
+             FROM entries e LEFT JOIN agents a ON a.id = e.agent_id
+             WHERE e.id = ?1 AND e.deleted_at IS NULL",
+            params![id],
+            |row| {
+                let (title, body, author_kind, agent_name, urgent): (String, String, String, Option<String>, bool) =
+                    (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?);
+                Ok(PushPayload {
+                    entry_id: id,
+                    level: if urgent { Level::Urgent } else { Level::Normal },
+                    title,
+                    body: push_preview(&author_kind, agent_name.as_deref(), &body, urgent),
+                    url: format!("/entries/{id}"),
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Delivery attempts per device before a transient failure is given up on.
+pub const MAX_PUSH_ATTEMPTS: i64 = 5;
+
+/// Minutes to wait after the given number of failed attempts.
+fn push_backoff_minutes(attempts: i64) -> i64 {
+    match attempts {
+        1 => 1,
+        2 => 5,
+        3 => 15,
+        _ => 60,
+    }
+}
+
+/// Queues a retry for one device after a transient failure, `attempts` being how many
+/// deliveries have now failed. Returns false once the attempt limit is reached.
+pub fn schedule_push_retry(
+    conn: &Connection,
+    entry_id: i64,
+    subscription_id: i64,
+    attempts: i64,
+    now: &str,
+) -> Result<bool, ApiError> {
+    if attempts >= MAX_PUSH_ATTEMPTS {
+        return Ok(false);
+    }
+    let retry_at = stamp(
+        DateTime::parse_from_rfc3339(now).map_err(|e| ApiError::Internal(e.into()))?.to_utc()
+            + chrono::Duration::minutes(push_backoff_minutes(attempts)),
+    );
+    conn.execute(
+        "INSERT INTO push_retries (entry_id, subscription_id, surfaced_at, attempts, retry_at)
+         SELECT id, ?2, pushed_surfaced_at, ?3, ?4 FROM entries WHERE id = ?1 AND pushed_surfaced_at IS NOT NULL
+         ON CONFLICT (entry_id, subscription_id) DO UPDATE SET
+             surfaced_at = excluded.surfaced_at, attempts = excluded.attempts, retry_at = excluded.retry_at",
+        params![entry_id, subscription_id, attempts, retry_at],
+    )?;
+    Ok(true)
+}
+
+/// A retry that is due: send `payload` to `subscription_id`, `attempts` having failed so far.
+pub struct PushRetry {
+    pub subscription_id: i64,
+    pub attempts: i64,
+    pub payload: PushPayload,
+}
+
+/// Takes the retries now due off the queue (so concurrent ticks don't both send them). Ones
+/// whose entry has since been done, dismissed, snoozed, deleted or re-surfaced are dropped.
+pub fn claim_push_retries(conn: &mut Connection, now: &str) -> Result<Vec<PushRetry>, ApiError> {
+    let tx = immediate(conn)?;
+    let rows: Vec<(i64, i64, String, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT entry_id, subscription_id, surfaced_at, attempts FROM push_retries
+             WHERE retry_at <= ?1 ORDER BY retry_at, entry_id, subscription_id",
+        )?;
+        let rows = stmt.query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut retries = Vec::new();
+    for (entry_id, subscription_id, surfaced_at, attempts) in rows {
+        tx.execute(
+            "DELETE FROM push_retries WHERE entry_id = ?1 AND subscription_id = ?2",
+            params![entry_id, subscription_id],
+        )?;
+        let current: bool = tx.query_row(
+            "SELECT deleted_at IS NULL AND done_at IS NULL AND dismissed_at IS NULL AND snoozed_until IS NULL
+                    AND pushed_surfaced_at = ?2
+             FROM entries WHERE id = ?1",
+            params![entry_id, surfaced_at],
+            |r| r.get(0),
+        )?;
+        if !current {
+            continue;
+        }
+        if let Some(payload) = push_payload(&tx, entry_id)? {
+            retries.push(PushRetry { subscription_id, attempts, payload });
+        }
+    }
+    tx.commit()?;
+    Ok(retries)
+}
+
+fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str, urgent: bool) -> String {
     let who = match author_kind {
         "agent" => agent_name.unwrap_or("Agent"),
         "system" => "Sidenote",
-        _ => "Urgent",
+        _ if urgent => "Urgent",
+        _ => "Due",
     };
     let line = body
         .lines()

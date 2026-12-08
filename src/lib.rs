@@ -39,7 +39,7 @@ pub struct AppState {
     /// True only behind the Cloudflare Tunnel, where `CF-Connecting-IP` can be trusted.
     pub(crate) trust_forwarded: bool,
     pub push: Arc<dyn push::PushSender>,
-    scheduler_wake: Arc<Notify>,
+    pub scheduler_wake: Arc<Notify>,
     pub live: live::Live,
 }
 

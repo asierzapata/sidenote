@@ -26,11 +26,21 @@ const VALID_AUTH: &str = "_ordMnz7uTCmrpBTeUV4Bw";
 struct FakePush {
     sent: Mutex<Vec<(String, PushPayload)>>,
     gone: Mutex<Vec<String>>,
+    /// Endpoints whose pushes fail transiently until cleared.
+    flaky: Mutex<Vec<String>>,
 }
 
 impl FakePush {
     fn take(&self) -> Vec<(String, PushPayload)> {
         std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+
+    fn set_flaky(&self, endpoint: &str, flaky: bool) {
+        let mut list = self.flaky.lock().unwrap();
+        list.retain(|e| e != endpoint);
+        if flaky {
+            list.push(endpoint.to_string());
+        }
     }
 
     fn mark_gone(&self, endpoint: &str) {
@@ -48,6 +58,9 @@ impl PushSender for FakePush {
         Box::pin(async move {
             if self.gone.lock().unwrap().iter().any(|e| e == &sub.endpoint) {
                 return Delivery::Gone;
+            }
+            if self.flaky.lock().unwrap().iter().any(|e| e == &sub.endpoint) {
+                return Delivery::Failed("503".into());
             }
             self.sent.lock().unwrap().push((sub.endpoint.clone(), payload.clone()));
             Delivery::Ok
@@ -1515,6 +1528,147 @@ async fn each_device_takes_only_the_pushes_its_level_lets_through() {
     h.post(&monitor, report("log", "Backup ran", "none")).await;
     assert_eq!(h.tick().await.pushes_sent, 0);
     assert!(h.push.take().is_empty());
+}
+
+async fn subscribe_all(h: &Harness, endpoint: &str) -> i64 {
+    let sub = h.subscribe_push(endpoint).await;
+    h.ok(Method::PATCH, &format!("/push/subscriptions/{sub}"), &h.owner, Some(json!({ "level": "all" }))).await;
+    sub
+}
+
+#[tokio::test]
+async fn capturing_something_asking_wakes_the_scheduler() {
+    let h = Harness::new();
+    let woken = || async { tokio::time::timeout(std::time::Duration::from_millis(100), h.state.scheduler_wake.notified()).await.is_ok() };
+    h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "ping Lena" }))).await;
+    assert!(!woken().await, "a capture that doesn't ask leaves the scheduler alone");
+    h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "! [] call Lena" }))).await;
+    assert!(woken().await, "an urgent capture wakes the scheduler");
+}
+
+#[tokio::test]
+async fn a_task_pushes_to_all_devices_once_at_my_morning_hour() {
+    let h = Harness::new();
+    subscribe_all(&h, "https://push.example/all").await;
+    let urgent = h.subscribe_push("https://push.example/urgent").await;
+    let _ = urgent;
+    let (_, task) = h.post(&h.owner, json!({ "kind": "task", "title": "Send Q4 numbers", "due_on": "2026-12-04" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 0, "not due yet");
+
+    h.clock.set(at("2026-12-04T07:59:00Z"));
+    assert_eq!(h.tick().await.pushes_sent, 0, "before my morning hour");
+    h.clock.set(at("2026-12-04T08:00:00Z"));
+    assert_eq!(h.tick().await.pushes_sent, 1, "only the All device takes a normal push");
+    let sent = h.push.take();
+    assert_eq!((sent[0].0.as_str(), sent[0].1.entry_id, sent[0].1.level), ("https://push.example/all", id(&task), Level::Normal));
+    h.advance(1);
+    assert_eq!(h.tick().await.pushes_sent, 0, "no duplicate on the next tick");
+    h.advance(60);
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // Done tasks and tasks due long ago never push.
+    let (_, old) = h.post(&h.owner, json!({ "kind": "task", "title": "Old", "due_on": "2026-11-01" })).await;
+    let (_, done) = h.post(&h.owner, json!({ "kind": "task", "title": "Done", "due_on": "2026-12-04" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done)), &h.owner, Some(json!({ "done": true }))).await;
+    let _ = old;
+    assert_eq!(h.tick().await.pushes_sent, 0);
+}
+
+#[tokio::test]
+async fn an_urgent_due_task_reaches_urgent_devices() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/urgent").await;
+    h.post(&h.owner, json!({ "kind": "task", "title": "Pay rent", "due_on": "2026-12-04", "attention": "urgent" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 1, "asking urgent from the start pushes now");
+    h.push.take();
+    h.clock.set(at("2026-12-04T08:00:00Z"));
+    assert_eq!(h.tick().await.pushes_sent, 1, "the due morning surfaces it again, as a reminder");
+    assert_eq!(h.tick().await.pushes_sent, 0);
+}
+
+#[tokio::test]
+async fn quiet_agent_notes_and_agent_edits_to_my_entries_push_to_all_devices() {
+    let h = Harness::new();
+    let agent = h.ok(Method::POST, "/agents", &h.owner, Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 }))).await;
+    let token = agent["token"].as_str().unwrap().to_string();
+    subscribe_all(&h, "https://push.example/all").await;
+    h.subscribe_push("https://push.example/urgent").await;
+
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+    assert_eq!(h.tick().await.pushes_sent, 1, "the quiet note is a system entry at normal");
+    let sent = h.push.take();
+    assert_eq!(sent[0].0, "https://push.example/all");
+    assert!(sent[0].1.body.starts_with("Sidenote"));
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // My own entry, then an agent raises it to normal.
+    let (_, mine) = h.post(&h.owner, json!({ "kind": "note", "title": "Mine", "attention": "normal" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 0, "my own normal entry doesn't ping me");
+    h.ok(Method::GET, "/me", &token, None).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&mine)), &token, Some(json!({ "attention": "normal", "reraise": true }))).await;
+    h.tick().await;
+    let sent = h.push.take();
+    assert!(sent.iter().any(|(e, p)| e == "https://push.example/all" && p.entry_id == id(&mine)), "{sent:?}");
+}
+
+#[tokio::test]
+async fn transient_push_failures_retry_with_backoff_and_never_double_push() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/good").await;
+    h.subscribe_push("https://push.example/flaky").await;
+    h.push.set_flaky("https://push.example/flaky", true);
+
+    h.post(&monitor, report("inc-1", "DB down", "urgent")).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    assert_eq!(h.push.take().len(), 1, "the good device got it");
+    assert_eq!(h.tick().await.pushes_sent, 0, "retries wait for their backoff");
+
+    h.advance(1);
+    assert_eq!(h.tick().await.pushes_sent, 0, "still failing");
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(4);
+    assert_eq!(h.tick().await.pushes_sent, 0, "second backoff is five minutes");
+    h.advance(1);
+    assert_eq!(h.tick().await.pushes_sent, 1, "the flaky device gets it once it recovers");
+    let sent = h.push.take();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "https://push.example/flaky", "the device that already had it isn't pushed again");
+    h.advance(120);
+    assert_eq!(h.tick().await.pushes_sent, 0, "nothing more is queued");
+}
+
+#[tokio::test]
+async fn push_retries_stop_at_the_attempt_limit_and_when_the_entry_is_dealt_with() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/flaky").await;
+    h.push.set_flaky("https://push.example/flaky", true);
+    h.post(&monitor, report("inc-1", "DB down", "urgent")).await;
+    for _ in 0..8 {
+        h.tick().await;
+        h.advance(61);
+    }
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(61);
+    assert_eq!(h.tick().await.pushes_sent, 0, "gave up after the attempt limit");
+
+    // A retry for an entry I dismissed meanwhile is dropped.
+    h.push.set_flaky("https://push.example/flaky", true);
+    let (_, second) = h.post(&monitor, report("inc-2", "Disk full", "urgent")).await;
+    h.tick().await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&second)), &h.owner, None).await;
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(2);
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // A dead subscription is pruned rather than retried.
+    h.push.mark_gone("https://push.example/flaky");
+    h.post(&monitor, report("inc-3", "Again", "urgent")).await;
+    h.tick().await;
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    assert!(list["subscriptions"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
