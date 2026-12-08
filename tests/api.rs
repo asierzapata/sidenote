@@ -75,6 +75,7 @@ struct Harness {
     clock: Clock,
     push: Arc<FakePush>,
     owner: String,
+    _files_dir: tempfile::TempDir,
 }
 
 impl Harness {
@@ -91,10 +92,12 @@ impl Harness {
         let db = Db::open_in_memory().unwrap();
         let owner = admin::init(&db).unwrap();
         let push = Arc::new(FakePush::default());
-        let state = AppState::with_push(db.clone(), trust_forwarded, push.clone());
+        let files_dir = tempfile::tempdir().unwrap();
+        let state = AppState::with_push(db.clone(), trust_forwarded, push.clone())
+            .with_files_dir(files_dir.path().to_path_buf());
         let clock = state.clock.clone();
         clock.set(at(T0));
-        Harness { app: app(state.clone()), state, db, clock, push, owner }
+        Harness { app: app(state.clone()), state, db, clock, push, owner, _files_dir: files_dir }
     }
 
     async fn tick(&self) -> TickReport {
@@ -2477,4 +2480,275 @@ async fn scheduler_runs_daily_backup_and_prunes_to_seven() {
     assert_eq!(me["last_backup_at"], "2026-12-09T00:00:00.000Z");
 
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn attachments_upload_fetch_magic_bytes_and_markdown_rendering() {
+    let h = Harness::new();
+    let agent = h.agent("reporter").await;
+
+    // Minimal valid PNG header + bytes and JPEG header + bytes.
+    let png_bytes: Vec<u8> = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake".to_vec();
+    let jpg_bytes: Vec<u8> = b"\xff\xd8\xff\xe0\x00\x10JFIFfake".to_vec();
+
+    // Reject non-image content type.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "text/plain")
+        .body(Body::from("hello"))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Reject spoofed content type (text bytes claiming image/png).
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .body(Body::from("<svg onload=alert(1)>"))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Reject mismatched magic bytes (JPEG bytes claiming image/png).
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .body(Body::from(jpg_bytes.clone()))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Upload valid PNG as owner.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .header("x-filename", "chart.png")
+        .body(Body::from(png_bytes.clone()))
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let uploaded: Value = serde_json::from_slice(&body).unwrap();
+    let att_id = uploaded["id"].as_str().unwrap();
+    assert!(att_id.starts_with("att_") && att_id.len() == 36, "{uploaded}");
+    assert_eq!(uploaded["filename"], "chart.png");
+    assert_eq!(uploaded["mime_type"], "image/png");
+    assert_eq!(uploaded["size_bytes"], png_bytes.len() as i64);
+    assert_eq!(uploaded["url"], format!("/api/v1/attachments/{att_id}"));
+    assert_eq!(uploaded["markdown"], format!("![chart.png](/api/v1/attachments/{att_id})"));
+
+    // Upload valid JPEG as agent.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {agent}"))
+        .header("content-type", "image/jpeg")
+        .body(Body::from(jpg_bytes))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::CREATED);
+
+    // Fetch unauthenticated capability URL and check security + cache headers.
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(uploaded["url"].as_str().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "image/png");
+    assert_eq!(res.headers()["content-disposition"], "inline");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(res.headers()["cache-control"], "private, max-age=31536000, immutable");
+    assert_eq!(res.into_body().collect().await.unwrap().to_bytes().as_ref(), png_bytes.as_slice());
+
+    // Missing attachment returns 404.
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/attachments/att_00000000000000000000000000000000")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::NOT_FOUND);
+
+    // Markdown renders local attachment as <img> and remote image as link.
+    let md = format!("{}\n\n![remote](https://tracker.test/pixel.png)", uploaded["markdown"].as_str().unwrap());
+    let (_, entry) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "With image", "body": md })).await;
+    let detail = h.get(id(&entry)).await;
+    let html = detail["body_html"].as_str().unwrap();
+    assert!(html.contains(&format!("<img src=\"/api/v1/attachments/{att_id}\"")), "{html}");
+    assert!(html.contains("loading=\"lazy\""), "{html}");
+    assert!(html.contains("Image from tracker.test"), "{html}");
+    assert!(!html.contains("src=\"https://tracker.test/pixel.png\""), "{html}");
+}
+
+#[tokio::test]
+async fn search_v2_scopes_date_range_and_cursor_pagination() {
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+
+    // Day 1 (2026-12-03): an older asking entry, an open task, and a done task.
+    let (_, asking_old) = h.post(&agent, json!({ "kind": "report", "title": "Alpha asking", "attention": "normal" })).await;
+    let (_, open_task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Alpha open task" })).await;
+    let (_, done_task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Alpha done task" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done_task)), &h.owner, Some(json!({ "done": true }))).await;
+
+    // Day 2 (2026-12-04): an unread agent note and a deleted note.
+    h.advance(24 * 60);
+    let (_, unread_note) = h.post(&agent, json!({ "kind": "note", "title": "Alpha unread" })).await;
+    let (_, deleted_note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Alpha deleted" })).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&deleted_note)), &h.owner, None).await;
+
+    // Day 3 (2026-12-05): several newer plain owner notes (already read, not asking, not tasks).
+    h.advance(24 * 60);
+    for i in 0..4 {
+        h.post(&h.owner.clone(), json!({ "kind": "note", "title": format!("Alpha filler {i}") })).await;
+    }
+
+    // scope=asking filters BEFORE limit, so the older asking entry is still found with limit=1.
+    let res = h.ok(Method::GET, "/search?scope=asking&limit=1", &h.owner, None).await;
+    let entries = res["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["id"], asking_old["id"]);
+    assert!(res["next_cursor"].is_null());
+
+    // scope=open returns only open tasks.
+    let res = h.ok(Method::GET, "/search?scope=open&limit=1", &h.owner, None).await;
+    let entries = res["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["id"], open_task["id"]);
+    assert!(res["next_cursor"].is_null());
+
+    // scope=unread returns unread agent entries (unread_note + asking_old).
+    let res = h.ok(Method::GET, "/search?scope=unread", &h.owner, None).await;
+    let ids: Vec<i64> = res["entries"].as_array().unwrap().iter().map(id).collect();
+    assert_eq!(ids, vec![id(&unread_note), id(&asking_old)]);
+
+    // scope=deleted is owner-only.
+    let res = h.ok(Method::GET, "/search?scope=deleted", &h.owner, None).await;
+    assert_eq!(res["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(res["entries"][0]["id"], deleted_note["id"]);
+    let (status, _) = h.call(Method::GET, "/search?scope=deleted", Some(&agent), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = h.call(Method::GET, "/search?deleted=true", Some(&agent), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Date range filtering (from / to inclusive in owner timezone).
+    let res = h.ok(Method::GET, "/search?from=2026-12-04&to=2026-12-04", &h.owner, None).await;
+    let ids: Vec<i64> = res["entries"].as_array().unwrap().iter().map(id).collect();
+    assert_eq!(ids, vec![id(&unread_note)]);
+
+    // Cursor pagination with FTS query `q=Alpha`.
+    let page1 = h.ok(Method::GET, "/search?q=Alpha&limit=3", &h.owner, None).await;
+    assert_eq!(page1["entries"].as_array().unwrap().len(), 3);
+    let c1 = page1["next_cursor"].as_i64().unwrap();
+    let page2 = h.ok(Method::GET, &format!("/search?q=Alpha&limit=3&cursor={c1}"), &h.owner, None).await;
+    assert_eq!(page2["entries"].as_array().unwrap().len(), 3);
+    let c2 = page2["next_cursor"].as_i64().unwrap();
+    let page3 = h.ok(Method::GET, &format!("/search?q=Alpha&limit=3&cursor={c2}"), &h.owner, None).await;
+    assert_eq!(page3["entries"].as_array().unwrap().len(), 2);
+    assert!(page3["next_cursor"].is_null());
+
+    // All 8 live entries returned across the 3 pages without duplicates.
+    let mut all_ids: Vec<i64> = [&page1, &page2, &page3]
+        .into_iter()
+        .flat_map(|p| p["entries"].as_array().unwrap().iter().map(id))
+        .collect();
+    all_ids.sort();
+    all_ids.dedup();
+    assert_eq!(all_ids.len(), 8);
+}
+
+#[tokio::test]
+async fn get_entry_include_deleted_is_owner_only() {
+    let h = Harness::new();
+    let agent = h.agent("reader").await;
+    let (_, entry) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "To trash" })).await;
+    let eid = id(&entry);
+    h.ok(Method::DELETE, &format!("/entries/{eid}"), &h.owner, None).await;
+
+    let (status, _) = h.call(Method::GET, &format!("/entries/{eid}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, detail) = h.call(Method::GET, &format!("/entries/{eid}?include_deleted=true"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["title"], "To trash");
+    assert!(detail["deleted_at"].is_string());
+
+    let (status, _) = h.call(Method::GET, &format!("/entries/{eid}?include_deleted=true"), Some(&agent), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn entry_links_render_and_populate_mentioned_in_backlinks() {
+    let h = Harness::new();
+    let (_, target) = h.post(&h.owner.clone(), json!({ "kind": "report", "title": "Root cause" })).await;
+    let tid = id(&target);
+
+    let (_, ref_wiki) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Follow-up A", "body": format!("Builds on [[#{tid}]].") }))
+        .await;
+    let (_, ref_path) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Follow-up B", "body": format!("See [root](/entries/{tid}) for context.") }))
+        .await;
+    // Boundary check: /entries/<tid>0 must NOT match /entries/<tid>.
+    h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Unrelated", "body": format!("See /entries/{tid}0 instead.") }))
+        .await;
+    // Deleted entry must NOT appear in backlinks.
+    let (_, deleted_ref) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Trashed ref", "body": format!("Old [[#{tid}]]") }))
+        .await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&deleted_ref)), &h.owner, None).await;
+    // Margin note must NOT appear in backlinks.
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&ref_wiki)), &h.owner, Some(json!({ "body": format!("Margin [[#{tid}]]") })))
+        .await;
+
+    let detail = h.get(tid).await;
+    let backlinks = detail["mentioned_in"].as_array().unwrap();
+    let backlink_ids: Vec<i64> = backlinks.iter().map(|b| b["id"].as_i64().unwrap()).collect();
+    assert_eq!(backlink_ids, vec![id(&ref_path), id(&ref_wiki)]);
+    assert_eq!(backlinks[0]["title"], "Follow-up B");
+    assert_eq!(backlinks[0]["kind"], "note");
+
+    let ref_detail = h.get(id(&ref_wiki)).await;
+    let html = ref_detail["body_html"].as_str().unwrap();
+    assert!(
+        html.contains(&format!("<a href=\"/entries/{tid}\" class=\"entry-ref\" data-entry-id=\"{tid}\">#{tid}</a>")),
+        "{html}"
+    );
+    assert!(!html.contains("target=\"_blank\""), "{html}");
+}
+
+#[tokio::test]
+async fn time_aware_capture_parses_and_schedules_reminder() {
+    let h = Harness::new();
+    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "timezone": "Europe/Madrid" }))).await;
+
+    // Dry run returns remind_at and a remind token.
+    let preview = h
+        .ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] call Lena fri 9am", "dry_run": true })))
+        .await;
+    assert_eq!(preview["title"], "call Lena");
+    assert!(preview["due_on"].is_null());
+    assert_eq!(preview["remind_at"], "2026-12-04T08:00:00.000Z");
+    assert!(preview["tokens"].as_array().unwrap().iter().any(|t| t["kind"] == "remind" && t["text"] == "fri 9am"));
+
+    // Actual capture creates a snoozed reminder that surfaces at that exact time.
+    let created = h
+        .ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] call Lena tomorrow 14:30" })))
+        .await;
+    let eid = id(&created);
+    assert_eq!(created["title"], "call Lena");
+    assert_eq!(created["snoozed_until"], "2026-12-04T13:30:00.000Z");
+    assert_eq!(created["owner_attention"], "normal");
+    assert_eq!(created["asking"], false);
+
+    // Advance clock to 2026-12-04T13:31:00Z (from T0 = 2026-12-03T09:00:00Z -> +28h31m).
+    h.advance(28 * 60 + 31);
+    let after = h.get(eid).await;
+    assert_eq!(after["asking"], true);
+    assert!(after["snoozed_until"].is_null());
 }

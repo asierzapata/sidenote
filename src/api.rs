@@ -1,8 +1,9 @@
 //! `/api/v1`. Request bodies are checked here and become store types; nothing below this
 //! layer checks them again.
 
-use axum::extract::{FromRequest, Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -18,11 +19,11 @@ use crate::observations::{self, Verdict};
 use crate::days;
 use crate::auth::{Actor, AnyCaller, Caller, Owner, WriteCaller};
 use crate::db::stamp;
-use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
+use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch, SearchScope};
 use crate::error::ApiError;
 use crate::markdown;
 use crate::push::{self, SubscriptionInput};
-use crate::{capture, settings};
+use crate::{attachments, capture, settings};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -45,6 +46,11 @@ pub fn router() -> Router<AppState> {
         .route("/events/{id}", get(get_event))
         .route("/events/{id}/revert", post(revert))
         .route("/search", get(search))
+        .route(
+            "/attachments",
+            post(upload_attachment).layer(DefaultBodyLimit::max(attachments::MAX_ATTACHMENT_BYTES)),
+        )
+        .route("/attachments/{id}", get(get_attachment))
         .route("/days/{date}", get(day))
         .route("/calendar", get(calendar))
         .route("/labels", get(list_labels))
@@ -330,7 +336,14 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
     let dry_run = input.dry_run;
     let extra = labels(input.labels)?;
     let parsed = caller
-        .call(move |conn, _, now| Ok(capture::parse(&text, settings::local_date(now, settings::timezone(conn)?))))
+        .call(move |conn, _, now| {
+            let dt = chrono::DateTime::parse_from_rfc3339(now)
+                .map_err(|e| ApiError::Internal(e.into()))?
+                .to_utc();
+            let tz = settings::timezone(conn)?;
+            let hours = settings::day_hours(conn)?;
+            Ok(capture::parse(&text, dt, tz, hours))
+        })
         .await?;
     if dry_run {
         let mut res = Json(parsed).into_response();
@@ -341,6 +354,7 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
     all.extend(extra);
     all.sort();
     all.dedup();
+    let remind_at = parsed.remind_at;
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,
@@ -349,7 +363,7 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
         due_on: parsed.due_on,
         attention: parsed.attention,
     };
-    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content)).await?;
+    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content, remind_at)).await?;
     if entry.asking {
         caller.wake_scheduler();
     }
@@ -421,6 +435,7 @@ struct Detail {
     entry: Rendered,
     notes: Vec<Rendered>,
     unseen_changes: Option<UnseenChanges>,
+    mentioned_in: Vec<entries::EntryRef>,
 }
 
 /// What changed since I last looked, with the body as it was rendered the way the entry is.
@@ -436,15 +451,38 @@ fn body_html(fields: &Option<serde_json::Value>) -> Option<String> {
     fields.as_ref()?.get("body")?.as_str().map(markdown::render)
 }
 
-async fn get_entry(caller: Caller, Path(id): Path<i64>) -> Result<Json<Detail>, ApiError> {
-    let (entry, notes, unseen) = caller
-        .call(move |conn, _, now| Ok((entries::get(conn, now, id)?, entries::notes(conn, now, id)?, entries::unseen(conn, id)?)))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EntryQuery {
+    #[serde(default)]
+    include_deleted: bool,
+}
+
+async fn get_entry(
+    caller: Caller,
+    Path(id): Path<i64>,
+    Query(q): Query<EntryQuery>,
+) -> Result<Json<Detail>, ApiError> {
+    let include_deleted = q.include_deleted && caller.actor == Actor::Owner;
+    let (entry, notes, unseen, mentioned_in) = caller
+        .call(move |conn, _, now| {
+            let entry = entries::get(conn, now, id, include_deleted)?;
+            let notes = entries::notes(conn, now, id)?;
+            let unseen = if entry.deleted_at.is_none() { entries::unseen(conn, id)? } else { None };
+            let mentioned_in = entries::mentioned_in(conn, id)?;
+            Ok((entry, notes, unseen, mentioned_in))
+        })
         .await?;
     let unseen_changes = unseen.map(|unseen| UnseenChanges {
         before_body_html: unseen.before.get("body").and_then(|b| b.as_str()).map(markdown::render),
         unseen,
     });
-    Ok(Json(Detail { entry: entry.into(), notes: notes.into_iter().map(Rendered::from).collect(), unseen_changes }))
+    Ok(Json(Detail {
+        entry: entry.into(),
+        notes: notes.into_iter().map(Rendered::from).collect(),
+        unseen_changes,
+        mentioned_in,
+    }))
 }
 
 #[derive(Serialize)]
@@ -589,16 +627,56 @@ async fn calendar(caller: Caller, Query(q): Query<CalendarQuery>) -> Result<Json
     Ok(Json(json!({ "month": q.month, "days": days })))
 }
 
-async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let entries = caller
+async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<entries::Page>, ApiError> {
+    let page = caller
         .call(move |conn, actor, now| {
-            if query.deleted && actor != Actor::Owner {
+            if query.effective_scope() == SearchScope::Deleted && actor != Actor::Owner {
                 return Err(ApiError::Forbidden);
             }
             entries::search(conn, now, &query)
         })
         .await?;
-    Ok(Json(json!({ "entries": entries })))
+    Ok(Json(page))
+}
+
+async fn upload_attachment(
+    State(state): State<AppState>,
+    WriteCaller(caller): WriteCaller,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<impl IntoResponse, ApiError> {
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let filename = headers
+        .get("x-filename")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let files_dir = state.files_dir.clone();
+    let attachment = caller
+        .call(move |conn, _, now| attachments::save(conn, &files_dir, now, &mime, filename.as_deref(), &bytes))
+        .await?;
+    Ok((StatusCode::CREATED, Json(attachment)))
+}
+
+async fn get_attachment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let files_dir = state.files_dir.clone();
+    let (mime_type, bytes) = state.db.call(move |conn| attachments::load(conn, &files_dir, &id)).await?;
+    let content_type = HeaderValue::from_str(&mime_type).unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CONTENT_DISPOSITION, HeaderValue::from_static("inline")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable")),
+        ],
+        bytes,
+    ))
 }
 
 async fn list_labels(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {

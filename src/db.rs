@@ -22,6 +22,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../migrations/009_oauth.sql")),
         M::up(include_str!("../migrations/010_push_retries.sql")),
         M::up(include_str!("../migrations/011_tokens_and_agents.sql")),
+        M::up(include_str!("../migrations/012_attachments.sql")),
     ])
 }
 

@@ -458,8 +458,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
     let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
-                              owner_attention, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?13, ?10, ?11, ?12, ?12, ?14)
+                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16)
          RETURNING id",
         params![
             state.kind.as_str(),
@@ -471,10 +471,12 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
             parent_id,
             state.due_on,
             state.attention.as_str(),
+            state.owner_attention.as_str(),
+            state.snoozed_until,
+            state.quiet_level.map(Level::as_str),
             state.read_at,
             state.surfaced_at,
             now,
-            state.owner_attention.as_str(),
             state.changes_seen_at
         ],
         |row| row.get(0),
@@ -628,14 +630,22 @@ pub fn create(
     key: Option<String>,
     reraise: bool,
 ) -> Result<(Entry, bool), ApiError> {
-    create_with(conn, actor, now, content, key, reraise, false)
+    create_with(conn, actor, now, content, key, reraise, false, None)
 }
 
 /// What I asked an agent to jot down: born read unless it asks for attention, so Today
-/// doesn't show my own dictation as something new.
-pub fn create_captured(conn: &mut Connection, actor: Actor, now: &str, content: Content) -> Result<Entry, ApiError> {
-    let born_read = content.attention == Level::None;
-    Ok(create_with(conn, actor, now, content, None, false, born_read)?.0)
+/// doesn't show my own dictation as something new. If `remind_at` is in the future, the
+/// entry is snoozed until that time and will surface as a reminder then.
+pub fn create_captured(
+    conn: &mut Connection,
+    actor: Actor,
+    now: &str,
+    content: Content,
+    remind_at: Option<String>,
+) -> Result<Entry, ApiError> {
+    let remind_at = remind_at.filter(|until| until.as_str() > now);
+    let born_read = content.attention == Level::None && remind_at.is_none();
+    Ok(create_with(conn, actor, now, content, None, false, born_read, remind_at)?.0)
 }
 
 fn create_with(
@@ -646,6 +656,7 @@ fn create_with(
     key: Option<String>,
     reraise: bool,
     born_read: bool,
+    remind_at: Option<String>,
 ) -> Result<(Entry, bool), ApiError> {
     let tx = immediate(conn)?;
     let existing: Option<i64> = match (&key, actor) {
@@ -681,6 +692,14 @@ fn create_with(
             if born_read {
                 state.read_at = Some(now.to_string());
                 state.changes_seen_at = Some(now.to_string());
+            }
+            if let Some(until) = remind_at {
+                match actor {
+                    Actor::Owner | Actor::DeviceKey { .. } => state.owner_attention = state.owner_attention.max(Level::Normal),
+                    Actor::Agent(_) => state.attention = state.attention.max(Level::Normal),
+                }
+                state.snoozed_until = Some(until);
+                state.quiet_level = Some(state.level().max(Level::Normal));
             }
             (insert(&tx, actor.into(), now, state, None)?, true)
         }
@@ -930,8 +949,72 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
 // Reads
 // ---------------------------------------------------------------------------------------
 
-pub fn get(conn: &Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
-    Ok(load_live(conn, id)?.view(now, settings::clock(conn)?))
+pub fn get(conn: &Connection, now: &str, id: i64, include_deleted: bool) -> Result<Entry, ApiError> {
+    let stored = if include_deleted { load(conn, id)? } else { load_live(conn, id)? };
+    Ok(stored.view(now, settings::clock(conn)?))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EntryRef {
+    pub id: i64,
+    pub title: String,
+    pub kind: Kind,
+    pub author: Author,
+    pub created_at: String,
+}
+
+fn mentions_entry(body: &str, id: i64) -> bool {
+    let ref_token = format!("[[#{id}]]");
+    if body.contains(&ref_token) {
+        return true;
+    }
+    let path_prefix = format!("/entries/{id}");
+    let mut rest = body;
+    while let Some(pos) = rest.find(&path_prefix) {
+        let after = &rest[pos + path_prefix.len()..];
+        if !after.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+/// Live, non-deleted, non-margin entries (other than `id`) whose body links to `id`.
+pub fn mentioned_in(conn: &Connection, id: i64) -> Result<Vec<EntryRef>, ApiError> {
+    let ref_like = format!("%[[#{id}]]%");
+    let path_like = format!("%/entries/{id}%");
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.title, e.kind, e.author_kind, e.agent_id, a.name, a.color, a.description, e.created_at, e.body
+         FROM entries e
+         LEFT JOIN agents a ON a.id = e.agent_id
+         WHERE e.deleted_at IS NULL
+           AND e.parent_id IS NULL
+           AND e.id != ?1
+           AND (e.body LIKE ?2 OR e.body LIKE ?3)
+         ORDER BY e.id DESC",
+    )?;
+    let rows = stmt.query_map(params![id, ref_like, path_like], |row| {
+        let body: String = row.get(9)?;
+        Ok((
+            EntryRef {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                kind: Kind::parse(&row.get::<_, String>(2)?)?,
+                author: author_from(&row.get::<_, String>(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?),
+                created_at: row.get(8)?,
+            },
+            body,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (entry_ref, body) = row?;
+        if mentions_entry(&body, id) {
+            out.push(entry_ref);
+        }
+    }
+    Ok(out)
 }
 
 pub fn notes(conn: &Connection, now: &str, parent_id: i64) -> Result<Vec<Entry>, ApiError> {
@@ -994,6 +1077,17 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
     Ok(Page { entries, next_cursor })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchScope {
+    #[default]
+    All,
+    Asking,
+    Open,
+    Unread,
+    Deleted,
+}
+
 /// What to look for: words matched as prefixes of whole words, every one required.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1003,10 +1097,23 @@ pub struct SearchQuery {
     pub label: Option<String>,
     /// `owner`, `system`, or an agent's name.
     pub author: Option<String>,
+    pub scope: Option<SearchScope>,
+    /// Inclusive start date (`YYYY-MM-DD`) in owner timezone on `created_at` / `surfaced_at`.
+    pub from: Option<String>,
+    /// Inclusive end date (`YYYY-MM-DD`) in owner timezone on `created_at` / `surfaced_at`.
+    pub to: Option<String>,
+    /// Integer offset cursor for pagination.
+    pub cursor: Option<i64>,
     pub limit: Option<u32>,
     /// Search the trash: deleted entries, newest first. Owner only.
     #[serde(default)]
     pub deleted: bool,
+}
+
+impl SearchQuery {
+    pub fn effective_scope(&self) -> SearchScope {
+        if self.deleted { SearchScope::Deleted } else { self.scope.unwrap_or(SearchScope::All) }
+    }
 }
 
 /// Turns what I typed into an FTS5 query that can't be a syntax error: each word quoted,
@@ -1024,40 +1131,132 @@ fn fts_query(q: &str) -> Option<String> {
 
 /// Entries whose title or body, or one of whose margin notes, matches; best match first.
 /// Without words, the newest entries that pass the filters.
-pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<Entry>, ApiError> {
+pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Page, ApiError> {
     let clock = settings::clock(conn)?;
-    let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    let Some(fts) = query.q.as_deref().and_then(fts_query) else {
-        let filter = Filter {
-            kind: query.kind,
-            label: query.label.clone(),
-            author: query.author.clone(),
-            limit: Some(limit),
-            deleted: query.deleted,
-            ..Filter::default()
-        };
-        return Ok(list(conn, now, &filter)?.entries);
+    let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
+    let offset = match query.cursor {
+        Some(c) if c < 0 => return Err(ApiError::BadRequest("cursor must be non-negative".into())),
+        Some(c) => c as usize,
+        None => 0,
     };
-    let mut stmt = conn.prepare(&format!(
-        "WITH hits AS (
-             SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
-             FROM search JOIN entries h ON h.id = search.rowid
-             WHERE search MATCH ?1 AND (h.deleted_at IS NULL OR (?6 AND h.parent_id IS NULL))
-             GROUP BY top)
-         {SELECT} JOIN hits ON hits.top = e.id
-         WHERE (e.deleted_at IS NOT NULL) = ?6
-           AND (?2 IS NULL OR e.kind = ?2)
-           AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
-                                      WHERE el.entry_id = e.id AND l.name = ?3))
-           AND (?4 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?4)
-         ORDER BY hits.rank, e.id DESC
-         LIMIT ?5"
-    ))?;
-    let rows = stmt.query_map(
-        params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit, query.deleted],
-        stored_from_row,
-    )?;
-    Ok(rows.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?)
+    let scope = query.effective_scope();
+    let deleted = scope == SearchScope::Deleted;
+
+    let from_start = query
+        .from
+        .as_deref()
+        .map(|raw| {
+            NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
+                .map(|d| settings::bounds(d, clock.tz).0)
+                .map_err(|_| ApiError::BadRequest("from must be a day like 2026-12-03".into()))
+        })
+        .transpose()?;
+    let to_end = query
+        .to
+        .as_deref()
+        .map(|raw| {
+            NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
+                .map(|d| settings::bounds(d, clock.tz).1)
+                .map_err(|_| ApiError::BadRequest("to must be a day like 2026-12-03".into()))
+        })
+        .transpose()?;
+
+    let scope_sql = match scope {
+        SearchScope::Open => "AND e.kind = 'task' AND e.done_at IS NULL",
+        SearchScope::Unread => "AND e.read_at IS NULL",
+        SearchScope::All | SearchScope::Asking | SearchScope::Deleted => "",
+    };
+
+    let in_range = |ts: &str| {
+        from_start.as_deref().is_none_or(|s| ts >= s) && to_end.as_deref().is_none_or(|e| ts < e)
+    };
+    let matches_post_filter = |entry: &Entry| {
+        if scope == SearchScope::Asking && !entry.asking {
+            return false;
+        }
+        if (from_start.is_some() || to_end.is_some()) && !(in_range(&entry.created_at) || in_range(&entry.surfaced_at)) {
+            return false;
+        }
+        true
+    };
+
+    let mut entries = Vec::with_capacity(limit + 1);
+    let mut seen = 0usize;
+
+    if let Some(fts) = query.q.as_deref().and_then(fts_query) {
+        let mut stmt = conn.prepare(&format!(
+            "WITH hits AS (
+                 SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
+                 FROM search JOIN entries h ON h.id = search.rowid
+                 WHERE search MATCH ?1 AND (h.deleted_at IS NULL OR (?5 AND h.parent_id IS NULL))
+                 GROUP BY top)
+             {SELECT} JOIN hits ON hits.top = e.id
+             WHERE (e.deleted_at IS NOT NULL) = ?5
+               AND e.parent_id IS NULL
+               AND (?2 IS NULL OR e.kind = ?2)
+               AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                          WHERE el.entry_id = e.id AND l.name = ?3))
+               AND (?4 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?4)
+               {scope_sql}
+             ORDER BY hits.rank, e.id DESC"
+        ))?;
+        let rows = stmt.query_map(
+            params![fts, query.kind.map(Kind::as_str), query.label, query.author, deleted],
+            stored_from_row,
+        )?;
+        for row in rows {
+            let entry = row?.view(now, clock);
+            if !matches_post_filter(&entry) {
+                continue;
+            }
+            if seen < offset {
+                seen += 1;
+                continue;
+            }
+            entries.push(entry);
+            if entries.len() > limit {
+                break;
+            }
+        }
+    } else {
+        let mut stmt = conn.prepare(&format!(
+            "{SELECT}
+             WHERE (e.deleted_at IS NOT NULL) = ?4
+               AND e.parent_id IS NULL
+               AND (?1 IS NULL OR e.kind = ?1)
+               AND (?2 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                          WHERE el.entry_id = e.id AND l.name = ?2))
+               AND (?3 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?3)
+               {scope_sql}
+             ORDER BY e.id DESC"
+        ))?;
+        let rows = stmt.query_map(
+            params![query.kind.map(Kind::as_str), query.label, query.author, deleted],
+            stored_from_row,
+        )?;
+        for row in rows {
+            let entry = row?.view(now, clock);
+            if !matches_post_filter(&entry) {
+                continue;
+            }
+            if seen < offset {
+                seen += 1;
+                continue;
+            }
+            entries.push(entry);
+            if entries.len() > limit {
+                break;
+            }
+        }
+    }
+
+    let next_cursor = if entries.len() > limit {
+        entries.truncate(limit);
+        Some((offset + limit) as i64)
+    } else {
+        None
+    };
+    Ok(Page { entries, next_cursor })
 }
 
 #[derive(Debug, Serialize)]

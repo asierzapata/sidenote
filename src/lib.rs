@@ -1,6 +1,7 @@
 pub mod admin;
 mod agents;
 mod api;
+pub mod attachments;
 mod auth;
 mod capture;
 mod context;
@@ -19,6 +20,7 @@ pub mod scheduler;
 mod settings;
 mod web;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -41,7 +43,8 @@ pub struct AppState {
     pub push: Arc<dyn push::PushSender>,
     pub scheduler_wake: Arc<Notify>,
     pub live: live::Live,
-    pub data_dir: Option<std::path::PathBuf>,
+    pub data_dir: Option<PathBuf>,
+    pub files_dir: PathBuf,
 }
 
 impl AppState {
@@ -61,11 +64,18 @@ impl AppState {
             scheduler_wake: Arc::new(Notify::new()),
             live: live::Live::default(),
             data_dir: None,
+            files_dir: std::env::temp_dir().join("sidenote-files"),
         }
     }
 
-    pub fn with_data_dir(mut self, data_dir: std::path::PathBuf) -> Self {
+    pub fn with_data_dir(mut self, data_dir: PathBuf) -> Self {
+        self.files_dir = data_dir.join("files");
         self.data_dir = Some(data_dir);
+        self
+    }
+
+    pub fn with_files_dir(mut self, files_dir: PathBuf) -> AppState {
+        self.files_dir = files_dir;
         self
     }
 
@@ -77,7 +87,7 @@ impl AppState {
 pub fn app(state: AppState) -> Router {
     let api: Router = api::router()
         .layer(axum::middleware::from_fn_with_state(state.clone(), live::publish_writes))
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store"),
         ))
@@ -114,7 +124,7 @@ pub fn app(state: AppState) -> Router {
         .nest_service("/api/v1", api)
         .merge(connect)
         .fallback(web::serve)
-        .layer(RequestBodyLimitLayer::new(2 * 1024 * 1024))
+        .layer(RequestBodyLimitLayer::new(attachments::MAX_ATTACHMENT_BYTES))
         // The default span records method, path and version, never headers, so keys
         // can't reach the log.
         .layer(
