@@ -1,0 +1,261 @@
+import ActivityCore
+import AppKit
+import CoreGraphics
+import Observation
+
+enum PauseDuration {
+    case minutes(Int)
+    case tomorrow
+
+    /// "Until tomorrow" means 06:00 the next morning, so a late-night pause covers the night.
+    func end(from now: Date = Date(), calendar: Calendar = .current) -> Date {
+        switch self {
+        case .minutes(let m): return now.addingTimeInterval(Double(m) * 60)
+        case .tomorrow:
+            let startOfTomorrow = calendar.startOfDay(for: calendar.date(byAdding: .day, value: 1, to: now) ?? now)
+            return calendar.date(byAdding: .hour, value: 6, to: startOfTomorrow) ?? startOfTomorrow
+        }
+    }
+}
+
+@MainActor @Observable
+final class Collector {
+    static let shared = Collector()
+
+    // Menu state (status only).
+    private(set) var effectivePresence: Presence = .active
+    private(set) var pausedUntil: Date?
+    private(set) var accessibilityGranted = NotificationWatcher.isTrusted
+    private(set) var rexAvailable = RexWatcher.locate() != nil
+    private(set) var pending = 0
+    private(set) var quarantined = 0
+    private(set) var lastUploadAt: String?
+    private(set) var lastError: String?
+    private(set) var configProblem: String?
+
+    var isPaused: Bool { pausedUntil != nil }
+    var menuBarSymbol: String { isPaused ? "pause.circle" : "circle.dotted" }
+    var statusLine: String {
+        switch effectivePresence {
+        case .paused: "Paused" + (pausedUntil.map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
+        case .active: "Collecting"
+        case .idle: "Collecting (idle)"
+        case .locked: "Collecting (screen locked)"
+        case .asleep: "Collecting (asleep)"
+        }
+    }
+    var lastUploadText: String {
+        guard let lastUploadAt, let date = try? ActivityEvent.timestampStyle.parse(lastUploadAt) else { return "never" }
+        return date.formatted(date: .omitted, time: .standard)
+    }
+
+    // Presence inputs. The effective presence is the strongest of them.
+    private var isLocked = false
+    private var isAsleep = false
+    private var isIdle = false
+    private static let idleAfter: TimeInterval = 120
+
+    // Focus state.
+    private var frontmostBundleID: String?
+    private var rexFocus: (focus: RexFocus, thread: ThreadInfo?)?
+
+    private let recorder = Recorder()
+    private var notificationWatcher: NotificationWatcher?
+    private var rexTask: Task<Void, Never>?
+    private var started = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        observeSystem()
+        startNotifications()
+        updateRexWatching()
+        emitPresenceIfChanged(force: true)  // also emits the first focus
+
+        Task { [weak self] in  // 5 s housekeeping: idle detection, pause expiry, menu status
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                self?.tick()
+            }
+        }
+        Task { [weak self] in  // 30 s upload
+            while !Task.isCancelled {
+                await self?.upload()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+    }
+
+    // MARK: Pause
+
+    func pause(_ duration: PauseDuration) {
+        pausedUntil = duration.end()
+        emitPresenceIfChanged()
+    }
+
+    func resume() {
+        pausedUntil = nil
+        emitPresenceIfChanged()
+    }
+
+    func openAccessibilitySettings() { NotificationWatcher.openSettings() }
+
+    // MARK: Presence
+
+    private func computePresence() -> Presence {
+        if pausedUntil != nil { return .paused }
+        if isAsleep { return .asleep }
+        if isLocked { return .locked }
+        if isIdle { return .idle }
+        return .active
+    }
+
+    /// Emits a `presence` event when the effective presence changes. Coming back to `active`
+    /// also re-emits `focus`, because the server resumes attention only at the next focus.
+    private func emitPresenceIfChanged(force: Bool = false) {
+        let next = computePresence()
+        guard force || next != effectivePresence else { return }
+        effectivePresence = next
+        recorder.record(.presence(next))
+        if next == .active { emitFocus() }
+    }
+
+    private func tick() {
+        if let until = pausedUntil, until <= Date() { pausedUntil = nil }
+        let idleSeconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        isIdle = idleSeconds >= Self.idleAfter
+        emitPresenceIfChanged()
+        accessibilityGranted = NotificationWatcher.isTrusted
+        if accessibilityGranted && notificationWatcher == nil { startNotifications() }
+        refreshOutboxStatus()
+    }
+
+    private func observeSystem() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let bundleID = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated { self?.appActivated(bundleID) }
+        }
+        workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isAsleep = true; self?.emitPresenceIfChanged() }
+        }
+        workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isAsleep = false; self?.isIdle = false; self?.emitPresenceIfChanged() }
+        }
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let bundleID = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    if bundleID == AppCategory.rexBundleID { self?.updateRexWatching() }
+                    if bundleID == NotificationWatcher.notificationCenterBundleID { self?.startNotifications() }
+                }
+            }
+        }
+        let distributed = DistributedNotificationCenter.default()
+        distributed.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isLocked = true; self?.emitPresenceIfChanged() }
+        }
+        distributed.addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.isLocked = false; self?.isIdle = false; self?.emitPresenceIfChanged() }
+        }
+    }
+
+    // MARK: Focus
+
+    private func appActivated(_ bundleID: String?) {
+        guard let bundleID, bundleID != Bundle.main.bundleIdentifier else { return }
+        frontmostBundleID = bundleID
+        emitFocus()
+    }
+
+    /// Emits a `focus` for whatever has the screen now. Only ids are used: bundle id, and for Rex
+    /// the block id plus the thread resolved from the block's cwd. No titles, no URLs.
+    private func emitFocus() {
+        guard effectivePresence == .active, let bundleID = frontmostBundleID else { return }
+        let category = AppCategory.forBundleID(bundleID)
+        if bundleID == AppCategory.rexBundleID, let rex = rexFocus {
+            let surface = Surface(app: bundleID, category: category, ref: Ref(type: .rexBlock, id: rex.focus.blockID))
+            recorder.record(.focus, surface: surface, thread: rex.thread)
+        } else {
+            recorder.record(.focus, surface: Surface(app: bundleID, category: category))
+        }
+    }
+
+    // MARK: Rex
+
+    private var rexRunning: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: AppCategory.rexBundleID).isEmpty
+    }
+
+    /// Subscribes to Rex events while Rex is running (so the focused block is already known the
+    /// moment Rex comes to the front); `focus` events are only emitted while Rex is frontmost.
+    private func updateRexWatching() {
+        guard let path = RexWatcher.locate() else { rexAvailable = false; return }
+        rexAvailable = true
+        if rexRunning, rexTask == nil {
+            let watcher = RexWatcher(rexPath: path)
+            rexTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    await watcher.run { [weak self] focus in await self?.rexFocused(focus) }
+                    try? await Task.sleep(for: .seconds(5))
+                }
+            }
+        } else if !rexRunning {
+            rexTask?.cancel()
+            rexTask = nil
+            rexFocus = nil
+        }
+    }
+
+    private func rexFocused(_ focus: RexFocus) async {
+        var thread: ThreadInfo?
+        if let cwd = focus.cwd { thread = await ThreadLookup.resolve(cwd: cwd) }
+        if thread == nil, let outbox = recorder.outbox,
+            let key = try? outbox.threadKey(forBlock: focus.blockID)
+        {
+            thread = try? outbox.threadInfo(key: key)  // fallback: where the Claude hook last saw this block
+        }
+        thread?.rexSession = focus.sessionLabel.isEmpty ? nil : focus.sessionLabel
+        rexFocus = (focus, thread)
+        if frontmostBundleID == AppCategory.rexBundleID { emitFocus() }
+    }
+
+    // MARK: Notifications (Accessibility)
+
+    private func startNotifications() {
+        accessibilityGranted = NotificationWatcher.isTrusted
+        guard accessibilityGranted else { return }
+        let watcher = notificationWatcher ?? NotificationWatcher { [weak self] source in
+            MainActor.assumeIsolated { self?.triggerArrived(source) }
+        }
+        if watcher.start() { notificationWatcher = watcher }
+    }
+
+    private func triggerArrived(_ source: TriggerSource) {
+        guard effectivePresence != .paused else { return }
+        recorder.record(.trigger(source))
+    }
+
+    // MARK: Upload and status
+
+    private func upload() async {
+        guard let outbox = recorder.outbox else { return }
+        do {
+            let config = try Config.load()
+            configProblem = nil
+            _ = await Uploader(config: config).flush(outbox)
+        } catch {
+            configProblem = error.description
+        }
+        refreshOutboxStatus()
+    }
+
+    private func refreshOutboxStatus() {
+        guard let outbox = recorder.outbox else { lastError = "outbox unavailable"; return }
+        pending = (try? outbox.pendingCount()) ?? pending
+        quarantined = (try? outbox.quarantinedCount()) ?? quarantined
+        lastUploadAt = try? outbox.meta("last_upload_at")
+        lastError = try? outbox.meta("last_error")
+    }
+}
