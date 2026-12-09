@@ -245,7 +245,9 @@ final class Collector {
                 matched = RexSessionMatcher.match(title: title, sessions: await watcher.sessions())
                 ActivityLog.write(matched.map { "rex: window matched session \($0.id)" } ?? "rex: window matched no session, using most recent")
             } else {
-                ActivityLog.write("rex: no window title (Accessibility missing or no window), using most recent session")
+                ActivityLog.write(NotificationWatcher.isTrusted
+                    ? "rex: no focused window, using most recent session"
+                    : "rex: Accessibility not granted, using most recent session")
             }
             guard !Task.isCancelled else { return }
             visibleRexSession = matched?.id
