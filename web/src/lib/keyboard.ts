@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Handlers = Partial<Record<string, (e: KeyboardEvent) => void>>
 
@@ -33,4 +33,56 @@ export function hasOpenOverlay() {
   return !!document.querySelector(
     '[popover]:popover-open:not([data-slot="toast-region"]), dialog[open]',
   )
+}
+
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform)
+/** The modifier that switches sections: ⌘ on a Mac, Ctrl elsewhere. */
+export const MOD = MAC ? '⌘' : 'Ctrl+'
+/** How long the modifier is held alone before its shortcuts are shown. */
+const HINT_AFTER = 450
+
+/**
+ * ⌘1, ⌘2… go to the sections in order, and holding ⌘ on its own for a moment shows
+ * which number is which. Returns whether the hints are showing.
+ */
+export function useSectionKeys(go: (() => void)[]) {
+  const ref = useRef(go)
+  ref.current = go
+  const [hints, setHints] = useState(false)
+  useEffect(() => {
+    let timer = 0
+    const hide = () => {
+      clearTimeout(timer)
+      setHints(false)
+    }
+    const held = (e: KeyboardEvent) => (MAC ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey
+    function onDown(e: KeyboardEvent) {
+      if (e.key === (MAC ? 'Meta' : 'Control')) {
+        clearTimeout(timer)
+        if (!hasOpenOverlay()) timer = window.setTimeout(() => setHints(true), HINT_AFTER)
+        return
+      }
+      hide()
+      if (!held(e) || !/^[1-9]$/.test(e.key)) return
+      const target = ref.current[Number(e.key) - 1]
+      if (!target) return
+      e.preventDefault()
+      target()
+    }
+    function onUp(e: KeyboardEvent) {
+      if (e.key === (MAC ? 'Meta' : 'Control')) hide()
+    }
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+    window.addEventListener('blur', hide)
+    window.addEventListener('pointerdown', hide)
+    return () => {
+      hide()
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      window.removeEventListener('blur', hide)
+      window.removeEventListener('pointerdown', hide)
+    }
+  }, [])
+  return hints
 }

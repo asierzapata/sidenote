@@ -98,6 +98,39 @@ body::before {
   color: var(--color-accent);
 }
 
+/* Hold ⌘ and each tab's icon turns into its shortcut, in place, so nothing moves. */
+.lg-mast-tab svg {
+  transition: opacity 120ms var(--ease-out);
+}
+.lg-mast-key {
+  position: absolute;
+  left: calc(10px + 7.5px);
+  top: 50%;
+  translate: -50% -50%;
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+  transition:
+    opacity 120ms var(--ease-out),
+    scale 160ms var(--ease-out);
+}
+.lg-masthead[data-key-hints] .lg-mast-key {
+  opacity: 1;
+  scale: 1;
+}
+.lg-masthead[data-key-hints] .lg-mast-tab svg {
+  opacity: 0;
+}
+.lg-mast-tab[data-selected] .lg-mast-key {
+  color: var(--color-text);
+  border-color: var(--color-text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-mast-key {
+    scale: 1;
+  }
+}
+
 .lg-mast-dot {
   position: absolute;
   top: 14px;
