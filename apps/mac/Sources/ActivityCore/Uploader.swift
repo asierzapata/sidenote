@@ -14,10 +14,12 @@ public struct Uploader: Sendable {
     public static let maxBatch = 1000
     let config: Config
     let session: URLSession
+    let logFile: URL
 
-    public init(config: Config, session: URLSession = .shared) {
+    public init(config: Config, session: URLSession = .shared, logFile: URL = Paths.logFile) {
         self.config = config
         self.session = session
+        self.logFile = logFile
     }
 
     /// Sends until the outbox is empty or a batch fails. Returns the last notable result.
@@ -65,7 +67,7 @@ public struct Uploader: Sendable {
             case 400:
                 // The server says which item and why. That text is about our own events, so it is safe to log.
                 let reason = String(String(decoding: data, as: UTF8.self).prefix(500))
-                ActivityLog.write("upload rejected (400), quarantining \(batch.count) events: \(reason)")
+                ActivityLog.write("upload rejected (400), quarantining \(batch.count) events: \(reason)", file: logFile)
                 try outbox.quarantine(seqs: batch.map(\.seq), reason: reason)
                 try outbox.setMeta("last_error", "server rejected a batch (400): \(reason.prefix(120))")
                 return .quarantined(count: batch.count, reason: reason)
@@ -78,7 +80,7 @@ public struct Uploader: Sendable {
     }
 
     private func fail(_ outbox: Outbox, _ message: String) -> FlushResult {
-        ActivityLog.write("upload failed: \(message)")
+        ActivityLog.write("upload failed: \(message)", file: logFile)
         try? outbox.setMeta("last_error", message)
         return .failed(message)
     }

@@ -43,6 +43,8 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
 @Suite("Uploader", .serialized)
 struct UploaderTests {
     let config = Config(url: "https://sidenote.test/", token: "tok")
+    /// Never the real log: failing-upload tests would otherwise write into the user's activity.log.
+    let logFile = TestSupport.tempDir("log").appending(path: "activity.log")
 
     func filled(_ n: Int, thread: ThreadInfo? = nil) throws -> Outbox {
         let (box, _) = try TestSupport.tempOutbox()
@@ -53,7 +55,7 @@ struct UploaderTests {
     @Test func `a 2xx deletes the batch, and only then`() async throws {
         let box = try filled(3)
         StubProtocol.reset { _ in (200, #"{"accepted":3,"duplicates":0}"#) }
-        let result = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        let result = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         #expect(result == .uploaded(3))
         #expect(try box.pendingCount() == 0)
         #expect(try box.meta("last_upload_at") != nil)
@@ -63,7 +65,7 @@ struct UploaderTests {
     func `a non-2xx other than 400 keeps every row`(status: Int) async throws {
         let box = try filled(3)
         StubProtocol.reset { _ in (status, "nope") }
-        let result = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        let result = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         guard case .failed = result else { Issue.record("expected failure, got \(result)"); return }
         #expect(try box.pendingCount() == 3)
         #expect(try box.quarantinedCount() == 0)
@@ -73,7 +75,7 @@ struct UploaderTests {
     @Test func `a 400 quarantines the batch with the server's reason and does not retry`() async throws {
         let box = try filled(2)
         StubProtocol.reset { _ in (400, "event 1: unknown state") }
-        let result = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        let result = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         #expect(result == .quarantined(count: 2, reason: "event 1: unknown state"))
         #expect(try box.pendingCount() == 0)
         #expect(try box.quarantinedCount() == 2)
@@ -84,7 +86,7 @@ struct UploaderTests {
         let thread = ThreadInfo(key: "r/w@main", repo: "r", worktree: "w", branch: "main")
         let box = try filled(1001, thread: thread)
         StubProtocol.reset { _ in (200, "{}") }
-        let result = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        let result = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         #expect(result == .uploaded(1001))
         let calls = StubProtocol.captured.withLock { $0 }
         #expect(calls.count == 2)
@@ -101,10 +103,10 @@ struct UploaderTests {
     @Test func `a good batch after a bad one still goes through`() async throws {
         let box = try filled(1)
         StubProtocol.reset { _ in (400, "bad") }
-        _ = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        _ = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         try box.append([TestSupport.event()])
         StubProtocol.reset { _ in (200, "{}") }
-        let result = await Uploader(config: config, session: StubProtocol.session()).flush(box)
+        let result = await Uploader(config: config, session: StubProtocol.session(), logFile: logFile).flush(box)
         #expect(result == .uploaded(1))
         #expect(try box.pendingCount() == 0)
         #expect(try box.quarantinedCount() == 1)

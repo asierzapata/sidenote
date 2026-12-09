@@ -62,6 +62,12 @@ final class Collector {
     private let recorder = Recorder()
     private var notificationWatcher: NotificationWatcher?
     private var rexTask: Task<Void, Never>?
+    private var rexWatcher: RexWatcher?
+    private var rexWindowWatcher: RexWindowWatcher?
+    private var rexResolveTask: Task<Void, Never>?
+    /// The Rex session on screen, learned from the window title. Nil means unknown (no Accessibility,
+    /// no title match): then the most recently changed session is used.
+    private var visibleRexSession: String?
     private var started = false
 
     func start() {
@@ -128,6 +134,7 @@ final class Collector {
         emitPresenceIfChanged()
         accessibilityGranted = NotificationWatcher.isTrusted
         if accessibilityGranted && notificationWatcher == nil { startNotifications() }
+        if accessibilityGranted && rexWindowWatcher == nil && rexRunning { startRexWindowWatching() }
         refreshOutboxStatus()
     }
 
@@ -166,7 +173,11 @@ final class Collector {
     private func appActivated(_ bundleID: String?) {
         guard let bundleID, bundleID != Bundle.main.bundleIdentifier else { return }
         frontmostBundleID = bundleID
-        emitFocus()
+        if bundleID == AppCategory.rexBundleID, rexWatcher != nil {
+            resolveRexSession(force: true)  // emits once the visible session is known
+        } else {
+            emitFocus()
+        }
     }
 
     /// Emits a `focus` for whatever has the screen now. Only ids are used: bundle id, and for Rex
@@ -195,6 +206,8 @@ final class Collector {
         rexAvailable = true
         if rexRunning, rexTask == nil {
             let watcher = RexWatcher(rexPath: path)
+            rexWatcher = watcher
+            startRexWindowWatching()
             rexTask = Task { [weak self] in
                 while !Task.isCancelled {
                     await watcher.run { [weak self] focus in await self?.rexFocused(focus) }
@@ -204,11 +217,49 @@ final class Collector {
         } else if !rexRunning {
             rexTask?.cancel()
             rexTask = nil
+            rexWatcher = nil
+            rexWindowWatcher?.stop()
+            rexWindowWatcher = nil
+            rexResolveTask?.cancel()
+            visibleRexSession = nil
             rexFocus = nil
         }
     }
 
-    private func rexFocused(_ focus: RexFocus) async {
+    private func startRexWindowWatching() {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: AppCategory.rexBundleID).first else { return }
+        let watcher = rexWindowWatcher ?? RexWindowWatcher { [weak self] in
+            MainActor.assumeIsolated { self?.resolveRexSession(force: false) }
+        }
+        if watcher.start(pid: app.processIdentifier) { rexWindowWatcher = watcher }
+    }
+
+    /// Finds which Rex session is on screen: the focused window's title against the session labels.
+    /// The title stays inside this function; the log gets only whether it matched, and the session id.
+    private func resolveRexSession(force: Bool) {
+        rexResolveTask?.cancel()
+        rexResolveTask = Task { [weak self] in
+            guard let self, let watcher = rexWatcher else { return }
+            var matched: RexSessionInfo?
+            if let title = NotificationWatcher.isTrusted ? rexWindowWatcher?.currentTitle() : nil {
+                matched = RexSessionMatcher.match(title: title, sessions: await watcher.sessions())
+                ActivityLog.write(matched.map { "rex: window matched session \($0.id)" } ?? "rex: window matched no session, using most recent")
+            } else {
+                ActivityLog.write("rex: no window title (Accessibility missing or no window), using most recent session")
+            }
+            guard !Task.isCancelled else { return }
+            visibleRexSession = matched?.id
+            if let matched, var focus = await watcher.focus(of: matched.id), !Task.isCancelled {
+                focus.sessionLabel = matched.label
+                await rexFocused(focus, force: force, fromView: false)
+            } else if force, frontmostBundleID == AppCategory.rexBundleID {
+                emitFocus()
+            }
+        }
+    }
+
+    private func rexFocused(_ focus: RexFocus, force: Bool = false, fromView: Bool = true) async {
+        if fromView, let visible = visibleRexSession, focus.sessionID != visible { return }  // a session that is not on screen
         var thread: ThreadInfo?
         if let cwd = focus.cwd { thread = await ThreadLookup.resolve(cwd: cwd) }
         if thread == nil, let outbox = recorder.outbox,
@@ -217,8 +268,9 @@ final class Collector {
             thread = try? outbox.threadInfo(key: key)  // fallback: where the Claude hook last saw this block
         }
         thread?.rexSession = focus.sessionLabel.isEmpty ? nil : focus.sessionLabel
+        let changed = rexFocus?.focus != focus
         rexFocus = (focus, thread)
-        if frontmostBundleID == AppCategory.rexBundleID { emitFocus() }
+        if frontmostBundleID == AppCategory.rexBundleID, force || changed { emitFocus() }
     }
 
     // MARK: Notifications (Accessibility)

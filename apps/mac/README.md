@@ -80,6 +80,13 @@ While Rex is running the app follows `rex events --all --json`. Rex has no focus
 block id, and the block's foreground cwd gives the thread. Focus events carry the block only while
 Rex is frontmost.
 
+Rex does not say which session a client displays, so with Accessibility the app reads the title of
+Rex's focused window (on Rex activation and on focused-window or title changes, via an AXObserver)
+and matches it against the session labels from `rex ls --json` (exact label, `... - label` suffix,
+then contained; the longest label wins; ambiguity matches nothing). The title stays in memory: the
+log records only whether it matched and the session id. Only the visible session emits focus.
+Without Accessibility or a match it falls back to the most recently changed session.
+
 ## Stacks
 
 `gh stack` keeps its catalog in `<git-common-dir>/gh-stack` (JSON, shared by all worktrees). It has

@@ -53,6 +53,15 @@ nonisolated final class RexWatcher: Sendable {
         if process.isRunning { process.terminate() }
     }
 
+    /// All sessions with their labels, from `rex ls --json`.
+    func sessions() async -> [RexSessionInfo] {
+        guard let list = (await json(["ls", "--json"])) as? [String: Any], let items = list["sessions"] as? [[String: Any]] else { return [] }
+        return items.compactMap {
+            guard let id = $0["session_id"] as? String, let label = $0["label"] as? String else { return nil }
+            return RexSessionInfo(id: id, label: label)
+        }
+    }
+
     func focus(of sessionID: String) async -> RexFocus? {
         guard let view = await json(["api", "call", "session.view", "-s", sessionID]) as? [String: Any],
             let activeWindow = view["active_window_id"] as? String,
