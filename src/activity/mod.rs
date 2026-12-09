@@ -398,7 +398,7 @@ pub fn ingest(conn: &mut Connection, now: &str, agent_id: i64, batch: Batch) -> 
             "INSERT INTO activity_threads (key, repo, worktree, branch, stack, rex_session, first_seen_at, last_seen_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
              ON CONFLICT (key) DO UPDATE SET repo = excluded.repo, worktree = excluded.worktree,
-                 branch = excluded.branch, stack = excluded.stack, rex_session = excluded.rex_session,
+                 branch = excluded.branch, stack = excluded.stack, rex_session = COALESCE(excluded.rex_session, activity_threads.rex_session),
                  last_seen_at = excluded.last_seen_at",
             params![t.key, t.repo, t.worktree, t.branch, t.stack, t.rex_session, now],
         )?;

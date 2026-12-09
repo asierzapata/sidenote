@@ -613,6 +613,19 @@ async fn threads_sent_earlier_are_known_and_a_new_batch_updates_them() {
     assert_eq!((web["first_seen_at"].as_str(), web["last_seen_at"].as_str()), (Some("2026-12-09T13:00:00.000Z"), Some("2026-12-09T14:00:00.000Z")));
 }
 
+#[tokio::test]
+async fn a_thread_sent_without_a_rex_session_keeps_the_one_it_had() {
+    // Hooks don't know the Rex session's label; the app does. A hook batch mustn't erase it.
+    let h = H::new().await;
+    h.send(&Feed::new().focus("09:00:00", WEB)).await;
+    let mut from_hook = threads()[0].clone();
+    from_hook["rex_session"] = json!(null);
+    h.call(Method::POST, "/activity/events", Some(&h.mac), Some(json!({ "threads": [from_hook] }))).await;
+    let listed = h.get("/activity/threads").await;
+    let web = listed["threads"].as_array().unwrap().iter().find(|t| t["key"] == WEB).unwrap();
+    assert_eq!(web["rex_session"], "search");
+}
+
 /// One broken thing in an otherwise good event, and what the message must say.
 #[tokio::test]
 async fn the_contract_rejects_what_it_doesnt_know_and_what_could_carry_text() {
