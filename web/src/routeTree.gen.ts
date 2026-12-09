@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgentsRouteImport } from './routes/agents'
+import { Route as AttentionRouteImport } from './routes/attention'
 import { Route as ContextRouteImport } from './routes/context'
 import { Route as KeyRouteImport } from './routes/key'
 import { Route as LabelsRouteImport } from './routes/labels'
@@ -28,6 +29,11 @@ const IndexRoute = IndexRouteImport.update({
 const AgentsRoute = AgentsRouteImport.update({
   id: '/agents',
   path: '/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AttentionRoute = AttentionRouteImport.update({
+  id: '/attention',
+  path: '/attention',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ContextRoute = ContextRouteImport.update({
@@ -74,6 +80,7 @@ const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/attention': typeof AttentionRoute
   '/context': typeof ContextRoute
   '/key': typeof KeyRoute
   '/labels': typeof LabelsRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/attention': typeof AttentionRoute
   '/context': typeof ContextRoute
   '/key': typeof KeyRoute
   '/labels': typeof LabelsRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agents': typeof AgentsRoute
+  '/attention': typeof AttentionRoute
   '/context': typeof ContextRoute
   '/key': typeof KeyRoute
   '/labels': typeof LabelsRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agents'
+    | '/attention'
     | '/context'
     | '/key'
     | '/labels'
@@ -125,6 +135,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/agents'
+    | '/attention'
     | '/context'
     | '/key'
     | '/labels'
@@ -137,6 +148,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/agents'
+    | '/attention'
     | '/context'
     | '/key'
     | '/labels'
@@ -150,6 +162,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgentsRoute: typeof AgentsRoute
+  AttentionRoute: typeof AttentionRoute
   ContextRoute: typeof ContextRoute
   KeyRoute: typeof KeyRoute
   LabelsRoute: typeof LabelsRoute
@@ -174,6 +187,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents'
       preLoaderRoute: typeof AgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/attention': {
+      id: '/attention'
+      path: '/attention'
+      fullPath: '/attention'
+      preLoaderRoute: typeof AttentionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/context': {
@@ -238,6 +258,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentsRoute: AgentsRoute,
+  AttentionRoute: AttentionRoute,
   ContextRoute: ContextRoute,
   KeyRoute: KeyRoute,
   LabelsRoute: LabelsRoute,

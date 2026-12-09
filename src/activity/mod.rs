@@ -522,16 +522,24 @@ pub struct Visits {
     pub from: String,
     pub to: String,
     pub visits: Vec<derive::Visit>,
+    /// Stretches a thread's agent waited on me, while I was at the machine.
+    pub waits: Vec<derive::Wait>,
+    /// Stretches I wasn't at the machine. Not filtered by `thread`.
+    pub away: Vec<derive::Away>,
+    /// Stretches a thread had an agent session running.
+    pub runs: Vec<derive::Run>,
 }
 
 pub fn visits(conn: &Connection, now: &str, from: Option<&str>, to: Option<&str>, thread: Option<&str>) -> Result<Visits, ApiError> {
     let (range, _) = resolve_range(conn, now, from, to)?;
     let events = load_events(conn, &range)?;
-    let mut visits = derive::derive(&events, &range).visits;
+    let derive::Derived { mut visits, mut waits, away, mut runs, .. } = derive::derive(&events, &range);
     if let Some(key) = thread {
         visits.retain(|v| v.thread.as_deref() == Some(key));
+        waits.retain(|w| w.thread == key);
+        runs.retain(|r| r.thread == key);
     }
-    Ok(Visits { from: stamp(range.from), to: stamp(range.to), visits })
+    Ok(Visits { from: stamp(range.from), to: stamp(range.to), visits, waits, away, runs })
 }
 
 pub fn metrics(conn: &Connection, now: &str, from: Option<&str>, to: Option<&str>, group_by: Option<&str>) -> Result<metrics::Metrics, ApiError> {

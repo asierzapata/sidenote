@@ -354,7 +354,7 @@ fn tools() -> Vec<Value> {
         tool(
             "activity_visits",
             "List the owner's visits",
-            "Where the owner's attention went: visits to a thread (a worktree and its PR stack) or to an app, with start, end, quadrant (orchestration, deferral, self_directed, polling), glance, what triggered it and the actions they took. Derived by Sidenote from activity events; quote these numbers, don't recompute them. Defaults to today so far.",
+            "Where the owner's attention went: visits to a thread (a worktree and its PR stack) or to an app, with start, end, quadrant (orchestration, deferral, self_directed, polling), glance, what triggered it and the actions they took. Also `waits` (spans when a thread's agent waited on them), `away` (spans idle, locked, asleep or paused) and `runs` (spans a thread's agent was running). Derived by Sidenote from activity events; quote these numbers, don't recompute them. Defaults to today so far.",
             json!({
                 "from": { "type": "string", "description": "A day like 2026-12-08 (my timezone) or a timestamp. Default: the start of today." },
                 "to": { "type": "string", "description": "A day (the whole day is included) or a timestamp. Default: now." },

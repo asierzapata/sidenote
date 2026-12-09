@@ -19,7 +19,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
-import { AgentsIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
+import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
@@ -105,7 +105,7 @@ function SignedIn() {
   const missed = home?.agents.filter((a) => a.quiet).length ?? 0
   // Entry, Search and Labels belong to no section, so no tab is selected there.
   const section =
-    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : null
+    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : path === '/attention' ? '/attention' : null
 
   useKeys({
     '/': () => setPaletteOpen(true),
@@ -127,6 +127,7 @@ function SignedIn() {
     { to: '/days' as const, label: 'Days', dot: false, icon: <Calendar size={15} /> },
     { to: '/context' as const, label: 'Context', dot: false, icon: <CompassIcon size={15} /> },
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
+    { to: '/attention' as const, label: 'Attention', dot: false, icon: <AttentionIcon size={15} /> },
   ]
 
   const activeTab = navItems.findIndex((t) =>
@@ -139,6 +140,7 @@ function SignedIn() {
     path.startsWith('/days') ||
     path.startsWith('/entries/') ||
     path === '/agents' ||
+    path === '/attention' ||
     path === '/context' ||
     path === '/labels' ||
     path === '/search'
@@ -163,7 +165,7 @@ function SignedIn() {
                   key={t.to}
                   value={t.to}
                   className="lg-mast-tab"
-                  render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' ? {} : { label }} />}
+                  render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }} />}
                 >
                   {t.icon}
                   <span>{t.label}</span>
@@ -310,7 +312,7 @@ function SignedIn() {
               <Link
                 key={t.to}
                 to={t.to}
-                search={t.to === '/agents' || t.to === '/context' ? {} : { label }}
+                search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }}
                 className="tabbar-item"
                 activeOptions={{ exact: t.to === '/', includeSearch: false }}
               >

@@ -20,6 +20,7 @@ import './styles/palette.css'
 import './styles/prefs.css'
 import './styles/urgent.css'
 import './styles/prose.css'
+import './styles/attention.css'
 
 initTheme()
 

@@ -156,7 +156,9 @@ Where your owner's attention went, as facts: visits to a thread (a git worktree 
 
 ### `GET /activity/visits?from&to&thread`
 
-`{"from", "to", "visits": [...]}`, in time order. A visit has `thread` (key or null), `surface` (`app`, `category`, `ref`), `start`, `end` and `seconds` (cut to the range), `clipped_start` (it began before the range), `asked` (the thread's agent turned to waiting for your owner since their last visit there), `acted` (`prompt_submitted`, `permission_granted`, `commit` during it), `quadrant` (thread visits: `orchestration` asked and acted, `deferral` asked only, `self_directed` acted only, `polling` neither), `glance` (under 10 s, no action), `triggered_by` (a notification, such as `notification:slack`, in the 30 s before it) and `interrupted` (the thread a triggered visit took them off).
+`{"from", "to", "visits": [...], "waits": [...], "away": [...], "runs": [...]}`, visits in time order. A visit has `thread` (key or null), `surface` (`app`, `category`, `ref`), `start`, `end` and `seconds` (cut to the range), `clipped_start` (it began before the range), `asked` (the thread's agent turned to waiting for your owner since their last visit there), `acted` (`prompt_submitted`, `permission_granted`, `commit` during it), `quadrant` (thread visits: `orchestration` asked and acted, `deferral` asked only, `self_directed` acted only, `polling` neither), `glance` (under 10 s, no action), `triggered_by` (a notification, such as `notification:slack`, in the 30 s before it) and `interrupted` (the thread a triggered visit took them off).
+
+`waits` are spans `{thread, start, end}` when a thread's agent was waiting on your owner while they were at the machine, `away` are spans `{presence, start, end}` when they were idle, locked, asleep or paused, and `runs` are spans `{thread, start, end}` when a thread had an agent running; all are cut to the range, and `thread` narrows `waits` and `runs` but not `away`.
 
 ### `GET /activity/metrics?from&to&group_by=day|hour|thread`
 

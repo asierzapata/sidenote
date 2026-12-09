@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { api, type Agent, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard } from './api'
+import type { ApiMetrics, ApiThread, ApiVisits } from './activity'
+import { localDay } from './format'
 import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
 
 export const keys = {
@@ -18,6 +20,7 @@ export const keys = {
   context: ['context'] as const,
   contextHistory: (id: number) => ['context', 'history', id] as const,
   contextPreview: (agent: number | null) => ['context', 'preview', agent] as const,
+  attention: ['attention'] as const,
 }
 
 export const DEFAULT_HOURS: DayHours = { morning_hour: 8, evening_hour: 18 }
@@ -378,4 +381,40 @@ export function useVerdict() {
       }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.context }),
   })
+}
+
+// ── Attention ───────────────────────────────────────────────────────────────────
+
+/** How far back the Attention page reads, in days before today. */
+export const ATTENTION_DAYS = 41
+
+async function readActivity(from: string, to?: string) {
+  const range = `from=${from}${to ? `&to=${to}` : ''}`
+  const [visits, metrics] = await Promise.all([
+    api<ApiVisits>('GET', `/activity/visits?${range}`),
+    api<ApiMetrics>('GET', `/activity/metrics?${range}&group_by=day`),
+  ])
+  return { visits, metrics: metrics.groups }
+}
+
+/** The weeks before today change only when the Mac sends late events, so they're read
+ * once and kept; today is read on its own and refetched as activity arrives. */
+export function useAttention() {
+  const today = localDay(new Date())
+  const first = new Date()
+  first.setDate(first.getDate() - ATTENTION_DAYS)
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  const past = useQuery({
+    queryKey: [...keys.attention, 'past', today],
+    queryFn: () => readActivity(localDay(first), localDay(yesterday)),
+    staleTime: 30 * 60_000,
+  })
+  const now = useQuery({ queryKey: [...keys.attention, 'today', today], queryFn: () => readActivity(today), staleTime: 30_000 })
+  const threads = useQuery({
+    queryKey: [...keys.attention, 'threads'],
+    queryFn: () => api<{ threads: ApiThread[] }>('GET', '/activity/threads'),
+    staleTime: 10 * 60_000,
+  })
+  return { past, now, threads }
 }

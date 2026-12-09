@@ -738,3 +738,109 @@ async fn threads_carry_the_context_project_whose_label_is_their_repo() {
     assert_eq!(by_key(API)["label"], Value::Null, "only a project's label counts, and there's none for api");
     assert_eq!(by_key(API)["stack"], Value::Null);
 }
+
+// ---------------------------------------------------------------------------------------
+// Spans: runs, waits and time away, for drawing
+// ---------------------------------------------------------------------------------------
+
+/// `(start, end)` of each span as `hh:mm:ss`, with `key` (thread or presence) when given.
+fn spans(list: &Value, key: &str) -> Vec<String> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            let which = match s[key].as_str().unwrap() {
+                WEB => "web",
+                API => "api",
+                other => other,
+            };
+            format!("{which} {}-{}", &s["start"].as_str().unwrap()[11..19], &s["end"].as_str().unwrap()[11..19])
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_thread_that_runs_then_waits_then_gets_my_visit_has_a_run_and_a_wait() {
+    let h = H::new().await;
+    h.send(&Feed::new().focus("09:00:00", API).agent("09:01:00", WEB, "running").agent("09:05:00", WEB, "done").focus("09:08:00", WEB)).await;
+    let r = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(spans(&r["runs"], "thread"), ["web 09:01:00-09:05:00"]);
+    assert_eq!(spans(&r["waits"], "thread"), ["web 09:05:00-09:08:00"]);
+    assert_eq!(r["away"], json!([]));
+    assert_eq!(r["runs"][0]["start"], "2026-12-09T09:01:00.000Z", "stamped like visits");
+}
+
+#[tokio::test]
+async fn time_away_is_listed_and_cuts_the_waits_that_span_it() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent("09:01:00", WEB, "running")
+            .agent("09:02:00", WEB, "done")
+            .presence("09:05:00", "idle")
+            .presence("09:10:00", "active")
+            .focus("09:12:00", WEB),
+    )
+    .await;
+    let r = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(spans(&r["away"], "presence"), ["idle 09:05:00-09:10:00"]);
+    assert_eq!(spans(&r["waits"], "thread"), ["web 09:02:00-09:05:00", "web 09:10:00-09:12:00"], "present-only");
+}
+
+#[tokio::test]
+async fn two_overlapping_running_sessions_on_one_thread_are_one_run() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent_session("09:01:00", WEB, CLAUDE_SESSION, "running")
+            .agent_session("09:02:00", WEB, OTHER_SESSION, "running")
+            .agent_session("09:04:00", WEB, CLAUDE_SESSION, "ended")
+            .agent_session("09:06:00", WEB, OTHER_SESSION, "ended"),
+    )
+    .await;
+    let r = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(spans(&r["runs"], "thread"), ["web 09:01:00-09:06:00"]);
+}
+
+#[tokio::test]
+async fn a_run_stops_when_the_agent_waits_and_a_still_open_run_ends_at_the_range_end() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent("09:01:00", WEB, "running")
+            .agent("09:02:00", WEB, "waiting_input")
+            .agent("09:03:00", WEB, "running")
+            .agent("09:20:00", API, "running"),
+    )
+    .await;
+    let r = h.get("/activity/visits?from=2026-12-09T09:10:00Z&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(spans(&r["runs"], "thread"), ["web 09:10:00-09:30:00", "api 09:20:00-09:30:00"], "clipped to the range");
+    let r = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(spans(&r["runs"], "thread")[..2], ["web 09:01:00-09:02:00", "web 09:03:00-09:30:00"]);
+}
+
+#[tokio::test]
+async fn the_thread_filter_narrows_waits_and_runs_but_not_time_away() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent("09:01:00", WEB, "running")
+            .agent("09:01:30", API, "running")
+            .agent("09:02:00", WEB, "done")
+            .agent("09:03:00", API, "done")
+            .presence("09:05:00", "idle")
+            .presence("09:10:00", "active"),
+    )
+    .await;
+    let q = format!("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z&thread={WEB}");
+    let r = h.get(&q).await;
+    assert_eq!(spans(&r["runs"], "thread"), ["web 09:01:00-09:02:00"]);
+    assert_eq!(spans(&r["waits"], "thread"), ["web 09:02:00-09:05:00", "web 09:10:00-09:30:00"]);
+    assert_eq!(spans(&r["away"], "presence"), ["idle 09:05:00-09:10:00"]);
+    let all = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
+    assert_eq!(all["runs"].as_array().unwrap().len(), 2);
+}

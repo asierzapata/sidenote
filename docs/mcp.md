@@ -32,7 +32,7 @@ A plain agent token in `Authorization: Bearer` also works on `/mcp`, for clients
 | `capture` | `POST /capture` |
 | `create_entry`, `update_entry` | `POST /entries`, `PATCH /entries/{id}` |
 | `list_observations`, `post_observation`, `withdraw_observation` | `/observations` |
-| `activity_visits`, `activity_metrics`, `activity_threads` | `GET /activity/visits`, `/activity/metrics`, `/activity/threads` (reading only: the Mac app writes activity events over REST) |
+| `activity_visits`, `activity_metrics`, `activity_threads` | `GET /activity/visits`, `/activity/metrics`, `/activity/threads` (reading only: the Mac app writes activity events over REST; visits also return `waits`, `away` and `runs` spans) |
 
 Results are the API's JSON with `*_html` fields removed (models read the markdown), and entries carry a `url` to open them in Sidenote. API errors come back as tool results with `isError: true`, so the model can read and recover. `initialize` returns [agents/mcp.md](agents/mcp.md) as `instructions`, with the agent's name filled in: the filing contract rewritten for a chat, where the owner is the one talking.
 

@@ -91,18 +91,33 @@ pub struct Visit {
 }
 
 /// A thread asked me something and I hadn't come back to it yet.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Wait {
     pub thread: String,
+    #[serde(serialize_with = "stamped")]
     pub start: DateTime<Utc>,
+    #[serde(serialize_with = "stamped")]
+    pub end: DateTime<Utc>,
+}
+
+/// A stretch during which a thread had at least one agent session running (not waiting,
+/// not done).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Run {
+    pub thread: String,
+    #[serde(serialize_with = "stamped")]
+    pub start: DateTime<Utc>,
+    #[serde(serialize_with = "stamped")]
     pub end: DateTime<Utc>,
 }
 
 /// I wasn't at the machine: idle, locked, asleep, or paused.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Away {
     pub presence: Presence,
+    #[serde(serialize_with = "stamped")]
     pub start: DateTime<Utc>,
+    #[serde(serialize_with = "stamped")]
     pub end: DateTime<Utc>,
 }
 
@@ -111,6 +126,7 @@ pub struct Derived {
     pub visits: Vec<Visit>,
     pub waits: Vec<Wait>,
     pub away: Vec<Away>,
+    pub runs: Vec<Run>,
     /// Threads whose agent is running or waiting, from each moment on. Starts at the
     /// range's start.
     pub concurrency: Vec<(DateTime<Utc>, u32)>,
@@ -169,6 +185,9 @@ struct Fold {
     waits: Vec<Wait>,
     away_now: Option<(Presence, DateTime<Utc>)>,
     away: Vec<Away>,
+    /// Threads with a running session, since when.
+    running_since: HashMap<String, DateTime<Utc>>,
+    runs: Vec<Run>,
     concurrency: Vec<(DateTime<Utc>, u32)>,
 }
 
@@ -196,6 +215,28 @@ impl Fold {
         }
     }
 
+    /// Open a run for each thread that just got a running session, close those that lost
+    /// theirs.
+    fn track_runs(&mut self, at: DateTime<Utc>) {
+        let running: HashSet<&String> = self.sessions.values().filter(|s| s.state == AgentState::Running).map(|s| &s.thread).collect();
+        let stopped: Vec<String> = self.running_since.keys().filter(|t| !running.contains(t)).cloned().collect();
+        let started: Vec<String> = running.into_iter().filter(|t| !self.running_since.contains_key(*t)).cloned().collect();
+        for thread in stopped {
+            if let Some(start) = self.running_since.remove(&thread) {
+                self.runs.push(Run { thread, start, end: at.max(start) });
+            }
+        }
+        for thread in started {
+            self.running_since.insert(thread, at);
+        }
+    }
+
+    /// Session states changed at `at`: update what's derived from them (8, and runs).
+    fn sessions_changed(&mut self, at: DateTime<Utc>) {
+        self.count_concurrency(at);
+        self.track_runs(at);
+    }
+
     /// A session ends: it stops counting toward concurrency, and toward asked unless
     /// another session of the thread is still unseen.
     fn end_session(&mut self, key: &str, at: DateTime<Utc>) {
@@ -205,7 +246,7 @@ impl Fold {
         {
             self.waits.push(Wait { thread: gone.thread, start: since, end: at.max(since) });
         }
-        self.count_concurrency(at);
+        self.sessions_changed(at);
     }
 
     /// Sessions silent for `STALE_AFTER` before `now` ended at their last event plus that.
@@ -299,7 +340,7 @@ impl Fold {
                     let t = self.threads.entry(thread.clone()).or_default();
                     t.asked_since.get_or_insert(e.at);
                 }
-                self.count_concurrency(e.at);
+                self.sessions_changed(e.at);
             }
             // 4 and 5 look at actions and triggers against the finished visits.
             Signal::Action(_) | Signal::Trigger(_) => {}
@@ -345,7 +386,7 @@ fn present_only(wait: &Wait, away: &[Away]) -> Vec<Wait> {
     parts
 }
 
-/// Visits, waits, time away and concurrency for `range`, from events sorted by `(at, id)`.
+/// Visits, waits, runs, time away and concurrency for `range`, from events sorted by `(at, id)`.
 /// A visit still going when the events end runs to the range's end.
 pub fn derive(events: &[Event], range: &Range) -> Derived {
     debug_assert!(events.windows(2).all(|w| (w[0].at, &w[0].id) <= (w[1].at, &w[1].id)), "events must be sorted");
@@ -362,7 +403,10 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
             fold.waits.push(Wait { thread: thread.clone(), start: since, end: end.max(since) });
         }
     }
-    let Fold { visits: raw, waits, away, concurrency, .. } = fold;
+    for (thread, start) in std::mem::take(&mut fold.running_since) {
+        fold.runs.push(Run { thread, start, end: end.max(start) });
+    }
+    let Fold { visits: raw, waits, away, runs, concurrency, .. } = fold;
     // 7. Waiting on me counts only while I'm at the machine: cut out the time away.
     let mut waits: Vec<Wait> = waits.iter().flat_map(|w| present_only(w, &away)).collect();
 
@@ -428,6 +472,13 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
         w.end = w.end.min(range.to);
     }
     waits.sort_by(|a, b| (a.start, &a.thread).cmp(&(b.start, &b.thread)));
+    let mut runs = runs;
+    runs.retain(|r| r.end.min(range.to) > r.start.max(range.from));
+    for r in &mut runs {
+        r.start = r.start.max(range.from);
+        r.end = r.end.min(range.to);
+    }
+    runs.sort_by(|a, b| (a.start, &a.thread).cmp(&(b.start, &b.thread)));
     let mut away: Vec<Away> = away.into_iter().filter(|a| a.end.min(range.to) > a.start.max(range.from)).collect();
     for a in &mut away {
         a.start = a.start.max(range.from);
@@ -438,7 +489,7 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
     let mut steps = vec![(range.from, before.checked_sub(1).map_or(0, |i| concurrency[i].1))];
     steps.extend(concurrency[before..].iter().filter(|(at, _)| *at < range.to).copied());
 
-    Derived { visits, waits, away, concurrency: steps }
+    Derived { visits, waits, away, runs, concurrency: steps }
 }
 
 #[cfg(test)]

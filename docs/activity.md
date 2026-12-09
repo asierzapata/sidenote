@@ -94,7 +94,7 @@ Days are calendar days in my timezone (`settings::timezone`).
 
 API (owner or agent token) and MCP tools with the same shapes:
 
-- `GET /api/v1/activity/visits?from&to&thread` → `activity_visits`: visits with thread, surface, start, end, quadrant, glance, triggered_by, acted actions.
+- `GET /api/v1/activity/visits?from&to&thread` → `activity_visits`: visits with thread, surface, start, end, quadrant, glance, triggered_by, acted actions. The response also carries `waits` (when each thread waited on me, while I was at the machine), `away` (when I was idle, locked, asleep or paused) and `runs` (when each thread had an agent running), each as `start`/`end` spans cut to the range; `thread` narrows `waits` and `runs`, not `away`.
 - `GET /api/v1/activity/metrics?from&to&group_by=day|thread|hour` → `activity_metrics`: per group, active time, visits by quadrant, glances, interruptions, waiting-on-me total and worst, peak and mean concurrency, longest uninterrupted span on one thread, unexplained-away time (idle that isn't paused).
 - `GET /api/v1/activity/threads` → `activity_threads`: key to repo, worktree, branch, stack, Rex session, and the Context project label whose repo matches when one does.
 

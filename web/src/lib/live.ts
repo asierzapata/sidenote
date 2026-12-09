@@ -14,7 +14,7 @@ import { readBreakMode } from './breakFixtures'
 import { keys } from './queries'
 import { checkForUpdate } from './update'
 
-type Topic = 'entries' | 'agents' | 'context' | 'labels' | 'settings' | 'push'
+type Topic = 'entries' | 'agents' | 'context' | 'labels' | 'settings' | 'push' | 'activity'
 
 interface Change {
   topics: Topic[]
@@ -66,6 +66,11 @@ export function applyChange(client: QueryClient, change: Change) {
       case 'settings':
         // Renames and timezones change how everything reads.
         client.invalidateQueries()
+        break
+      case 'activity':
+        // Only today moves; the weeks before are read once per day.
+        client.invalidateQueries({ queryKey: [...keys.attention, 'today'] })
+        client.invalidateQueries({ queryKey: [...keys.attention, 'threads'] })
         break
       case 'push':
         // Devices load when Preferences opens.
