@@ -61,7 +61,7 @@ func installHooks(arguments: [String]) -> Never {
     }
     let snippet: [String: Any] = [
         "hooks": [
-            "SessionStart": entry(), "UserPromptSubmit": entry(), "Notification": entry(), "Stop": entry(),
+            "SessionStart": entry(), "UserPromptSubmit": entry(), "Notification": entry(), "Stop": entry(), "SessionEnd": entry(),
         ]
     ]
     let data = (try? JSONSerialization.data(withJSONObject: snippet, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])) ?? Data()

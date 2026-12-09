@@ -17,6 +17,12 @@ const WEB: &str = "web/web-search@stack:search-v2";
 const API: &str = "api/api-billing@fix-invoice";
 const REX_BLOCK: &str = "block:0f8fad5b-d9cb-469f-a165-70867728950e";
 const CLAUDE_SESSION: &str = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const OTHER_SESSION: &str = "3f2b8d14-9a6e-4c71-8b05-d1e2f3a4b5c6";
+
+/// One Claude session per thread, unless a test names the session itself.
+fn session_of(thread: &str) -> &'static str {
+    if thread == API { OTHER_SESSION } else { CLAUDE_SESSION }
+}
 
 struct H {
     app: Router,
@@ -132,11 +138,15 @@ impl Feed {
     }
 
     fn agent(self, at: &str, thread: &str, state: &str) -> Feed {
-        self.push(at, "agent_state", Some(thread), json!({ "state": state, "agent_session": CLAUDE_SESSION }))
+        self.agent_session(at, thread, session_of(thread), state)
+    }
+
+    fn agent_session(self, at: &str, thread: &str, session: &str, state: &str) -> Feed {
+        self.push(at, "agent_state", Some(thread), json!({ "state": state, "agent_session": session }))
     }
 
     fn action(self, at: &str, thread: &str, state: &str) -> Feed {
-        self.push(at, "action", Some(thread), json!({ "state": state, "agent_session": CLAUDE_SESSION }))
+        self.push(at, "action", Some(thread), json!({ "state": state, "agent_session": session_of(thread) }))
     }
 
     fn ping(self, at: &str, source: &str) -> Feed {
@@ -245,8 +255,9 @@ async fn the_same_morning_as_numbers() {
     assert_eq!(day["visits"], json!({ "orchestration": 1, "deferral": 1, "self_directed": 2, "polling": 1, "no_thread": 1 }));
     assert_eq!(day["glances"], 1);
     assert_eq!(day["interruptions"], 1);
-    // web waited 09:10:00 to 09:14:06; api waited 09:25:00 to 09:35:02.
-    assert_eq!(day["waiting_on_me"], json!({ "total_seconds": 246 + 602, "worst_seconds": 602 }));
+    // web waited 09:10:00 to 09:14:06. api asked at 09:25:00, but I was idle until 09:35:00 and
+    // came to it at 09:35:02: only those 2 s were spent waiting while I was at the Mac.
+    assert_eq!(day["waiting_on_me"], json!({ "total_seconds": 246 + 2, "worst_seconds": 246 }));
     assert_eq!(day["longest_span_seconds"], 550);
     assert_eq!(day["unexplained_away_seconds"], 900, "idle 09:20 to 09:35; the pause isn't counted");
     // One agent from 09:00:31, two from 09:03:11, one from the 09:10 finish, two again from 09:14:31.
@@ -334,6 +345,98 @@ async fn an_agent_that_turns_waiting_while_i_am_on_the_thread_asks_nothing() {
     assert!(visits.iter().all(|v| v["asked"] == false));
     let m = h.get("/activity/metrics?from=2026-12-09").await;
     assert_eq!(m["total"]["waiting_on_me"], json!({ "total_seconds": 0, "worst_seconds": 0 }), "no waiting time either");
+}
+
+#[tokio::test]
+async fn a_finished_session_that_is_then_ended_stops_waiting_when_it_ends() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent("09:01:00", WEB, "running")
+            .agent("09:10:00", WEB, "done")
+            .agent("09:20:00", WEB, "ended") // Claude Code's SessionEnd: I closed it unseen
+            .focus("09:30:00", WEB),
+    )
+    .await;
+    let visits = h.visits("from=2026-12-09").await;
+    assert_eq!(visits[1]["asked"], false, "nothing was waiting when I got there");
+    assert_eq!(visits[1]["quadrant"], "polling");
+    let m = h.get("/activity/metrics?from=2026-12-09").await;
+    assert_eq!(m["total"]["waiting_on_me"], json!({ "total_seconds": 600, "worst_seconds": 600 }), "09:10 to 09:20, not to my visit");
+    assert_eq!(m["total"]["concurrency"]["peak"], 1);
+    let end_of_day = h.get("/activity/metrics?from=2026-12-09T09:25:00Z&to=2026-12-09T09:29:00Z").await;
+    assert_eq!(end_of_day["total"]["concurrency"], json!({ "peak": 0, "mean": 0.0 }), "ended: no longer concurrent");
+}
+
+#[tokio::test]
+async fn one_running_and_one_waiting_session_on_a_thread_ask_and_count_as_one_thread() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent_session("09:01:00", WEB, CLAUDE_SESSION, "running")
+            .agent_session("09:02:00", WEB, OTHER_SESSION, "running")
+            .agent_session("09:05:00", WEB, OTHER_SESSION, "waiting_input")
+            .focus("09:10:00", WEB),
+    )
+    .await;
+    let visits = h.visits("from=2026-12-09&to=2026-12-09T09:20:00Z").await;
+    assert_eq!(visits[1]["asked"], true, "the other session is still running, and the thread asked");
+    let m = h.get("/activity/metrics?from=2026-12-09&to=2026-12-09T09:20:00Z").await;
+    assert_eq!(m["total"]["waiting_on_me"], json!({ "total_seconds": 300, "worst_seconds": 300 }));
+    assert_eq!(m["total"]["concurrency"]["peak"], 1, "two live sessions, one thread");
+}
+
+#[tokio::test]
+async fn ending_one_of_two_sessions_leaves_the_thread_live() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API) // concurrency is measured while I'm at the Mac
+            .agent_session("09:01:00", WEB, CLAUDE_SESSION, "running")
+            .agent_session("09:02:00", WEB, OTHER_SESSION, "running")
+            .agent_session("09:05:00", WEB, OTHER_SESSION, "ended"),
+    )
+    .await;
+    let m = h.get("/activity/metrics?from=2026-12-09T09:06:00Z&to=2026-12-09T09:09:00Z").await;
+    assert_eq!(m["total"]["concurrency"], json!({ "peak": 1, "mean": 1.0 }), "the first session still runs");
+}
+
+#[tokio::test]
+async fn a_session_with_no_event_for_twelve_hours_ends_at_its_last_event_plus_twelve_hours() {
+    let h = H::new().await;
+    h.send(&Feed::new().focus("08:00:00", API).agent("09:00:00", WEB, "done")).await;
+    h.clock.set("2026-12-09T23:00:00Z".parse().unwrap());
+    let m = h.get("/activity/metrics?from=2026-12-09T08:00:00Z").await;
+    assert_eq!(m["total"]["waiting_on_me"], json!({ "total_seconds": 43200, "worst_seconds": 43200 }), "09:00 to 21:00");
+}
+
+#[tokio::test]
+async fn any_event_carrying_the_session_id_keeps_it_from_going_stale() {
+    let h = H::new().await;
+    h.clock.set("2026-12-09T23:00:00Z".parse().unwrap());
+    h.send(&Feed::new().focus("08:00:00", API).agent("09:00:00", WEB, "done").action("20:00:00", WEB, "prompt_submitted")).await;
+    let m = h.get("/activity/metrics?from=2026-12-09T08:00:00Z").await;
+    assert_eq!(m["total"]["waiting_on_me"]["total_seconds"], 14 * 3600, "09:00 to now: its last event was 20:00, so it's stale only at 08:00 tomorrow");
+}
+
+#[tokio::test]
+async fn waiting_stops_counting_while_i_am_away_and_resumes_when_i_am_back() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", API)
+            .agent("09:01:00", WEB, "done")
+            .presence("09:10:00", "idle")
+            .presence("09:20:00", "locked")
+            .presence("09:30:00", "active")
+            .focus("09:35:00", WEB),
+    )
+    .await;
+    let m = h.get("/activity/metrics?from=2026-12-09&to=2026-12-09").await;
+    assert_eq!(m["total"]["waiting_on_me"], json!({ "total_seconds": 540 + 300, "worst_seconds": 540 }), "09:01 to 09:10, then 09:30 to 09:35");
+    assert_eq!(h.visits("from=2026-12-09").await[1]["asked"], true, "away doesn't unask it");
 }
 
 #[tokio::test]

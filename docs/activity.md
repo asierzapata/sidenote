@@ -11,12 +11,13 @@ The goal is objective facts about three things: where my time goes (per thread),
 - **Thread**: one unit of work. A git worktree plus its PR stack (`gh stack`), or plus its branch when the branch isn't in a stack. Two agent sessions on the same thread are one thread. Switching branch inside a worktree starts a new thread unless both branches are in the same stack. Key format: `<repo>/<worktree-dir>@stack:<stack-name>` or `<repo>/<worktree-dir>@<branch>`, lowercased. Non-git work has no thread.
 - **Surface**: what has the screen: an app, plus a ref inside it when known (a Rex block, a Claude Code session, a PR number).
 - **Visit**: a stretch of attention on one thread, or on one surface when there's no thread.
-- **Asked**: the thread's agent changed to waiting for me (`waiting_input`, `waiting_permission`, `done`) since my previous visit to that thread ended.
+- **Session**: one agent session, the Claude session uuid (`agent_session`). A thread can have several. An agent state with no `agent_session` counts as one session per thread. A session is live from its first `agent_state` until it ends: `ended`, or no activity event carrying its `agent_session` for `STALE_AFTER` (12 h), which ends it at its last event plus 12 h. (A session with no `agent_session` has no events to watch, so it never goes stale.)
+- **Asked**: any live session of the thread changed to waiting for me (`waiting_input`, `waiting_permission`, `done`) since my previous visit to that thread ended. A session that ends stops counting.
 - **Acted**: during the visit I submitted a prompt, granted a permission or committed on that thread.
 - **Quadrant** of a thread visit: asked + acted = **orchestration**, asked + not acted = **deferral**, not asked + acted = **self-directed**, not asked + not acted = **polling**.
 - **Triggered**: a `trigger` activity event that matches the visit's destination arrived in the 30 s before the visit started (a Slack notification, then Slack). A triggered switch away from a thread is an **interruption**.
 - **Glance**: a visit shorter than 10 s with no action.
-- **Waiting on me**: time a thread spent asked and not yet visited.
+- **Waiting on me**: time a thread spent asked and not yet visited, counting only while my presence is `active`. Time while I'm idle, locked, asleep or paused doesn't count, and it resumes when I'm back. It stops when I visit the thread or when its last waiting session ends.
 
 ## Privacy line
 
@@ -64,7 +65,7 @@ Activity event fields:
 | `thread` | thread key or null. Must be in this batch's `threads` or already known |
 | `surface` | `{ app: bundle id, category: terminal\|browser\|comms\|editor\|other, ref: null \| {type, id} }`. Required for `focus`, optional otherwise |
 | `ref.type` | `rex_block` (`block:<uuid>`), `claude_session` (uuid), `pr` (`<owner>/<repo>#<n>`) |
-| `state` | by kind. `presence`: `active`, `idle`, `locked`, `asleep`, `paused`. `agent_state`: `running`, `waiting_input`, `waiting_permission`, `done`. `action`: `prompt_submitted`, `permission_granted`, `commit`. `trigger`: `notification:slack`, `notification:claude`, `notification:mail`, `notification:calendar`, `notification:other`. `focus`: absent |
+| `state` | by kind. `presence`: `active`, `idle`, `locked`, `asleep`, `paused`. `agent_state`: `running`, `waiting_input`, `waiting_permission`, `done`, `ended` (the session is closed). `action`: `prompt_submitted`, `permission_granted`, `commit`. `trigger`: `notification:slack`, `notification:claude`, `notification:mail`, `notification:calendar`, `notification:other`. `focus`: absent |
 | `agent_session` | Claude session uuid, on `agent_state` and `action` from hooks. Optional |
 
 Rules:
@@ -80,12 +81,12 @@ One pure function: activity events for a time range (plus the latest state befor
 
 1. **Attention timeline.** A `focus` sets what has the screen. A `presence` other than `active` ends the current visit. Attention resumes only at the next `focus` (the Mac sends one on wake, unlock and unpause).
 2. **Visits.** Consecutive focus spans with the same identity merge. Identity is the thread when present, otherwise `app` + `ref`.
-3. **Asked** for thread visits, as defined above, from `agent_state` per thread.
+3. **Asked** for thread visits, as defined above, from `agent_state` per session. Sessions that are stale are ended first (`STALE_AFTER`, in the rules module with the other constants).
 4. **Acted**: any `action` on the visit's thread between its start and end.
 5. **Triggered**: the most recent `trigger` in the 30 s before the start whose source matches the destination (`notification:claude` → a thread or `claude.ai`, `notification:slack` → the Slack app or category `comms`, and so on).
 6. **Glance**: duration < 10 s and not acted.
-7. **Waiting on me** per thread: from the moment it became asked until the start of my next visit to it, clipped to the range.
-8. **Concurrency** at any moment: threads whose latest `agent_state` is `running` or waiting.
+7. **Waiting on me** per thread: from the moment it became asked until the start of my next visit to it, or until its last unseen session ends, minus the time my presence wasn't `active`, clipped to the range.
+8. **Concurrency** at any moment: threads with at least one live session, that is, running or waiting (`waiting_input`, `waiting_permission`) and not ended. A `done` session is finished and doesn't count. Two live sessions on one thread count once.
 
 Days are calendar days in my timezone (`settings::timezone`).
 
@@ -104,7 +105,7 @@ Every number comes from Sidenote's derivation, never from an agent's arithmetic.
 A Swift package with three targets:
 
 - **ActivityCore**: the activity event model (mirrors the contract), the outbox (SQLite, WAL), thread resolution (cwd → worktree root, repo, branch, stack), ULIDs, the uploader.
-- **sidenote-activity** CLI: `sidenote-activity hook` reads a Claude Code hook payload on stdin and appends to the outbox. `UserPromptSubmit` → `action: prompt_submitted` (and `agent_state: running`); `SessionStart` emits nothing, since starting a session is not acting on it, `Notification` → `agent_state: waiting_permission` or `waiting_input`, `Stop` → `agent_state: done`. It records `REX_BLOCK` from its environment so the app can map Rex blocks to threads. It must never block or fail Claude: errors are swallowed and logged, and it finishes in well under 100 ms.
+- **sidenote-activity** CLI: `sidenote-activity hook` reads a Claude Code hook payload on stdin and appends to the outbox. `UserPromptSubmit` → `action: prompt_submitted` (and `agent_state: running`); `SessionStart` emits nothing, since starting a session is not acting on it, `Notification` → `agent_state: waiting_permission` or `waiting_input`, `Stop` → `agent_state: done`, `SessionEnd` → `agent_state: ended`. It records `REX_BLOCK` from its environment so the app can map Rex blocks to threads. It must never block or fail Claude: errors are swallowed and logged, and it finishes in well under 100 ms.
 - **Sidenote Activity.app**: a menu-bar app (`LSUIElement`). It collects `focus` from `NSWorkspace` activation and, when Rex is in front, from `rex events` focus changes; `presence` from idle time (idle after 120 s), lock, sleep and its own Pause; `trigger` from notification banners through Accessibility (optional: without permission there are no triggers); `commit` from a git hook is out of scope for v1. It uploads the outbox every 30 s and deletes rows only after a 2xx. Its menu shows only status: collecting or paused, missing permissions, outbox backlog, last upload, and Pause for 30 min, 1 h or until tomorrow.
 
 Config: `~/.config/sidenote-activity/config.json` (mode 0600) with the Sidenote URL and the agent token.

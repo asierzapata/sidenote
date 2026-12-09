@@ -45,6 +45,20 @@ impl Stream {
         self.push(time, Some(thread), Signal::Agent(state))
     }
 
+    /// An agent state from a named Claude session.
+    fn session(mut self, time: &str, thread: &str, session: &str, state: AgentState) -> Stream {
+        self = self.agent(time, thread, state);
+        self.0.last_mut().unwrap().agent_session = Some(session.into());
+        self
+    }
+
+    /// An action by a named Claude session.
+    fn session_action(mut self, time: &str, thread: &str, session: &str, kind: ActionKind) -> Stream {
+        self = self.action(time, thread, kind);
+        self.0.last_mut().unwrap().agent_session = Some(session.into());
+        self
+    }
+
     fn action(self, time: &str, thread: &str, kind: ActionKind) -> Stream {
         self.push(time, Some(thread), Signal::Action(kind))
     }
@@ -384,4 +398,177 @@ fn agents_already_running_when_the_range_begins_start_its_concurrency() {
         .sorted();
     let d = derive(&events, &Range { from: at("09:00:00"), to: at("10:00:00") });
     assert_eq!(d.concurrency, [(at("09:00:00"), 2), (at("09:30:00"), 1)]);
+}
+
+const A: &str = "11111111-1111-4111-8111-111111111111";
+const B: &str = "22222222-2222-4222-8222-222222222222";
+
+fn wait(thread: &str, from: &str, to: &str) -> Wait {
+    Wait { thread: thread.into(), start: at(from), end: at(to) }
+}
+
+#[test]
+fn a_session_that_finished_and_then_ended_stops_waiting_at_the_end() {
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .session("09:01:00", WEB, A, AgentState::Done)
+            .session("09:10:00", WEB, A, AgentState::Ended)
+            .focus("09:30:00", WEB),
+    );
+    assert_eq!(d.waits, [wait(WEB, "09:01:00", "09:10:00")]);
+    assert!(!d.visits[1].asked, "nothing is waiting any more when I get there");
+    assert_eq!(d.visits[1].quadrant, Some(Quadrant::Polling));
+}
+
+#[test]
+fn an_ended_session_nobody_visits_stops_waiting_at_the_end_not_at_the_end_of_the_range() {
+    let d = morning(Stream::default().focus("09:00:00", API).session("09:01:00", WEB, A, AgentState::Done).session("09:10:00", WEB, A, AgentState::Ended));
+    assert_eq!(d.waits, [wait(WEB, "09:01:00", "09:10:00")]);
+}
+
+#[test]
+fn a_thread_is_asked_when_any_of_its_sessions_waits_and_counts_once_for_concurrency() {
+    let d = derive(
+        &Stream::default()
+            .focus("09:00:00", API)
+            .session("09:01:00", WEB, A, AgentState::Running)
+            .session("09:02:00", WEB, B, AgentState::Running)
+            .session("09:05:00", WEB, B, AgentState::WaitingInput) // A still runs
+            .focus("09:10:00", WEB)
+            .sorted(),
+        &Range { from: at("00:00:00"), to: at("10:00:00") },
+    );
+    assert!(d.visits[1].asked);
+    assert_eq!(d.waits, [wait(WEB, "09:05:00", "09:10:00")]);
+    assert_eq!(
+        d.concurrency,
+        [(at("00:00:00"), 0), (at("09:01:00"), 1), (at("09:02:00"), 1), (at("09:05:00"), 1)],
+        "two live sessions on one thread are one thread"
+    );
+}
+
+#[test]
+fn a_running_session_does_not_hide_a_waiting_one_and_does_not_end_the_wait() {
+    // Per-thread "latest state wins" would read the later `running` and drop the ask.
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .session("09:01:00", WEB, A, AgentState::WaitingPermission)
+            .session("09:02:00", WEB, B, AgentState::Running)
+            .focus("09:10:00", WEB),
+    );
+    assert!(d.visits[1].asked);
+    assert_eq!(d.waits, [wait(WEB, "09:01:00", "09:10:00")]);
+}
+
+#[test]
+fn the_wait_goes_on_while_another_session_of_the_thread_is_still_unvisited() {
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .session("09:01:00", WEB, A, AgentState::Done)
+            .session("09:05:00", WEB, B, AgentState::WaitingInput)
+            .session("09:10:00", WEB, A, AgentState::Ended) // B is still waiting
+            .session("09:20:00", WEB, B, AgentState::Ended)
+            .focus("09:30:00", WEB),
+    );
+    assert_eq!(d.waits, [wait(WEB, "09:01:00", "09:20:00")]);
+}
+
+#[test]
+fn ended_removes_the_session_from_concurrency_at_that_moment() {
+    let d = morning(
+        Stream::default()
+            .session("09:00:00", WEB, A, AgentState::Running)
+            .session("09:01:00", WEB, B, AgentState::Running)
+            .session("09:10:00", WEB, A, AgentState::Ended)
+            .session("09:20:00", WEB, B, AgentState::Ended),
+    );
+    let counts: Vec<u32> = d.concurrency.iter().map(|c| c.1).collect();
+    assert_eq!(counts, [0, 1, 1, 1, 0], "the thread stays live until its last session ends");
+    assert_eq!(d.concurrency.last().unwrap().0, at("09:20:00"));
+}
+
+#[test]
+fn ending_a_session_that_never_started_changes_nothing() {
+    let d = morning(Stream::default().session("09:00:00", WEB, A, AgentState::Ended));
+    assert_eq!(d.concurrency, [(at("00:00:00"), 0)]);
+    assert!(d.waits.is_empty());
+}
+
+#[test]
+fn a_silent_session_ends_twelve_hours_after_its_last_event() {
+    let events = Stream::default()
+        .focus("08:00:00", API)
+        .session("08:30:00", WEB, A, AgentState::Running)
+        .session("09:00:00", WEB, A, AgentState::Done)
+        .sorted();
+    let d = derive(&events, &Range { from: at("00:00:00"), to: at("23:59:59") });
+    assert_eq!(d.waits, [wait(WEB, "09:00:00", "21:00:00")]);
+    assert_eq!(d.concurrency.last(), Some(&(at("21:00:00"), 0)));
+    assert_eq!(STALE_AFTER, Duration::hours(12));
+}
+
+#[test]
+fn an_event_of_any_kind_carrying_the_session_keeps_it_alive() {
+    let events = Stream::default()
+        .focus("08:00:00", API)
+        .session("09:00:00", WEB, A, AgentState::Done)
+        .session_action("20:00:00", WEB, A, ActionKind::PromptSubmitted)
+        .sorted();
+    let d = derive(&events, &Range { from: at("00:00:00"), to: at("23:59:59") });
+    assert_eq!(d.waits, [wait(WEB, "09:00:00", "23:59:59")], "its last event was 20:00: stale only at 08:00 tomorrow");
+}
+
+#[test]
+fn staleness_counts_from_the_last_event_of_that_session_only() {
+    // B's events at 20:00 don't keep A alive: A goes stale at 21:00 and the thread stays live on B.
+    let events = Stream::default().session("09:00:00", WEB, A, AgentState::Running).session("20:00:00", API, B, AgentState::Running).sorted();
+    let d = derive(&events, &Range { from: at("00:00:00"), to: at("23:59:59") });
+    assert_eq!(
+        d.concurrency,
+        [(at("00:00:00"), 0), (at("09:00:00"), 1), (at("20:00:00"), 2), (at("21:00:00"), 1)]
+    );
+}
+
+#[test]
+fn waiting_pauses_across_a_gap_where_i_am_not_at_the_machine_and_resumes() {
+    for away in [Presence::Idle, Presence::Locked, Presence::Asleep, Presence::Paused] {
+        let d = morning(
+            Stream::default()
+                .focus("09:00:00", API)
+                .session("09:01:00", WEB, A, AgentState::Done)
+                .presence("09:10:00", away)
+                .presence("09:40:00", Presence::Active)
+                .focus("09:45:00", WEB),
+        );
+        assert_eq!(d.waits, [wait(WEB, "09:01:00", "09:10:00"), wait(WEB, "09:40:00", "09:45:00")], "{away:?}");
+        assert!(d.visits.iter().any(|v| v.asked), "being away doesn't undo the ask: {away:?}");
+    }
+}
+
+#[test]
+fn a_thread_that_asked_while_i_was_away_waits_only_from_when_i_am_back() {
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .presence("09:05:00", Presence::Locked)
+            .session("09:10:00", WEB, A, AgentState::Done)
+            .presence("09:30:00", Presence::Active)
+            .focus("09:31:00", WEB),
+    );
+    assert_eq!(d.waits, [wait(WEB, "09:30:00", "09:31:00")]);
+}
+
+#[test]
+fn a_wait_wholly_inside_a_gap_away_is_nothing() {
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .presence("09:05:00", Presence::Idle)
+            .session("09:10:00", WEB, A, AgentState::Done)
+            .session("09:20:00", WEB, A, AgentState::Ended),
+    );
+    assert!(d.waits.is_empty());
 }

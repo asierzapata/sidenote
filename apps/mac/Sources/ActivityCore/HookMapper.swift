@@ -33,7 +33,8 @@ public struct HookPayload: Sendable {
 
 public enum HookMapper {
     /// docs/activity.md: UserPromptSubmit -> action prompt_submitted + agent_state running,
-    /// Notification -> agent_state waiting_permission or waiting_input, Stop -> agent_state done.
+    /// Notification -> agent_state waiting_permission or waiting_input, Stop -> agent_state done,
+    /// SessionEnd -> agent_state ended.
     /// Everything else is ignored.
     public static func details(for payload: HookPayload) -> [Detail] {
         switch payload.eventName {
@@ -48,6 +49,8 @@ public enum HookMapper {
             }
         case "Stop":
             return [.agentState(.done)]
+        case "SessionEnd":
+            return [.agentState(.ended)]
         default:
             return []
         }

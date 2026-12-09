@@ -8,7 +8,7 @@
 //! a visit that crosses the boundary keeps the verdict it earned (asked, glance) and shows
 //! only its part inside.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -22,6 +22,9 @@ pub const GLANCE_BELOW: Duration = Duration::seconds(10);
 /// How far before a range to read events, to know the state the range starts in. An agent
 /// that asked me more than this long ago and was never visited since doesn't count as asked.
 pub const LOOKBACK: Duration = Duration::days(7);
+/// A session with no activity event carrying its `agent_session` for this long is treated as
+/// ended, at its last event plus this. Claude Code doesn't always get to send `SessionEnd`.
+pub const STALE_AFTER: Duration = Duration::hours(12);
 
 /// The bundle id or site the Claude notification goes to when it isn't a thread.
 const CLAUDE_APP: &str = "claude.ai";
@@ -130,17 +133,38 @@ struct Raw {
     asked: bool,
 }
 
+/// One agent session: what it's doing, and whether it asked me something I haven't come back
+/// to. An agent state with no `agent_session` is one session per thread.
+struct Session {
+    thread: String,
+    state: AgentState,
+    /// Its latest event of any kind that carries its `agent_session` (staleness runs from it).
+    last: DateTime<Utc>,
+    /// It turned to waiting and I haven't visited the thread since.
+    unseen: bool,
+    /// No `agent_session` to watch for events on, so staleness can't be told.
+    stale_exempt: bool,
+}
+
 #[derive(Default)]
 struct ThreadState {
-    agent: Option<AgentState>,
-    /// When it became asked, and I haven't visited since.
+    /// When the thread became asked (its first unseen session), until the last one is
+    /// visited or ends.
     asked_since: Option<DateTime<Utc>>,
+}
+
+fn session_key(e: &Event, thread: &str) -> String {
+    match &e.agent_session {
+        Some(s) => format!("session:{s}"),
+        None => format!("thread:{thread}"),
+    }
 }
 
 #[derive(Default)]
 struct Fold {
     open: Option<Raw>,
     visits: Vec<Raw>,
+    sessions: HashMap<String, Session>,
     threads: HashMap<String, ThreadState>,
     waits: Vec<Wait>,
     away_now: Option<(Presence, DateTime<Utc>)>,
@@ -162,7 +186,51 @@ impl Fold {
         }
     }
 
+    /// 8. Threads with a live session, from `at` on. Two changes at one instant leave one step.
+    fn count_concurrency(&mut self, at: DateTime<Utc>) {
+        let live: HashSet<&String> = self.sessions.values().filter(|s| s.state.is_live()).map(|s| &s.thread).collect();
+        let live = live.len() as u32;
+        match self.concurrency.last_mut() {
+            Some(last) if last.0 == at => last.1 = live,
+            _ => self.concurrency.push((at, live)),
+        }
+    }
+
+    /// A session ends: it stops counting toward concurrency, and toward asked unless
+    /// another session of the thread is still unseen.
+    fn end_session(&mut self, key: &str, at: DateTime<Utc>) {
+        let Some(gone) = self.sessions.remove(key) else { return };
+        if !self.sessions.values().any(|s| s.thread == gone.thread && s.unseen)
+            && let Some(since) = self.threads.entry(gone.thread.clone()).or_default().asked_since.take()
+        {
+            self.waits.push(Wait { thread: gone.thread, start: since, end: at.max(since) });
+        }
+        self.count_concurrency(at);
+    }
+
+    /// Sessions silent for `STALE_AFTER` before `now` ended at their last event plus that.
+    fn expire_stale(&mut self, now: DateTime<Utc>) {
+        loop {
+            let next = self
+                .sessions
+                .iter()
+                .filter(|(_, s)| !s.stale_exempt)
+                .map(|(k, s)| (s.last + STALE_AFTER, k))
+                .filter(|(at, _)| *at <= now)
+                .min();
+            let Some((at, key)) = next else { return };
+            let key = key.clone();
+            self.end_session(&key, at);
+        }
+    }
+
     fn step(&mut self, e: &Event) {
+        self.expire_stale(e.at);
+        if let Some(session) = &e.agent_session
+            && let Some(s) = self.sessions.get_mut(&format!("session:{session}"))
+        {
+            s.last = s.last.max(e.at);
+        }
         match &e.signal {
             // 1. A focus sets what has the screen, and attention resumes.
             // 2. The same identity as the visit in progress merges into it.
@@ -180,6 +248,9 @@ impl Fold {
                 // there ended. Starting a visit is what answers it, and ends the wait (7).
                 let mut asked = false;
                 if let Some(thread) = &e.thread {
+                    for s in self.sessions.values_mut().filter(|s| &s.thread == thread) {
+                        s.unseen = false;
+                    }
                     let state = self.threads.entry(thread.clone()).or_default();
                     if let Some(since) = state.asked_since.take() {
                         asked = true;
@@ -198,23 +269,37 @@ impl Fold {
                 self.end_away(e.at);
                 self.away_now = Some((*p, e.at));
             }
+            // 2. Agent state is per session. `ended` removes it.
             Signal::Agent(state) => {
                 let Some(thread) = &e.thread else { return };
+                let key = session_key(e, thread);
+                if *state == AgentState::Ended {
+                    self.end_session(&key, e.at);
+                    return;
+                }
+                if self.sessions.get(&key).is_some_and(|s| &s.thread != thread) {
+                    self.end_session(&key, e.at); // it moved to another thread
+                }
                 let on_it = self.open.as_ref().is_some_and(|o| o.thread.as_ref() == Some(thread));
-                let t = self.threads.entry(thread.clone()).or_default();
-                let was_waiting = t.agent.is_some_and(AgentState::is_waiting);
-                t.agent = Some(*state);
+                let stale_exempt = e.agent_session.is_none();
+                let s = self.sessions.entry(key).or_insert_with(|| Session {
+                    thread: thread.clone(),
+                    state: AgentState::Running,
+                    last: e.at,
+                    unseen: false,
+                    stale_exempt,
+                });
+                let was_waiting = s.state.is_waiting();
+                s.state = *state;
+                s.last = e.at;
                 // It asks only when it turns to waiting, and not when I'm already looking
                 // at it: I saw it ask, so there's nothing to come back to.
-                if state.is_waiting() && !was_waiting && !on_it && t.asked_since.is_none() {
-                    t.asked_since = Some(e.at);
+                if state.is_waiting() && !was_waiting && !on_it && !s.unseen {
+                    s.unseen = true;
+                    let t = self.threads.entry(thread.clone()).or_default();
+                    t.asked_since.get_or_insert(e.at);
                 }
-                // 8. Concurrency changes only when an agent state does.
-                let live = self.threads.values().filter(|t| t.agent.is_some_and(AgentState::is_live)).count() as u32;
-                match self.concurrency.last_mut() {
-                    Some(last) if last.0 == e.at => last.1 = live,
-                    _ => self.concurrency.push((e.at, live)),
-                }
+                self.count_concurrency(e.at);
             }
             // 4 and 5 look at actions and triggers against the finished visits.
             Signal::Action(_) | Signal::Trigger(_) => {}
@@ -238,6 +323,28 @@ fn leads_to(n: Notification, visit: &Raw) -> bool {
     }
 }
 
+/// The parts of a wait that fall outside every `away` span (sorted, apart).
+fn present_only(wait: &Wait, away: &[Away]) -> Vec<Wait> {
+    let mut parts = Vec::new();
+    let mut from = wait.start;
+    for a in away {
+        if a.end <= from {
+            continue;
+        }
+        if a.start >= wait.end {
+            break;
+        }
+        if a.start > from {
+            parts.push(Wait { thread: wait.thread.clone(), start: from, end: a.start });
+        }
+        from = from.max(a.end);
+    }
+    if from < wait.end {
+        parts.push(Wait { thread: wait.thread.clone(), start: from, end: wait.end });
+    }
+    parts
+}
+
 /// Visits, waits, time away and concurrency for `range`, from events sorted by `(at, id)`.
 /// A visit still going when the events end runs to the range's end.
 pub fn derive(events: &[Event], range: &Range) -> Derived {
@@ -247,6 +354,7 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
         fold.step(e);
     }
     let end = events.last().map_or(range.to, |e| e.at.max(range.to));
+    fold.expire_stale(end);
     fold.close_visit(end);
     fold.end_away(end);
     for (thread, state) in &fold.threads {
@@ -254,7 +362,9 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
             fold.waits.push(Wait { thread: thread.clone(), start: since, end: end.max(since) });
         }
     }
-    let Fold { visits: raw, mut waits, away, concurrency, .. } = fold;
+    let Fold { visits: raw, waits, away, concurrency, .. } = fold;
+    // 7. Waiting on me counts only while I'm at the machine: cut out the time away.
+    let mut waits: Vec<Wait> = waits.iter().flat_map(|w| present_only(w, &away)).collect();
 
     // 4. Acted, 5. triggered, 6. glance, against each whole visit.
     let actions: Vec<(&Event, ActionKind)> =
@@ -311,7 +421,7 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
         v.end = v.end.min(range.to);
         v.seconds = (v.end - v.start).num_seconds();
     }
-    // 7. Waiting on me, clipped.
+    // Clip the waits.
     waits.retain(|w| w.end.min(range.to) > w.start.max(range.from));
     for w in &mut waits {
         w.start = w.start.max(range.from);

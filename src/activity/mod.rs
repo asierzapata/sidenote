@@ -60,6 +60,7 @@ string_enum!(AgentState {
     WaitingInput => "waiting_input",
     WaitingPermission => "waiting_permission",
     Done => "done",
+    Ended => "ended",
 });
 string_enum!(ActionKind { PromptSubmitted => "prompt_submitted", PermissionGranted => "permission_granted", Commit => "commit" });
 string_enum!(Notification {
@@ -71,14 +72,15 @@ string_enum!(Notification {
 });
 
 impl AgentState {
-    /// The agent is waiting for me (the states that make a thread "asked").
+    /// The session is waiting for me (the states that make a thread "asked").
     pub fn is_waiting(self) -> bool {
-        !matches!(self, AgentState::Running)
+        matches!(self, AgentState::WaitingInput | AgentState::WaitingPermission | AgentState::Done)
     }
 
-    /// Counts toward concurrency: running, or waiting but not finished.
+    /// Counts toward concurrency: running, or waiting but not finished. `ended` removes the
+    /// session, so it is never a state a session is in.
     pub fn is_live(self) -> bool {
-        !matches!(self, AgentState::Done)
+        matches!(self, AgentState::Running | AgentState::WaitingInput | AgentState::WaitingPermission)
     }
 }
 

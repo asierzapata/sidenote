@@ -30,7 +30,7 @@ CREATE TABLE activity_events (
     CHECK (
         (kind = 'focus' AND state IS NULL)
         OR (kind = 'presence' AND state IN ('active', 'idle', 'locked', 'asleep', 'paused'))
-        OR (kind = 'agent_state' AND state IN ('running', 'waiting_input', 'waiting_permission', 'done'))
+        OR (kind = 'agent_state' AND state IN ('running', 'waiting_input', 'waiting_permission', 'done', 'ended'))
         OR (kind = 'action' AND state IN ('prompt_submitted', 'permission_granted', 'commit'))
         OR (kind = 'trigger' AND state IN ('notification:slack', 'notification:claude', 'notification:mail', 'notification:calendar', 'notification:other'))
     ),

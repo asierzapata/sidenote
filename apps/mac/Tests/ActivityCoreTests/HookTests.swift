@@ -16,6 +16,7 @@ struct HookTests {
         (#"{"hook_event_name":"Notification","message":"Claude is waiting for your input"}"#, [.agentState(.waitingInput)]),
         (#"{"hook_event_name":"Notification","notification_type":"auth_success"}"#, []),
         (#"{"hook_event_name":"Stop"}"#, [.agentState(.done)]),
+        (#"{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}"#, [.agentState(.ended)]),
         (#"{"hook_event_name":"PreToolUse","tool_name":"Bash"}"#, []),
         (#"{"hook_event_name":"SomethingNew"}"#, []),
         (#"{}"#, []),
@@ -80,7 +81,7 @@ struct HookTests {
         #expect(r.status == 0)
         let obj = try JSONSerialization.jsonObject(with: Data(r.out.utf8)) as! [String: Any]
         let hooks = try #require(obj["hooks"] as? [String: Any])
-        #expect(Set(hooks.keys) == ["SessionStart", "UserPromptSubmit", "Notification", "Stop"])
+        #expect(Set(hooks.keys) == ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"])
         #expect(try TestSupport.run(TestSupport.cliPath, ["install-hooks"]).status != 0)
     }
 

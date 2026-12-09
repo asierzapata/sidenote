@@ -50,6 +50,7 @@ public enum AgentState: String, Codable, Sendable {
     case waitingInput = "waiting_input"
     case waitingPermission = "waiting_permission"
     case done
+    case ended
 }
 public enum ActionKind: String, Codable, Sendable {
     case promptSubmitted = "prompt_submitted"

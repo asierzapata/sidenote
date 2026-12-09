@@ -30,6 +30,8 @@ struct ContractTests {
     @Test(arguments: [
         (Detail.presence(.paused), "presence", "paused"),
         (.agentState(.waitingPermission), "agent_state", "waiting_permission"),
+        (.agentState(.done), "agent_state", "done"),
+        (.agentState(.ended), "agent_state", "ended"),
         (.action(.promptSubmitted), "action", "prompt_submitted"),
         (.action(.permissionGranted), "action", "permission_granted"),
         (.trigger(.slack), "trigger", "notification:slack"),
