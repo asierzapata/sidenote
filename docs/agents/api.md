@@ -162,7 +162,7 @@ Where your owner's attention went, as facts: visits to a thread (a git worktree 
 
 ### `GET /activity/metrics?from&to&group_by=day|hour|thread`
 
-`{"groups": [...], "total": {...}}`. Each group has `key` (a day, an hour like `2026-12-09T09`, or a thread key), `active_seconds`, `visits` by quadrant (plus `no_thread`), `glances`, `interruptions`, `waiting_on_me` (`total_seconds`, `worst_seconds`), `concurrency` (`peak`, `mean`, while at the machine), `longest_span_seconds` and `unexplained_away_seconds` (idle that wasn't a pause, lock or sleep; null by thread). Time is cut to the range; a visit is counted in the group it began in, and not at all if it began before the range.
+`{"groups": [...], "total": {...}}`. Each group has `key` (a day, an hour like `2026-12-09T09`, or a thread key), `active_seconds`, `visits` by quadrant (plus `no_thread`), `glances`, `interruptions`, `switches` (changes of place: a visit somewhere else starting within a minute of the last one ending), `waiting_on_me` (`total_seconds`, `worst_seconds`), `concurrency` (`peak`, `mean`, while at the machine), `longest_span_seconds` and `unexplained_away_seconds` (idle that wasn't a pause, lock or sleep; null by thread). Time is cut to the range; a visit is counted in the group it began in, and not at all if it began before the range.
 
 ### `GET /activity/threads`
 

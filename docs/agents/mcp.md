@@ -44,7 +44,7 @@ When you notice something lasting about their work (a pattern, or a gap between 
 
 ## Activity
 
-`activity_visits`, `activity_metrics` and `activity_threads` say where the owner's attention went: time per thread, interruptions, how long agents waited on them. `activity_visits` also returns `waits`, `away` and `runs` spans: when threads waited on them, when they were away, and when agents ran. Sidenote computes every number; quote it, never add it up yourself. They default to today so far; pass `from` and `to` as days like `2026-12-08` for others.
+`activity_visits`, `activity_metrics` and `activity_threads` say where the owner's attention went: time per thread, interruptions, switches, how long agents waited on them. `activity_visits` also returns `waits`, `away` and `runs` spans: when threads waited on them, when they were away, and when agents ran. Sidenote computes every number; quote it, never add it up yourself. They default to today so far; pass `from` and `to` as days like `2026-12-08` for others.
 
 ## What you can't do
 

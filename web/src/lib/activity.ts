@@ -56,6 +56,8 @@ export interface ApiDayMetrics {
   visits: Record<Quadrant | 'no_thread', number>
   glances: number
   interruptions: number
+  /** Changes of place, counted by the server (metrics.rs, SWITCH_GAP). */
+  switches: number
   waiting_on_me: { total_seconds: number; worst_seconds: number }
   longest_span_seconds: number
 }
@@ -110,7 +112,7 @@ export interface Day {
   threads: string[]
   /** Server metrics for the day, when there are any. */
   metrics: ApiDayMetrics | null
-  /** Changes of place: a visit following another within a minute, somewhere else. */
+  /** Changes of place, from the server's metrics. */
   switches: number
   isToday: boolean
 }
@@ -183,16 +185,6 @@ function toVisits(api: ApiVisit[]): Omit<Visit, 'id'>[] {
   }))
 }
 
-function countSwitches(visits: Visit[]) {
-  let n = 0
-  for (let i = 1; i < visits.length; i++) {
-    const a = visits[i - 1]!
-    const b = visits[i]!
-    if ((a.thread ?? a.surface) !== (b.thread ?? b.surface) && b.start - a.end < 60_000) n++
-  }
-  return n
-}
-
 /** Splits one read into days, my time, keeping only days with something on screen. */
 export function toDays(read: ApiVisits, metrics: ApiDayMetrics[], now = Date.now()): Day[] {
   const today = localDay(new Date(now))
@@ -225,7 +217,7 @@ export function toDays(read: ApiVisits, metrics: ApiDayMetrics[], now = Date.now
       away: inside(read.away),
       threads,
       metrics: metricsByDay.get(date) ?? null,
-      switches: countSwitches(visits),
+      switches: metricsByDay.get(date)?.switches ?? 0,
       isToday: date === today,
     })
   }

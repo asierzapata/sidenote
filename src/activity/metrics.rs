@@ -72,6 +72,9 @@ pub struct Group {
     pub glances: u32,
     /// Triggered switches away from a thread (counted for the thread I left).
     pub interruptions: u32,
+    /// Changes of place: a visit somewhere else (another thread or app) starting within
+    /// `SWITCH_GAP` of the previous one ending. Counted for the visit switched to.
+    pub switches: u32,
     pub waiting_on_me: Waiting,
     pub concurrency: Concurrency,
     /// The longest single visit to one thread.
@@ -90,12 +93,17 @@ pub struct Metrics {
     pub total: Group,
 }
 
+/// A visit that starts this soon after the previous one ends, somewhere else, is a
+/// switch. A longer gap means I stepped away, and coming back isn't switching.
+pub const SWITCH_GAP: Duration = Duration::seconds(60);
+
 #[derive(Default)]
 struct Acc {
     active_ms: i64,
     visits: VisitCounts,
     glances: u32,
     interruptions: u32,
+    switches: u32,
     wait_ms: i64,
     worst_wait_ms: i64,
     /// Concurrency times milliseconds, over the time at the machine.
@@ -176,6 +184,7 @@ impl Acc {
             visits: self.visits,
             glances: self.glances,
             interruptions: self.interruptions,
+            switches: self.switches,
             waiting_on_me: Waiting { total_seconds: (self.wait_ms + 500) / 1000, worst_seconds: (self.worst_wait_ms + 500) / 1000 },
             concurrency: Concurrency {
                 peak: self.peak,
@@ -189,7 +198,8 @@ impl Acc {
 
 fn accumulate(d: &Derived, group_by: GroupBy, tz: Tz) -> BTreeMap<Option<String>, Acc> {
     let mut groups: BTreeMap<Option<String>, Acc> = BTreeMap::new();
-    for v in &d.visits {
+    let place = |v: &super::derive::Visit| v.thread.clone().unwrap_or_else(|| v.surface.app.clone());
+    for (i, v) in d.visits.iter().enumerate() {
         let thread = v.thread.as_deref();
         for (key, start, end) in pieces(group_by, v.start, v.end, thread, tz) {
             let acc = groups.entry(key).or_default();
@@ -215,6 +225,12 @@ fn accumulate(d: &Derived, group_by: GroupBy, tz: Tz) -> BTreeMap<Option<String>
         }
         if v.glance {
             acc.glances += 1;
+        }
+        if let Some(prev) = i.checked_sub(1).map(|p| &d.visits[p])
+            && v.start - prev.end < SWITCH_GAP
+            && place(prev) != place(v)
+        {
+            acc.switches += 1;
         }
         if let Some(left) = &v.interrupted {
             groups.entry(key_at(group_by, v.start, Some(left), tz)).or_default().interruptions += 1;

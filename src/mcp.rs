@@ -366,7 +366,7 @@ fn tools() -> Vec<Value> {
         tool(
             "activity_metrics",
             "Read the owner's attention metrics",
-            "Numbers about where the owner's attention went, per day, hour or thread: active time, visits by quadrant, glances, interruptions, time threads waited on them (total and worst), peak and mean concurrent agents, longest span on one thread, unexplained time away. Derived by Sidenote; quote them, don't recompute them. Defaults to today so far.",
+            "Numbers about where the owner's attention went, per day, hour or thread: active time, visits by quadrant, glances, interruptions, switches (changes of place within a minute), time threads waited on them (total and worst), peak and mean concurrent agents, longest span on one thread, unexplained time away. Derived by Sidenote; quote them, don't recompute them. Defaults to today so far.",
             json!({
                 "from": { "type": "string", "description": "A day like 2026-12-08 (my timezone) or a timestamp. Default: the start of today." },
                 "to": { "type": "string", "description": "A day (the whole day is included) or a timestamp. Default: now." },

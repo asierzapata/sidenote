@@ -255,6 +255,9 @@ async fn the_same_morning_as_numbers() {
     assert_eq!(day["visits"], json!({ "orchestration": 1, "deferral": 1, "self_directed": 2, "polling": 1, "no_thread": 1 }));
     assert_eq!(day["glances"], 1);
     assert_eq!(day["interruptions"], 1);
+    // web to api, api to Slack, Slack to api, api to web; back on api at 09:35 came after 15
+    // minutes away, which isn't switching.
+    assert_eq!(day["switches"], 4);
     // web waited 09:10:00 to 09:14:06. api asked at 09:25:00, but I was idle until 09:35:00 and
     // came to it at 09:35:02: only those 2 s were spent waiting while I was at the Mac.
     assert_eq!(day["waiting_on_me"], json!({ "total_seconds": 246 + 2, "worst_seconds": 246 }));
@@ -272,6 +275,8 @@ async fn the_same_morning_as_numbers() {
     assert_eq!(web["unexplained_away_seconds"], Value::Null);
     let api = &by_thread["groups"][0];
     assert_eq!(api["interruptions"], 1, "the thread I was pulled off");
+    assert_eq!(api["switches"], 2, "counted for where I switched to: 09:03 and 09:14");
+    assert_eq!((web["switches"].clone(), by_thread["groups"][2]["switches"].clone()), (json!(1), json!(1)));
 }
 
 #[tokio::test]
@@ -290,6 +295,7 @@ async fn a_range_inside_the_morning_cuts_visits_but_keeps_what_they_earned() {
     assert_eq!(total["active_seconds"], 60 + 6 + 174);
     assert_eq!(total["visits"], json!({ "orchestration": 1, "deferral": 0, "self_directed": 0, "polling": 1, "no_thread": 0 }), "the Slack visit began before the range");
     assert_eq!(total["interruptions"], 0);
+    assert_eq!(total["switches"], 2, "to api and to web; the switch to Slack was before the range");
     assert_eq!(total["waiting_on_me"]["total_seconds"], 60 + 6, "web had been waiting since 09:10, and I came at 09:14:06");
 }
 
@@ -843,4 +849,24 @@ async fn the_thread_filter_narrows_waits_and_runs_but_not_time_away() {
     assert_eq!(spans(&r["away"], "presence"), ["idle 09:05:00-09:10:00"]);
     let all = h.get("/activity/visits?from=2026-12-09&to=2026-12-09T09:30:00Z").await;
     assert_eq!(all["runs"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn coming_back_to_the_same_place_or_after_a_minute_away_is_not_a_switch() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("10:00:00", WEB)
+            .presence("10:05:00", "idle")
+            .presence("10:05:20", "active")
+            .focus("10:05:21", WEB) // the same thread after 21 s away
+            .presence("10:10:00", "idle")
+            .presence("10:12:00", "active")
+            .focus("10:12:00", API) // somewhere else, but after two minutes away
+            .slack("10:15:00") // and straight on to Slack
+            .presence("10:16:00", "paused"),
+    )
+    .await;
+    let m = h.get("/activity/metrics?from=2026-12-09&to=2026-12-09&group_by=day").await;
+    assert_eq!(m["groups"][0]["switches"], 1, "only api to Slack");
 }
