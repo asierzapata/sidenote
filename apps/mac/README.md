@@ -92,3 +92,7 @@ Without Accessibility or a match it falls back to the most recently changed sess
 `gh stack` keeps its catalog in `<git-common-dir>/gh-stack` (JSON, shared by all worktrees). It has
 no stack name, so the thread's stack name is the bottom branch of the stack containing the current
 branch. A branch outside any stack uses the branch name.
+
+## Signing
+
+`scripts/build-app.sh` signs with the `Sidenote Activity Dev` identity from the login keychain when it exists (a local self-signed code-signing certificate), so the Accessibility grant survives rebuilds. Without it the build falls back to ad-hoc signing, and every rebuild needs the grant again. Set `SIDENOTE_SIGN_IDENTITY` to use another identity, such as a Developer ID once there's a paid account.

@@ -37,8 +37,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Ad-hoc signature (no paid developer account yet). Sign the helper first, then the bundle.
-codesign --force --sign - --identifier "$BUNDLE_ID.cli" "$APP/Contents/MacOS/sidenote-activity"
-codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
+# A stable identity keeps macOS permission grants (Accessibility) across rebuilds; ad-hoc
+# signatures change every build. Override with SIDENOTE_SIGN_IDENTITY, falls back to ad-hoc.
+IDENTITY="${SIDENOTE_SIGN_IDENTITY:-Sidenote Activity Dev}"
+security find-certificate -c "$IDENTITY" >/dev/null 2>&1 || IDENTITY="-"
+codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID.cli" "$APP/Contents/MacOS/sidenote-activity"
+codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 
 echo
