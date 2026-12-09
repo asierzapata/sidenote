@@ -2,7 +2,7 @@
 //! refetch it instead of waiting for focus.
 //!
 //! The stream carries no data, only which parts of the space changed (`entries`, `agents`,
-//! `context`, `labels`, `settings`, `push`) and, when one entry changed, its id. Every
+//! `context`, `labels`, `settings`, `push`, `activity`) and, when one entry changed, its id. Every
 //! successful write through the API publishes, and so does the scheduler when a snooze
 //! ends, an urgent push goes out or a quiet agent is flagged or comes back. A tab sends its
 //! own id with each write (`X-Sidenote-Client`) and the stream echoes it as `origin`, so the
@@ -42,6 +42,7 @@ pub enum Topic {
     Labels,
     Settings,
     Push,
+    Activity,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -142,6 +143,7 @@ fn topics_for(path: &str) -> Option<(Vec<Topic>, Option<i64>)> {
         "context" | "observations" => vec![Topic::Context],
         "settings" => vec![Topic::Settings],
         "push" => vec![Topic::Push],
+        "activity" => vec![Topic::Activity],
         _ => return None,
     };
     Some((topics, None))
@@ -175,6 +177,7 @@ mod tests {
         assert_eq!(topics_for("/events/4/revert"), Some((vec![Topic::Entries], None)));
         assert_eq!(topics_for("/observations/3/verdict"), Some((vec![Topic::Context], None)));
         assert_eq!(topics_for("/labels/2/merge"), Some((vec![Topic::Labels], None)));
+        assert_eq!(topics_for("/activity/events"), Some((vec![Topic::Activity], None)));
         assert_eq!(topics_for("/nope"), None);
     }
 

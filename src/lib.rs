@@ -1,4 +1,5 @@
 pub mod admin;
+mod activity;
 mod agents;
 mod api;
 mod auth;

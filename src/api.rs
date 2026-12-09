@@ -62,6 +62,10 @@ pub fn router() -> Router<AppState> {
         .route("/observations", get(list_observations).post(post_observation))
         .route("/observations/{id}", axum::routing::delete(withdraw_observation))
         .route("/observations/{id}/verdict", post(observation_verdict))
+        .route("/activity/events", post(post_activity_events))
+        .route("/activity/visits", get(activity_visits))
+        .route("/activity/metrics", get(activity_metrics))
+        .route("/activity/threads", get(activity_threads))
         .route("/oauth/request", get(crate::oauth::request))
         .route("/oauth/approve", post(crate::oauth::approve))
         .route("/push/vapid-key", get(vapid_key))
@@ -943,6 +947,58 @@ async fn observation_verdict(
         })
         .await?;
     Ok(Json(observation))
+}
+
+// ---------------------------------------------------------------------------------------
+// Activity
+// ---------------------------------------------------------------------------------------
+
+/// The Mac app, as an ordinary agent, sends its activity events here.
+async fn post_activity_events(caller: Caller, Body(batch): Body<crate::activity::Batch>) -> Result<axum::response::Response, ApiError> {
+    let Actor::Agent(agent_id) = caller.actor else {
+        return Err(ApiError::Forbidden);
+    };
+    let ingested = caller.call(move |conn, _, now| crate::activity::ingest(conn, now, agent_id, batch)).await?;
+    let mut res = Json(&ingested).into_response();
+    if ingested.accepted == 0 {
+        res.extensions_mut().insert(crate::live::Unchanged);
+    }
+    Ok(res)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityVisitsQuery {
+    from: Option<String>,
+    to: Option<String>,
+    thread: Option<String>,
+}
+
+async fn activity_visits(caller: Caller, Query(q): Query<ActivityVisitsQuery>) -> Result<Json<crate::activity::Visits>, ApiError> {
+    let visits = caller
+        .call(move |conn, _, now| crate::activity::visits(conn, now, q.from.as_deref(), q.to.as_deref(), q.thread.as_deref()))
+        .await?;
+    Ok(Json(visits))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityMetricsQuery {
+    from: Option<String>,
+    to: Option<String>,
+    group_by: Option<String>,
+}
+
+async fn activity_metrics(caller: Caller, Query(q): Query<ActivityMetricsQuery>) -> Result<Json<crate::activity::metrics::Metrics>, ApiError> {
+    let metrics = caller
+        .call(move |conn, _, now| crate::activity::metrics(conn, now, q.from.as_deref(), q.to.as_deref(), q.group_by.as_deref()))
+        .await?;
+    Ok(Json(metrics))
+}
+
+async fn activity_threads(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+    let threads = caller.call(|conn, _, _| crate::activity::threads(conn)).await?;
+    Ok(Json(json!({ "threads": threads })))
 }
 
 // ---------------------------------------------------------------------------------------

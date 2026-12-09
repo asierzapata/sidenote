@@ -355,3 +355,47 @@ async fn confidential_clients_must_send_their_secret() {
     let r = h.send(req).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.json);
 }
+
+#[tokio::test]
+async fn a_chat_agent_reads_activity_through_tools_and_cant_write_it() {
+    let h = H::new();
+    let token = |name: &'static str| {
+        let h = &h;
+        async move {
+            let r = h.json(Method::POST, "/api/v1/agents", Some(&h.owner), Some(json!({ "name": name }))).await;
+            r.json["token"].as_str().unwrap().to_string()
+        }
+    };
+    let mac = token("time-tracker").await;
+    let chat = token("daily-brief").await;
+    let thread = "web/web-search@stack:search-v2";
+    let sent = h
+        .json(
+            Method::POST,
+            "/api/v1/activity/events",
+            Some(&mac),
+            Some(json!({
+                "threads": [{ "key": thread, "repo": "web", "worktree": "web-search", "branch": "b-3", "stack": "search-v2" }],
+                "events": [
+                    { "id": "01JF3Z8Q4M9X2V7K5N6P8R0001", "at": "2026-12-07T08:00:00.000Z", "kind": "focus", "thread": thread,
+                      "surface": { "app": "com.rex.app", "category": "terminal", "ref": null } },
+                    { "id": "01JF3Z8Q4M9X2V7K5N6P8R0002", "at": "2026-12-07T08:30:00.000Z", "kind": "presence", "state": "locked" }
+                ]
+            })),
+        )
+        .await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.json);
+
+    let visits: Value = serde_json::from_str(&h.tool(&chat, "activity_visits", json!({ "from": "2026-12-07", "thread": thread, "stray": 1 })).await).unwrap();
+    assert_eq!(visits["visits"][0]["seconds"], 1800);
+    assert_eq!(visits["visits"][0]["quadrant"], "polling");
+    let metrics: Value = serde_json::from_str(&h.tool(&chat, "activity_metrics", json!({ "from": "2026-12-07", "to": "2026-12-07", "group_by": "thread" })).await).unwrap();
+    assert_eq!(metrics["groups"][0]["key"], thread);
+    assert_eq!(metrics["groups"][0]["active_seconds"], 1800);
+    let threads: Value = serde_json::from_str(&h.tool(&chat, "activity_threads", json!({})).await).unwrap();
+    assert_eq!(threads["threads"][0]["stack"], "search-v2");
+
+    // There's no tool to write activity; the REST route is the Mac app's.
+    let r = h.rpc(&chat, "tools/call", json!({ "name": "activity_events", "arguments": {} })).await;
+    assert_eq!(r.json["error"]["code"], -32602);
+}

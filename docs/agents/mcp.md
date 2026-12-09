@@ -42,6 +42,10 @@ The owner is in this chat, so you rarely need it. Set `attention` only when they
 
 When you notice something lasting about their work (a pattern, or a gap between their context and what you see), `post_observation` instead of an entry. Observations never reach their feed; they sit beside the context for the owner to confirm, correct or dismiss. Read the verdicts in `read_context` first and never assert again what they corrected or dismissed.
 
+## Activity
+
+`activity_visits`, `activity_metrics` and `activity_threads` say where the owner's attention went: time per thread, interruptions, how long agents waited on them. Sidenote computes every number; quote it, never add it up yourself. They default to today so far; pass `from` and `to` as days like `2026-12-08` for others.
+
 ## What you can't do
 
 Dismiss, snooze, delete, margin notes and the context itself are the owner's. If they ask for one of these, tell them to do it in Sidenote. Never put secrets, keys or tokens in an entry.

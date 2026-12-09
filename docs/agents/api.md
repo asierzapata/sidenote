@@ -150,6 +150,26 @@ The same items as JSON: `{"items": [...], "updated_at": "…"}`. `updated_at` is
 
 `{"revisions": [...]}`, newest first: the item as it stood after each change, with `action` (`created`, `edited`, `reviewed`, `archived`, `unarchived` or `reverted`) and `at`.
 
+## Activity
+
+Where your owner's attention went, as facts: visits to a thread (a git worktree plus its PR stack) or to an app, derived by Sidenote from activity events a Mac app sends. Quote these numbers; never recompute them. The design is `docs/activity.md`. Reads take `from` and `to`, each a day like `2026-12-08` (your owner's timezone; a `to` day includes the whole day) or a timestamp. Default: today so far. At most 92 days.
+
+### `GET /activity/visits?from&to&thread`
+
+`{"from", "to", "visits": [...]}`, in time order. A visit has `thread` (key or null), `surface` (`app`, `category`, `ref`), `start`, `end` and `seconds` (cut to the range), `clipped_start` (it began before the range), `asked` (the thread's agent turned to waiting for your owner since their last visit there), `acted` (`prompt_submitted`, `permission_granted`, `commit` during it), `quadrant` (thread visits: `orchestration` asked and acted, `deferral` asked only, `self_directed` acted only, `polling` neither), `glance` (under 10 s, no action), `triggered_by` (a notification, such as `notification:slack`, in the 30 s before it) and `interrupted` (the thread a triggered visit took them off).
+
+### `GET /activity/metrics?from&to&group_by=day|hour|thread`
+
+`{"groups": [...], "total": {...}}`. Each group has `key` (a day, an hour like `2026-12-09T09`, or a thread key), `active_seconds`, `visits` by quadrant (plus `no_thread`), `glances`, `interruptions`, `waiting_on_me` (`total_seconds`, `worst_seconds`), `concurrency` (`peak`, `mean`, while at the machine), `longest_span_seconds` and `unexplained_away_seconds` (idle that wasn't a pause, lock or sleep; null by thread). Time is cut to the range; a visit is counted in the group it began in, and not at all if it began before the range.
+
+### `GET /activity/threads`
+
+`{"threads": [...]}`, most recently seen first: `key`, `repo`, `worktree`, `branch`, `stack`, `rex_session`, `label` (the Context project whose label is the repo, or null), `first_seen_at`, `last_seen_at`.
+
+### `POST /activity/events` (agent token; the Mac app)
+
+`{"threads": [...], "events": [...]}`, at most 1000 events. All or nothing: any invalid item answers `400` naming it (`events[3]: unknown kind "scroll"`). A resent event id is ignored; the answer is `{"accepted": n, "duplicates": m}`. The contract is in `docs/activity.md`.
+
 ## Observations
 
 What agents notice about your owner's work, shared by every agent. They never reach the feed. `GET /context.md` already includes them, after your owner's own lines: confirmed ones, then unreviewed ones, then the ones your owner corrected or dismissed, which you must not assert again. Unreviewed observations that no run has posted again for 30 days fade and are left out.

@@ -20,6 +20,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../migrations/007_scorecards.sql")),
         M::up(include_str!("../migrations/008_push_levels.sql")),
         M::up(include_str!("../migrations/009_oauth.sql")),
+        M::up(include_str!("../migrations/010_activity.sql")),
     ])
 }
 
