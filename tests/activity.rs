@@ -870,3 +870,31 @@ async fn coming_back_to_the_same_place_or_after_a_minute_away_is_not_a_switch() 
     let m = h.get("/activity/metrics?from=2026-12-09&to=2026-12-09&group_by=day").await;
     assert_eq!(m["groups"][0]["switches"], 1, "only api to Slack");
 }
+
+#[tokio::test]
+async fn passing_through_a_place_for_under_two_seconds_is_not_a_visit_or_a_switch() {
+    let h = H::new().await;
+    h.send(
+        &Feed::new()
+            .focus("09:00:00", WEB)
+            .slack("09:05:00") // a wrong shortcut: 1 s in Slack and back
+            .focus("09:05:01", WEB)
+            .slack("09:10:00") // passing through Slack's space on the way to api
+            .focus("09:10:01", API)
+            .focus("09:12:00", WEB) // 1 s on web, but I commit: a visit
+            .action("09:12:00", WEB, "commit")
+            .focus("09:12:01", API),
+    )
+    .await;
+    let visits = h.visits("from=2026-12-09&to=2026-12-09T09:15:00Z").await;
+    assert_eq!(
+        rows(&visits),
+        ["web 09:00:00 601s polling", "api 09:10:01 119s polling", "web 09:12:00 1s self_directed", "api 09:12:01 179s polling"]
+    );
+    let m = h.get("/activity/metrics?from=2026-12-09&to=2026-12-09T09:15:00Z").await;
+    assert_eq!(m["total"]["switches"], 3, "web to api, api to web, web to api; Slack was never a stop");
+    assert_eq!(m["total"]["glances"], 0);
+
+    let now = h.visits("from=2026-12-09&to=2026-12-09T09:12:02Z").await;
+    assert_eq!(rows(&now).last().unwrap(), "api 09:12:01 1s polling glance", "the visit still going may only have just begun");
+}

@@ -80,7 +80,7 @@ Rules:
 One pure function: activity events for a time range (plus the latest state before the range) → visits. In order:
 
 1. **Attention timeline.** A `focus` sets what has the screen. A `presence` other than `active` ends the current visit. Attention resumes only at the next `focus` (the Mac sends one on wake, unlock and unpause).
-2. **Visits.** Consecutive focus spans with the same identity merge. Identity is the thread when present, otherwise `app` + `ref`.
+2. **Visits.** Consecutive focus spans with the same identity merge. Identity is the thread when present, otherwise `app` + `ref`. A visit under 2 s with no action is **transit** (`TRANSIT_BELOW`): the screen passed through on the way somewhere else, as when switching spaces past an app or pressing the wrong space shortcut. It isn't a visit: its time goes to the visit before, which joins the next one when that's the same place. The visit still going at the end of the read stays, since it may only have just begun.
 3. **Asked** for thread visits, as defined above, from `agent_state` per session. Sessions that are stale are ended first (`STALE_AFTER`, in the rules module with the other constants).
 4. **Acted**: any `action` on the visit's thread between its start and end.
 5. **Triggered**: the most recent `trigger` in the 30 s before the start whose source matches the destination (`notification:claude` → a thread or `claude.ai`, `notification:slack` → the Slack app or category `comms`, and so on).

@@ -17,6 +17,10 @@ use super::{ActionKind, AgentState, Category, Event, Notification, Presence, Ref
 
 /// A `trigger` this close before a visit starts, matching where it went, explains the visit.
 pub const TRIGGER_WINDOW: Duration = Duration::seconds(30);
+/// A visit shorter than this with no action is transit: the screen passed through on the way
+/// somewhere else (a space hop, a wrong shortcut). It isn't a visit; its time goes to the one
+/// before, which joins the one after when that's the same place.
+pub const TRANSIT_BELOW: Duration = Duration::seconds(2);
 /// A visit shorter than this with no action is a glance.
 pub const GLANCE_BELOW: Duration = Duration::seconds(10);
 /// How far before a range to read events, to know the state the range starts in. An agent
@@ -388,6 +392,40 @@ fn present_only(wait: &Wait, away: &[Away]) -> Vec<Wait> {
 
 /// Visits, waits, runs, time away and concurrency for `range`, from events sorted by `(at, id)`.
 /// A visit still going when the events end runs to the range's end.
+/// 4. The kinds of action taken on the visit's thread during it, in the order they first happened.
+fn acted_in(v: &Raw, actions: &[(&Event, ActionKind)]) -> Vec<ActionKind> {
+    let mut acted: Vec<ActionKind> = Vec::new();
+    if let Some(thread) = &v.thread {
+        for (e, kind) in actions {
+            if e.thread.as_ref() == Some(thread) && v.start <= e.at && e.at <= v.end && !acted.contains(kind) {
+                acted.push(*kind);
+            }
+        }
+    }
+    acted
+}
+
+/// 2b. Drops transit (`TRANSIT_BELOW`). Its time goes to the visit right before it, and that
+/// visit joins the next one when it's the same place, so A, a blip, A is one visit. The visit
+/// still going at `end` stays: it may only have just begun.
+fn settle(raw: Vec<Raw>, actions: &[(&Event, ActionKind)], end: DateTime<Utc>) -> Vec<Raw> {
+    let mut out: Vec<Raw> = Vec::with_capacity(raw.len());
+    for v in raw {
+        let transit = v.end - v.start < TRANSIT_BELOW && v.end < end && acted_in(&v, actions).is_empty();
+        let prev = out.last_mut().filter(|p| p.end == v.start);
+        match prev {
+            Some(p) if transit => p.end = v.end,
+            Some(p) if p.identity == v.identity => {
+                p.end = v.end;
+                p.asked |= v.asked;
+            }
+            _ if transit => {}
+            _ => out.push(v),
+        }
+    }
+    out
+}
+
 pub fn derive(events: &[Event], range: &Range) -> Derived {
     debug_assert!(events.windows(2).all(|w| (w[0].at, &w[0].id) <= (w[1].at, &w[1].id)), "events must be sorted");
     let mut fold = Fold::default();
@@ -416,16 +454,11 @@ pub fn derive(events: &[Event], range: &Range) -> Derived {
     let triggers: Vec<(DateTime<Utc>, Notification)> =
         events.iter().filter_map(|e| if let Signal::Trigger(n) = e.signal { Some((e.at, n)) } else { None }).collect();
 
+    let raw = settle(raw, &actions, end);
+
     let mut visits: Vec<Visit> = Vec::new();
     for (i, v) in raw.iter().enumerate() {
-        let mut acted: Vec<ActionKind> = Vec::new();
-        if let Some(thread) = &v.thread {
-            for (e, kind) in &actions {
-                if e.thread.as_ref() == Some(thread) && v.start <= e.at && e.at <= v.end && !acted.contains(kind) {
-                    acted.push(*kind);
-                }
-            }
-        }
+        let acted = acted_in(v, &actions);
         let after = triggers.partition_point(|(at, _)| *at <= v.start);
         let triggered_by = triggers[..after]
             .iter()
