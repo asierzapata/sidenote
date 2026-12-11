@@ -323,11 +323,6 @@ impl Test for ContextTest {
                 if st == 0 {
                     return Ok(());
                 }
-                if st == 400 && after["error"]["message"].as_str().is_some_and(|m| m.starts_with("there's no agent")) {
-                    // PATCH re-validates the whole item, so a preference for an agent revoked
-                    // since can't be edited, archived or confirmed any more.
-                    return Err(Failure::known_bug("patch-preference-of-revoked-agent"));
-                }
                 if !ok {
                     // A valid patch to an item that exists is accepted.
                     return fail("patch-accepted", format!("{st}: {after} for {} on {}", r["body"], r["before"]));
@@ -480,9 +475,9 @@ impl Test for ContextTest {
                 let reverdicted = obs["observations"].as_array().into_iter().flatten()
                     .any(|o| o["adopted_item_id"] == item["id"] && o["verdict"] != json!("adopted"));
                 if reverdicted {
-                    // Changing the verdict on an adopted observation keeps it linked to its copy
-                    // but shows the claim again, so archiving my line doesn't take it away.
-                    return Err(Failure::known_bug("adopted-observation-reverdicted"));
+                    // Undoing an adoption is designed to keep my line ("Back to unreviewed.
+                    // Your line stays"), and the observation shows again with its own words.
+                    continue;
                 }
             }
             if hidden && shown {

@@ -1942,3 +1942,159 @@ async fn the_owner_gets_an_event_stream_that_starts_ready_and_carries_changes() 
     let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap();
     assert!(end.is_none(), "closing ends the stream");
 }
+
+// ---------------------------------------------------------------------------------------
+// Found by the tear models in tests/tear
+// ---------------------------------------------------------------------------------------
+
+/// The latest event of `action` on an entry.
+async fn event_of(h: &Harness, entry: i64, action: &str) -> i64 {
+    let events = h.events(entry).await;
+    events.iter().rev().find(|e| e["action"] == action).unwrap_or_else(|| panic!("no {action} event")).get("id").unwrap().as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn reverting_a_snooze_after_a_dismiss_keeps_the_dismiss() {
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+    let (_, entry) = h.post(&agent, json!({ "kind": "report", "title": "latency", "attention": "normal" })).await;
+    let id = id(&entry);
+    h.ok(Method::POST, &format!("/entries/{id}/snooze"), &h.owner, Some(json!({ "until": "2026-12-03T09:30:00Z" }))).await;
+    h.ok(Method::POST, &format!("/entries/{id}/dismiss"), &h.owner, None).await;
+
+    let snoozed = event_of(&h, id, "snoozed").await;
+    let reverted = h.ok(Method::POST, &format!("/events/{snoozed}/revert"), &h.owner, None).await;
+    assert_eq!(reverted["asking"], false, "the later dismiss stands: {reverted}");
+    assert!(reverted["dismissed_at"].is_string() && reverted["snoozed_until"].is_null(), "{reverted}");
+}
+
+#[tokio::test]
+async fn reverting_a_dismiss_after_a_snooze_brings_neither_back_wrongly() {
+    // The snooze replaced the dismiss without changing the quiet level, so the snooze event
+    // never recorded it; reverting that event must still leave a consistent entry.
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+    let (_, entry) = h.post(&agent, json!({ "kind": "report", "key": "k", "title": "latency", "attention": "normal" })).await;
+    let id = id(&entry);
+    h.ok(Method::POST, &format!("/entries/{id}/dismiss"), &h.owner, None).await;
+    h.ok(Method::POST, &format!("/entries/{id}/snooze"), &h.owner, Some(json!({ "until": "2026-12-03T09:30:00Z" }))).await;
+    h.post(&agent, json!({ "kind": "report", "key": "k", "title": "latency", "attention": "urgent" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{id}"), &agent, Some(json!({ "attention": "none" }))).await;
+
+    let snoozed = event_of(&h, id, "snoozed").await;
+    let reverted = h.ok(Method::POST, &format!("/events/{snoozed}/revert"), &h.owner, None).await;
+    assert!(reverted["dismissed_at"].is_string(), "the snooze is undone, so the dismiss it replaced is back: {reverted}");
+}
+
+#[tokio::test]
+async fn dismissing_after_reverting_to_an_ended_snooze_stays_dismissed() {
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+    let (_, entry) = h.post(&agent, json!({ "kind": "report", "title": "latency" })).await;
+    let id = id(&entry);
+    h.ok(Method::POST, &format!("/entries/{id}/snooze"), &h.owner, Some(json!({ "until": "2026-12-03T09:30:00Z" }))).await;
+    h.ok(Method::POST, &format!("/entries/{id}/snooze"), &h.owner, Some(json!({ "until": "2026-12-04T11:00:00Z" }))).await;
+    h.advance(60);
+    h.ok(Method::POST, &format!("/entries/{id}/dismiss"), &h.owner, None).await;
+
+    // Revert the second snooze: it brings back a snooze that ended an hour ago.
+    let events = h.events(id).await;
+    let second = events.iter().filter(|e| e["action"] == "snoozed").nth(1).unwrap()["id"].as_i64().unwrap();
+    h.ok(Method::POST, &format!("/events/{second}/revert"), &h.owner, None).await;
+
+    let dismissed = h.ok(Method::POST, &format!("/entries/{id}/dismiss"), &h.owner, None).await;
+    assert_eq!(dismissed["asking"], false, "{dismissed}");
+    assert_eq!(h.get(id).await["asking"], false);
+}
+
+#[tokio::test]
+async fn an_urgent_task_pushes_again_on_its_due_morning() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/phone").await;
+    let agent = h.agent("brief").await;
+    let (_, task) = h.post(&agent, json!({ "kind": "task", "title": "renew cert", "attention": "urgent", "due_on": "2026-12-04" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 1, "filed urgent");
+    h.push.take();
+
+    h.advance(24 * 60); // 2026-12-04 09:00, past the 08:00 morning
+    assert_eq!(h.get(id(&task)).await["surfaced_at"], "2026-12-04T08:00:00.000Z");
+    assert_eq!(h.tick().await.pushes_sent, 1, "surfaced on its due morning");
+    assert_eq!(h.tick().await.pushes_sent, 0, "once");
+}
+
+#[tokio::test]
+async fn an_urgent_task_dismissed_before_its_due_day_pushes_on_the_morning() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/phone").await;
+    let (_, task) = h.post(&h.owner, json!({ "kind": "task", "title": "renew cert", "attention": "urgent", "due_on": "2026-12-04" })).await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&task)), &h.owner, None).await;
+    h.tick().await;
+    h.push.take();
+
+    h.advance(24 * 60);
+    assert_eq!(h.get(id(&task)).await["asking"], true);
+    assert_eq!(h.tick().await.pushes_sent, 1);
+}
+
+#[tokio::test]
+async fn a_due_date_alone_doesnt_push_a_task_filed_without_a_level() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/phone").await;
+    let sub = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await["subscriptions"][0]["id"].as_i64().unwrap();
+    h.ok(Method::PATCH, &format!("/push/subscriptions/{sub}"), &h.owner, Some(json!({ "level": "all" }))).await;
+    let agent = h.agent("brief").await;
+    h.post(&agent, json!({ "kind": "task", "title": "renew cert", "due_on": "2026-12-04" })).await;
+    h.advance(24 * 60);
+    assert_eq!(h.tick().await.pushes_sent, 0, "it asks on Home, but a due date doesn't page me");
+}
+
+#[tokio::test]
+async fn refused_settings_change_nothing() {
+    let h = Harness::new();
+    let (status, _) = h
+        .call(Method::PATCH, "/settings", Some(&h.owner), Some(json!({ "timezone": "Europe/Madrid", "morning_hour": 20 })))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
+    assert_eq!((me["timezone"].as_str(), me["morning_hour"].as_u64()), (Some("UTC"), Some(8)), "{me}");
+
+    let (status, _) = h.call(Method::PATCH, "/settings", Some(&h.owner), Some(json!({ "timezone": "Europe/Madrid", "morning_hour": 7 }))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
+    assert_eq!((me["timezone"].as_str(), me["morning_hour"].as_u64()), (Some("Europe/Madrid"), Some(7)));
+}
+
+#[tokio::test]
+async fn capture_keeps_to_the_label_cap_of_a_post() {
+    let h = Harness::new();
+    let tags: String = (1..=21).map(|i| format!(" #l{i}")).collect();
+    let (status, body) = h.call(Method::POST, "/capture", Some(&h.owner), Some(json!({ "text": format!("too many{tags}") }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let tags: String = (1..=20).map(|i| format!(" #l{i}")).collect();
+    let (status, body) = h.call(Method::POST, "/capture", Some(&h.owner), Some(json!({ "text": format!("just right{tags}") }))).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["labels"].as_array().unwrap().len(), 20);
+}
+
+#[tokio::test]
+async fn a_preference_for_a_revoked_agent_can_still_be_edited() {
+    let h = Harness::new();
+    h.agent("brief").await;
+    let agents = h.ok(Method::GET, "/agents", &h.owner, None).await;
+    let brief = agents["agents"][0]["id"].as_i64().unwrap();
+    let item = h.context_item(json!({ "section": "preference", "title": "Short briefs", "agent_id": brief })).await;
+    let (status, _) = h.call(Method::DELETE, &format!("/agents/{brief}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let path = format!("/context/items/{}", item["id"]);
+    for patch in [json!({ "title": "Shorter briefs" }), json!({ "reviewed": true }), json!({ "position": 3.0 }), json!({ "archived": true })] {
+        let (status, body) = h.call(Method::PATCH, &path, Some(&h.owner), Some(patch.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{patch}: {body}");
+    }
+    // Pointing it at a revoked agent anew is still refused.
+    let other = h.context_item(json!({ "section": "preference", "title": "General" })).await;
+    let (status, _) = h
+        .call(Method::PATCH, &format!("/context/items/{}", other["id"]), Some(&h.owner), Some(json!({ "agent_id": brief })))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

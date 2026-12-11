@@ -203,7 +203,10 @@ impl State {
     /// Applied on every read and before every write, so nothing waits for a scheduler.
     fn settle_snooze(&mut self, now: &str) {
         if let Some(until) = self.snoozed_until.take_if(|until| until.as_str() <= now) {
-            self.quiet_level = None;
+            // Still dismissed: it stays quiet at the level it was dismissed at.
+            if self.dismissed_at.is_none() {
+                self.quiet_level = None;
+            }
             if until > self.surfaced_at {
                 self.surfaced_at = until;
             }
@@ -863,6 +866,7 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
     let last_event: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM entry_events", [], |row| row.get(0))?;
     let before: Map<String, Value> = serde_json::from_str(before.as_deref().unwrap_or("{}"))
         .map_err(|e| ApiError::Internal(e.into()))?;
+    let brings_back_snooze = before.get("snoozed_until").is_some_and(|v| !v.is_null());
     write(&tx, entry_id, Writer::Owner, now, false, Some(Action::Reverted), |old| {
         let Value::Object(mut fields) = serde_json::to_value(old).expect("State serializes") else {
             unreachable!("State is a struct")
@@ -874,12 +878,32 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
         }
         let reverted: State =
             serde_json::from_value(Value::Object(fields)).map_err(|e| ApiError::Internal(e.into()))?;
-        Ok(State {
+        let mut s = State {
             read_at: old.read_at.clone(),
             surfaced_at: old.surfaced_at.clone(),
             changes_seen_at: old.changes_seen_at.clone(),
             ..reverted
-        })
+        };
+        // The event wrote only the quiet fields it changed, so put them back as one
+        // consistent set: a snooze that has ended is no snooze, an entry is dismissed or
+        // snoozed but not both (the one this revert brings back wins), and it remembers the
+        // level it was quieted at exactly while it is quiet.
+        if s.snoozed_until.as_deref().is_some_and(|until| until <= now) {
+            s.snoozed_until = None;
+        }
+        if s.dismissed_at.is_some() && s.snoozed_until.is_some() {
+            if brings_back_snooze {
+                s.dismissed_at = None;
+            } else {
+                s.snoozed_until = None;
+            }
+        }
+        s.quiet_level = if s.quieted() {
+            s.quiet_level.or(old.quiet_level).or(Some(s.level().max(Level::Normal)))
+        } else {
+            None
+        };
+        Ok(s)
     })?;
     tx.execute(
         "UPDATE entry_events SET reverts_event_id = ?1 WHERE id > ?2 AND entry_id = ?3 AND action = 'reverted'",
@@ -1265,57 +1289,66 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 // Scheduler work: settling snoozes, claiming urgent pushes, and quiet-agent alerts
 // ---------------------------------------------------------------------------------------
 
-/// Settles ended snoozes and atomically claims every urgent asking entry whose current
-/// surfacing hasn't been pushed yet. Claiming before HTTP delivery guarantees at-most-once
-/// pushes across concurrent wakeups and restarts.
-/// Settles ended snoozes, then claims the urgent pushes now due. Returns how many snoozes
-/// ended and the pushes to send.
+/// Settles ended snoozes, then atomically claims every entry whose current surfacing is due
+/// a push and hasn't had one. Claiming before HTTP delivery guarantees at-most-once pushes
+/// across concurrent wakeups and restarts. Returns how many snoozes ended and the pushes.
+///
+/// Whether an entry asks, and when it surfaced, are worked out exactly as the API shows
+/// them, so a due morning surfaces a task here as it does on Home.
 pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<PushPayload>), ApiError> {
     let tx = immediate(conn)?;
     let settled = tx.execute(
         "UPDATE entries
          SET surfaced_at = CASE WHEN snoozed_until > surfaced_at THEN snoozed_until ELSE surfaced_at END,
              snoozed_until = NULL,
-             quiet_level = NULL
+             quiet_level = CASE WHEN dismissed_at IS NULL THEN NULL ELSE quiet_level END
          WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1",
         params![now],
     )?;
 
-    // Urgent entries push whoever wrote them. A normal entry pushes only when an agent filed
-    // it: capturing my own task shouldn't ping my phone. Which devices get it is decided at
-    // send time, so a surfacing is claimed once whatever the devices are set to.
-    type Due = (i64, String, String, String, Option<String>, String, bool);
-    let due: Vec<Due> = {
+    // A loose filter in SQL: anything with a level that could be asking. The rules are
+    // State::asking and the due date, applied by `view`.
+    let candidates: Vec<(i64, Option<String>)> = {
         let mut stmt = tx.prepare(
-            "SELECT e.id, e.title, e.body, e.author_kind, a.name, e.surfaced_at,
-                    (e.attention = 'urgent' OR e.owner_attention = 'urgent') AS urgent
-             FROM entries e
-             LEFT JOIN agents a ON a.id = e.agent_id
-             WHERE e.deleted_at IS NULL
-               AND e.parent_id IS NULL
-               AND e.done_at IS NULL
-               AND e.dismissed_at IS NULL
-               AND e.snoozed_until IS NULL
-               AND (e.attention = 'urgent' OR e.owner_attention = 'urgent'
-                    OR (e.author_kind = 'agent' AND (e.attention = 'normal' OR e.owner_attention = 'normal')))
-               AND (e.pushed_surfaced_at IS NULL OR e.pushed_surfaced_at < e.surfaced_at)
-             ORDER BY e.surfaced_at, e.id",
+            "SELECT id, pushed_surfaced_at FROM entries
+             WHERE deleted_at IS NULL AND parent_id IS NULL AND done_at IS NULL
+               AND (attention != 'none' OR owner_attention != 'none')",
         )?;
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
-        })?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect::<Result<_, _>>()?
     };
+    let clock = settings::clock(&tx)?;
+    let mut due = Vec::new();
+    for (id, pushed) in candidates {
+        let entry = load(&tx, id)?.view(now, clock);
+        // Urgent entries push whoever wrote them. A normal entry pushes only when an agent
+        // filed it: capturing my own task shouldn't ping my phone. A due date makes a task
+        // ask, but doesn't raise the level it pushes at.
+        let level = entry.agent_attention.max(entry.owner_attention);
+        let by_agent = matches!(entry.author, Author::Agent { .. });
+        let pushes = level == Level::Urgent || (by_agent && level == Level::Normal);
+        if entry.asking && pushes && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str()) {
+            due.push((entry, level));
+        }
+    }
+    due.sort_by(|a, b| a.0.surfaced_at.cmp(&b.0.surfaced_at).then(a.0.id.cmp(&b.0.id)));
 
+    // Which devices get each push is decided at send time, so a surfacing is claimed once
+    // whatever the devices are set to.
     let mut payloads = Vec::with_capacity(due.len());
-    for (id, title, body, author_kind, agent_name, surfaced_at, urgent) in due {
-        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
+    for (entry, level) in due {
+        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![entry.id, entry.surfaced_at])?;
+        let (author_kind, agent_name) = match &entry.author {
+            Author::Owner => ("owner", None),
+            Author::Agent { name, .. } => ("agent", Some(name.as_str())),
+            Author::System => ("system", None),
+        };
         payloads.push(PushPayload {
-            entry_id: id,
-            level: if urgent { Level::Urgent } else { Level::Normal },
-            title,
-            body: push_preview(&author_kind, agent_name.as_deref(), &body),
-            url: format!("/entries/{id}"),
+            entry_id: entry.id,
+            level,
+            body: push_preview(author_kind, agent_name, &entry.body),
+            title: entry.title,
+            url: format!("/entries/{}", entry.id),
         });
     }
 

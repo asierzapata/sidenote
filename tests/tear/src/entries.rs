@@ -418,11 +418,6 @@ impl Test for EntriesTest {
         if quiet_revert && status < 300 {
             *w.state = true;
         }
-        if status >= 500 && quiet_revert {
-            // Reverting a dismiss or snooze writes back only that event's quiet fields, so
-            // a later snooze or dismiss is left without a quiet_level and the row's CHECK fails.
-            return Err(Failure::known_bug("revert-quiet-level-check"));
-        }
         if status >= 500 {
             return fail("no-500", format!("{a:?} answered {status}: {}", r["after"]));
         }
@@ -449,11 +444,6 @@ impl Test for EntriesTest {
                 }
             }
             Act::Dismiss { .. } if ok => {
-                if after["asking"] == json!(true) && *w.state {
-                    // A quiet revert can leave an entry dismissed with an ended snooze; settling
-                    // the snooze drops quiet_level, and the write then treats it as raised.
-                    return Err(Failure::known_bug("revert-dismissed-and-snoozed"));
-                }
                 if after["asking"] == json!(true) {
                     return fail("dismiss-quiets", format!("still asking after dismiss: {after}"));
                 }
@@ -471,11 +461,6 @@ impl Test for EntriesTest {
             }
             Act::Tick => {
                 let missed = r["missed"].as_array().cloned().unwrap_or_default();
-                if !missed.is_empty() && missed.iter().all(|e| e["due_asking"] == json!(true)) {
-                    // The scheduler claims pushes from the stored surfaced_at; a due morning
-                    // only exists in the view, so it never pushes.
-                    return Err(Failure::known_bug("due-morning-no-push"));
-                }
                 if !missed.is_empty() {
                     return fail("urgent-pushes", format!("urgent and asking but never pushed since surfacing: {}", r["missed"]));
                 }

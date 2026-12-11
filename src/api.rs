@@ -200,19 +200,22 @@ struct SettingsInput {
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
-    if let Some(name) = input.timezone {
-        let Ok(tz) = name.trim().parse::<chrono_tz::Tz>() else {
-            return bad("timezone must be an IANA name like Europe/Madrid");
-        };
-        caller.call(move |conn, _, _| settings::set_timezone(conn, tz)).await?;
+    // Everything is checked before anything is saved: a refused request changes nothing.
+    let tz = match input.timezone {
+        Some(name) => match name.trim().parse::<chrono_tz::Tz>() {
+            Ok(tz) => Some(tz),
+            Err(_) => return bad("timezone must be an IANA name like Europe/Madrid"),
+        },
+        None => None,
+    };
+    if input.morning_hour.into_iter().chain(input.evening_hour).any(|h| h > 23) {
+        return bad("morning_hour and evening_hour are hours from 0 to 23");
     }
-    if input.morning_hour.is_some() || input.evening_hour.is_some() {
-        if input.morning_hour.into_iter().chain(input.evening_hour).any(|h| h > 23) {
-            return bad("morning_hour and evening_hour are hours from 0 to 23");
-        }
-        caller
-            .call(move |conn, _, _| {
-                let old = settings::day_hours(conn)?;
+    caller
+        .call(move |conn, _, _| {
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if input.morning_hour.is_some() || input.evening_hour.is_some() {
+                let old = settings::day_hours(&tx)?;
                 let hours = settings::DayHours {
                     morning: input.morning_hour.unwrap_or(old.morning),
                     evening: input.evening_hour.unwrap_or(old.evening),
@@ -220,10 +223,15 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
                 if hours.morning >= hours.evening {
                     return bad("morning_hour must come before evening_hour");
                 }
-                settings::set_day_hours(conn, hours)
-            })
-            .await?;
-    }
+                settings::set_day_hours(&tx, hours)?;
+            }
+            if let Some(tz) = tz {
+                settings::set_timezone(&tx, tz)?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -280,8 +288,8 @@ async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum
     }
     let mut all = parsed.labels;
     all.extend(extra);
-    all.sort();
-    all.dedup();
+    // The same rules as a post's labels, the 20-label cap included.
+    let all = labels(all)?;
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,

@@ -236,7 +236,9 @@ pub fn list(conn: &Connection, now: &str, today: &str, archived: bool) -> Result
 }
 
 /// Checks that the fields fit the section. Fields the section doesn't use must be empty.
-fn check(c: &Content, conn: &Connection) -> Result<(), ApiError> {
+/// The agent must be live, unless it is the one the item already points at: a preference
+/// for an agent revoked since stays editable (restore makes it general).
+fn check(c: &Content, conn: &Connection, current_agent: Option<i64>) -> Result<(), ApiError> {
     let bad = |m: String| Err(ApiError::BadRequest(m));
     let section = c.section.as_str();
     if let Some(status) = &c.status {
@@ -259,7 +261,8 @@ fn check(c: &Content, conn: &Connection) -> Result<(), ApiError> {
         if !c.section.has_agent() {
             return bad("only preferences can be for one agent".into());
         }
-        let live = conn
+        let live = Some(agent_id) == current_agent
+            || conn
             .query_row("SELECT 1 FROM agents WHERE id = ?1 AND revoked_at IS NULL", params![agent_id], |_| Ok(()))
             .optional()?
             .is_some();
@@ -281,7 +284,7 @@ fn record(conn: &Connection, now: &str, id: i64, action: &str) -> Result<(), Api
 
 pub fn create(conn: &mut Connection, now: &str, today: &str, c: Content) -> Result<Item, ApiError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    check(&c, &tx)?;
+    check(&c, &tx, None)?;
     let position: f64 = tx.query_row(
         "SELECT COALESCE(MAX(position), 0) + 1 FROM context_items WHERE section = ?1",
         params![c.section.as_str()],
@@ -348,7 +351,7 @@ pub fn patch(conn: &mut Connection, now: &str, today: &str, id: i64, p: Patch) -
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let current = get(&tx, now, today, id)?;
     let next = apply(&current, &p);
-    check(&next, &tx)?;
+    check(&next, &tx, current.agent.as_ref().map(|a| a.id))?;
 
     // One revision per change, named for the change that matters most.
     let mut action = None;

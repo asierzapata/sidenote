@@ -414,10 +414,6 @@ impl Test for AccessTest {
             Act::Settings { .. } => {
                 let (b, m) = (&r["me_before"], &r["me_after"]);
                 if !ok {
-                    if b != m && b["timezone"] != m["timezone"] && b["morning_hour"] == m["morning_hour"] {
-                        // The timezone is saved before the hours are checked.
-                        return Err(Failure::known_bug("settings-timezone-saved-on-400"));
-                    }
                     if b != m {
                         return fail("refused-settings-change-nothing", format!("{st} for {} but /me went {b} -> {m}", r["body"]));
                     }
@@ -436,7 +432,8 @@ impl Test for AccessTest {
             Act::Capture { .. } => {
                 let p = &r["preview"];
                 let title_ok = p["title"].as_str().is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= 300);
-                if title_ok != ok {
+                let labels_ok = p["labels"].as_array().is_some_and(|l| l.len() <= 20);
+                if (title_ok && labels_ok) != ok {
                     return fail("capture-saves-when-preview-has-title", format!("{st} for {:?}; preview {p}; {after}", r["text"]));
                 }
                 if ok {
@@ -444,9 +441,6 @@ impl Test for AccessTest {
                         if after[f] != p[f] {
                             return fail("capture-saves-preview", format!("{f}: preview {} saved {} for {:?}", p[f], after[f], r["text"]));
                         }
-                    }
-                    if after["labels"].as_array().is_some_and(|l| l.len() > 20) {
-                        return Err(Failure::known_bug("capture-skips-label-cap"));
                     }
                     if after["labels"].as_array().is_some_and(|l| l.len() > 20) {
                         return fail("capture-label-cap", format!("{} labels saved (POST /entries allows 20): {:?}", after["labels"].as_array().unwrap().len(), r["text"]));
