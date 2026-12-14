@@ -40,6 +40,7 @@ import {
   TrashIcon,
   UndoIcon,
 } from '../components/Icons'
+import { CiteBubble, useCitation } from '../components/CiteBubble'
 import { DuePopover } from '../components/DuePopover'
 import { LabelsPopover } from '../components/LabelsPopover'
 import { prepareProse, Prose, type TocHeading } from '../components/Prose'
@@ -270,6 +271,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   const mainRef = useRef<HTMLElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const cite = useCitation(bodyRef, entry, viewing === null && editing === null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
 
   // Read on open, and again when an agent edits it while it's open (the next refetch shows
@@ -449,7 +452,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     },
     s: () => setSnoozeOpen((v) => !v),
     e: startEditing,
-    c: () => copyReference(entry),
+    c: () => (cite.selected ? cite.copy() : copyReference(entry)),
     f: () => !entry.done_at && toggleFlag(),
     '[': () => jumpToChange(hunk - 1),
     ']': () => jumpToChange(hunk + 1),
@@ -974,8 +977,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </div>
               </div>
             ) : entry.body.trim() || shown.hunks > 0 ? (
-              <div className="en-body" data-diffing={viewing !== null || undefined}>
+              <div className="en-body" ref={bodyRef} data-diffing={viewing !== null || undefined}>
                 <Prose html={preparedHtml} prepared />
+                <CiteBubble citation={cite} />
               </div>
             ) : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>

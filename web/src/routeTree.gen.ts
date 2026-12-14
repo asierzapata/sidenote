@@ -20,7 +20,6 @@ import { Route as DaysIndexRouteImport } from './routes/days.index'
 import { Route as DaysDateRouteImport } from './routes/days.$date'
 import { Route as EntriesIdRouteImport } from './routes/entries.$id'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
-import { Route as PrototypesCiteRouteImport } from './routes/prototypes.cite'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -77,11 +76,6 @@ const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
   path: '/oauth/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PrototypesCiteRoute = PrototypesCiteRouteImport.update({
-  id: '/prototypes/cite',
-  path: '/prototypes/cite',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -94,7 +88,6 @@ export interface FileRoutesByFullPath {
   '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/prototypes/cite': typeof PrototypesCiteRoute
   '/days/': typeof DaysIndexRoute
 }
 export interface FileRoutesByTo {
@@ -108,7 +101,6 @@ export interface FileRoutesByTo {
   '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/prototypes/cite': typeof PrototypesCiteRoute
   '/days': typeof DaysIndexRoute
 }
 export interface FileRoutesById {
@@ -123,7 +115,6 @@ export interface FileRoutesById {
   '/days/$date': typeof DaysDateRoute
   '/entries/$id': typeof EntriesIdRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
-  '/prototypes/cite': typeof PrototypesCiteRoute
   '/days/': typeof DaysIndexRoute
 }
 export interface FileRouteTypes {
@@ -139,7 +130,6 @@ export interface FileRouteTypes {
     | '/days/$date'
     | '/entries/$id'
     | '/oauth/authorize'
-    | '/prototypes/cite'
     | '/days/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -153,7 +143,6 @@ export interface FileRouteTypes {
     | '/days/$date'
     | '/entries/$id'
     | '/oauth/authorize'
-    | '/prototypes/cite'
     | '/days'
   id:
     | '__root__'
@@ -167,7 +156,6 @@ export interface FileRouteTypes {
     | '/days/$date'
     | '/entries/$id'
     | '/oauth/authorize'
-    | '/prototypes/cite'
     | '/days/'
   fileRoutesById: FileRoutesById
 }
@@ -182,7 +170,6 @@ export interface RootRouteChildren {
   DaysDateRoute: typeof DaysDateRoute
   EntriesIdRoute: typeof EntriesIdRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
-  PrototypesCiteRoute: typeof PrototypesCiteRoute
   DaysIndexRoute: typeof DaysIndexRoute
 }
 
@@ -265,13 +252,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OauthAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/prototypes/cite': {
-      id: '/prototypes/cite'
-      path: '/prototypes/cite'
-      fullPath: '/prototypes/cite'
-      preLoaderRoute: typeof PrototypesCiteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -286,7 +266,6 @@ const rootRouteChildren: RootRouteChildren = {
   DaysDateRoute: DaysDateRoute,
   EntriesIdRoute: EntriesIdRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
-  PrototypesCiteRoute: PrototypesCiteRoute,
   DaysIndexRoute: DaysIndexRoute,
 }
 export const routeTree = rootRouteImport
