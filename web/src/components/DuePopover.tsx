@@ -1,4 +1,4 @@
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Command,
   CommandInput,
@@ -9,7 +9,7 @@ import {
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
 import { dayDate, localDay, relativeDay, shortDate } from '../lib/format'
 import { Calendar, Close } from './Icons'
@@ -63,6 +63,7 @@ export function DuePopover({
   value,
   onPick,
   triggerClassName,
+  triggerRender,
   children,
   align = 'start',
 }: {
@@ -70,6 +71,7 @@ export function DuePopover({
   value: string | null
   onPick: (day: string | null) => void
   triggerClassName: string
+  triggerRender?: ReactElement
   children: ReactNode
   align?: 'start' | 'end'
 }) {
@@ -103,7 +105,7 @@ export function DuePopover({
 
   return (
     <Popover open={open} onOpenChange={change} presentation="auto">
-      <PopoverTrigger className={triggerClassName} aria-label={`Due date for ${title}`}>
+      <PopoverTrigger className={triggerClassName} render={triggerRender} aria-label={`Due date for ${title}`}>
         {children}
       </PopoverTrigger>
       <PopoverContent side="bottom" align={align} sideOffset={6} className="snooze-popover">
@@ -164,7 +166,7 @@ export function DuePopover({
                 <FieldLabel className="visually-hidden">Due date</FieldLabel>
                 <Input type="date" value={custom} onValueChange={setCustom} />
               </Field>
-              <Button type="submit" className="pill pill-primary pill-small" disabled={!custom}>
+              <Button type="submit" variant="primary" size="sm" disabled={!custom}>
                 Set
               </Button>
             </form>

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import {
@@ -151,12 +151,12 @@ function Consent() {
         )}
 
         <div className="consent-actions">
-          <Button className="pill" onClick={() => window.location.assign(req.deny_url)} disabled={approve.isPending}>
+          <Button  onClick={() => window.location.assign(req.deny_url)} disabled={approve.isPending}>
             Cancel
           </Button>
           <Button
             type="submit"
-            className="pill pill-primary"
+            variant="primary"
             disabled={approve.isPending || approve.isSuccess || (choice === NEW && !name.trim())}
           >
             {approve.isPending || approve.isSuccess ? 'Connecting…' : 'Connect'}

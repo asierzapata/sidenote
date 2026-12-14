@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
@@ -146,9 +147,7 @@ function EntryScreen() {
         <p className="quiet">
           {error.message === 'not found' ? "This entry doesn't exist, or it was deleted." : error.message}
         </p>
-        <Link to="/" className="pill">
-          Back to Today
-        </Link>
+        <Button render={<Link to="/" />}>Back to Today</Button>
       </main>
     )
   }
@@ -510,10 +509,10 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       <div className="en-chrome" ref={chromeRef}>
       <header className="lg-bar en-bar">
         <div className="lg-bar-left en-bar-left">
-          <Button className="en-back-btn" onClick={onBack}>
+          <BaseButton className="en-back-btn" onClick={onBack}>
             <Back />
             <span>Back</span>
-          </Button>
+          </BaseButton>
           <span className="en-bar-sep" aria-hidden="true">/</span>
           <span className="en-bar-id" title={entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`}>
             #{entry.id}
@@ -526,7 +525,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
           {entry.kind === 'task' && (
             <Button
-              className="pill pill-small en-action-btn"
+              size="sm" className="en-action-btn"
               data-done={entry.done_at ? true : undefined}
               onClick={() => attention.setDone(entry, !entry.done_at)}
             >
@@ -546,7 +545,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
           {entry.asking && (
             <Button
-              className="pill pill-quiet pill-small en-action-btn en-hide-mobile"
+              variant="quiet" size="sm" className="en-action-btn en-hide-mobile"
               onClick={() => attention.dismiss(entry)}
             >
               Dismiss
@@ -569,7 +568,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               if (val === 'note' || val === 'task' || val === 'report') setKind(val)
             }}
           >
-            <MenuTrigger className="icon-btn" aria-label="More entry actions">
+            <MenuTrigger render={<Button variant="quiet" iconOnly />} aria-label="More entry actions">
               <MoreIcon size={16} />
             </MenuTrigger>
             <MenuContent side="bottom" align="end" sideOffset={6} className="en-menu">
@@ -950,10 +949,10 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </Field>
                 <div className="en-edit-foot">
                   <span className="en-composer-help">Markdown · ⌘Enter saves · Esc cancels</span>
-                  <Button className="pill pill-small pill-quiet" onClick={() => setEditing(null)}>
+                  <Button variant="quiet" size="sm" onClick={() => setEditing(null)}>
                     Cancel
                   </Button>
-                  <Button className="pill pill-small pill-primary" onClick={saveEditing}>
+                  <Button variant="primary" size="sm" onClick={saveEditing}>
                     Save
                   </Button>
                 </div>
@@ -1046,7 +1045,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 <div className="en-composer-foot">
                   <span className="en-composer-help">Private · agents read, never reply</span>
                   <Button
-                    className="pill pill-small pill-primary"
+                    variant="primary" size="sm"
                     disabled={!draft.trim() || addNote.isPending}
                     onClick={() => submitNote()}
                   >
@@ -1159,7 +1158,7 @@ function MarginNote({
               if (v === 'delete') remove()
             }}
           >
-            <MenuTrigger className="icon-btn en-margin-more" aria-label="Margin note actions">
+            <MenuTrigger render={<Button variant="quiet" iconOnly />} className="en-margin-more" aria-label="Margin note actions">
               <MoreIcon size={14} />
             </MenuTrigger>
             <MenuContent side="bottom" align="end" sideOffset={4} className="en-menu">
@@ -1279,7 +1278,7 @@ function TocList({
       <ol className="en-toc-list">
         {headings.map((h) => (
           <li key={h.id} data-level={h.level}>
-            <Button
+            <BaseButton
               className="en-toc-link"
               data-active={activeId === h.id || undefined}
               onClick={() => onJump(h.id)}
@@ -1288,7 +1287,7 @@ function TocList({
               <span className="en-toc-text" dir="auto">
                 {h.text}
               </span>
-            </Button>
+            </BaseButton>
           </li>
         ))}
       </ol>
@@ -1323,12 +1322,12 @@ function ChangeNavigator({ hunks, hunk, onJump }: { hunks: number; hunk: number;
       <span className="en-change-count" aria-live="polite">
         Change {formatCount(Math.min(hunk, hunks - 1) + 1)} of {formatCount(hunks)}
       </span>
-      <Button className="en-change-step" aria-label="Previous change ([)" onClick={() => onJump(hunk - 1)}>
+      <BaseButton className="en-change-step" aria-label="Previous change ([)" onClick={() => onJump(hunk - 1)}>
         ↑
-      </Button>
-      <Button className="en-change-step" aria-label="Next change (])" onClick={() => onJump(hunk + 1)}>
+      </BaseButton>
+      <BaseButton className="en-change-step" aria-label="Next change (])" onClick={() => onJump(hunk + 1)}>
         ↓
-      </Button>
+      </BaseButton>
     </div>
   )
 }
@@ -1392,13 +1391,13 @@ function ChangesStrip({
           </span>
         </span>
         {viewable && (
-          <Button className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
+          <BaseButton className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
             {showing ? 'Hide changes' : 'Show changes'}
-          </Button>
+          </BaseButton>
         )}
-        <Button className="en-inline-action en-inline-quiet" disabled={seenPending} onClick={onSeen}>
+        <BaseButton className="en-inline-action en-inline-quiet" disabled={seenPending} onClick={onSeen}>
           Got it
-        </Button>
+        </BaseButton>
       </div>
       {summary.length > 0 && (
         <ul className="en-change-summary">
@@ -1439,9 +1438,9 @@ function EventStrip({
             'Showing an earlier change'
           )}
         </span>
-        <Button className="en-inline-action" onClick={onClose}>
+        <BaseButton className="en-inline-action" onClick={onClose}>
           Back to current
-        </Button>
+        </BaseButton>
       </div>
       <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />
     </div>
@@ -1487,15 +1486,15 @@ function HistoryItem({
       {(hasBody || revertable(event)) && (
         <div className="en-history-actions">
           {hasBody && (
-            <Button className="en-history-btn" aria-pressed={showing} onClick={onShow}>
+            <BaseButton className="en-history-btn" aria-pressed={showing} onClick={onShow}>
               {showing ? 'Hide in body' : 'Show in body'}
-            </Button>
+            </BaseButton>
           )}
           {revertable(event) && (
-            <Button className="en-history-btn en-revert-btn" aria-label={`Revert: ${describe(event)}`} onClick={onRevert}>
+            <BaseButton className="en-history-btn en-revert-btn" aria-label={`Revert: ${describe(event)}`} onClick={onRevert}>
               <UndoIcon size={11} />
               <span>Revert</span>
-            </Button>
+            </BaseButton>
           )}
         </div>
       )}

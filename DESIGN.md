@@ -20,6 +20,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: thirteen control heights between 24 and 46px, eleven z-index values and the 820px phone query copied into eight TypeScript files drifted apart one fix at a time. Check: `node scripts/design-tokens.mjs --check`.
   <!-- 2026-12-14: "Lets now work on the control sizes, focus ring, layers and breakpoints" -->
 
+- **Anything that doesn't know what Sidenote does lives in `web/src/design-system/`: primitives (one job, like Button) and patterns (shapes that repeat, like a list row). It imports only itself, React, ui-sdk and Storybook. Its styles sit in the `design-system` cascade layer, so a page stylesheet adjusts a component without fighting specificity. Use the design-system component instead of a page class (`<Button variant="quiet" size="sm">`, not `.pill.pill-quiet`); a ui-sdk part that should look like one takes `render={<Button … />}`.**
+  Why: the same button, segmented control and eyebrow were restyled page by page under different prefixes. Keeping the domain out makes the system something a new app could take whole. Check: `node scripts/design-tokens.mjs --check` (imports).
+  <!-- 2026-12-14: "The key is adding to the design system everything that does not know what the app does." -->
+
 ## Surfaces
 
 - **Never style callouts, notices, banners, or note items as rounded cards with a colored left accent border (`border-left` stripe + rounded corners); use flat hairline dividers (`1px solid var(--color-hairline)` / `--color-hairline-strong`) and uppercase monospace labels instead.** (Flat, unrounded feed rows may still carry an attention edge indicator.)

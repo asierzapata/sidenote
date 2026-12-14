@@ -9,7 +9,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@ui-sdk/react/alert-dialog'
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Drawer,
   DrawerBackdrop,
@@ -21,11 +21,7 @@ import {
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useEffect, useState } from 'react'
 
 import { api, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
@@ -153,7 +149,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
           <header className="pf-margin-head">
             <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
             <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, version, and session</DrawerDescription>
-            <DrawerClose className="icon-btn" aria-label="Close preferences">
+            <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close preferences">
               <Close size={15} />
             </DrawerClose>
           </header>
@@ -188,16 +184,15 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                     </span>
                     <SegmentedControl
                       aria-labelledby="pf-level-label"
-                      className="ag-seg"
+                      
                       value={here?.level ?? 'off'}
                       disabled={busy || subs === null}
                       onValueChange={(v) => {
                         if (v === 'off' || v === 'urgent' || v === 'all') void setLevel(v)
                       }}
                     >
-                      <SegmentedControlIndicator className="ag-seg-ind" />
                       {LEVELS.map((l) => (
-                        <SegmentedControlItem key={l} value={l} className="ag-seg-item">
+                        <SegmentedControlItem key={l} value={l}>
                           {LEVEL[l].label}
                         </SegmentedControlItem>
                       ))}
@@ -218,7 +213,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                         {LEVEL[d.level].name} ·{' '}
                         {d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}
                       </span>
-                      <Button className="pf-text-btn" onClick={() => removeOther(d)}>
+                      <Button variant="quiet" size="sm" voice="label" className="pf-device-action" onClick={() => removeOther(d)}>
                         Remove
                       </Button>
                     </li>
@@ -241,7 +236,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
 
           <footer className="pf-margin-foot">
             <span className="pf-desc">Owner key saved in this browser</span>
-            <Button className="pf-text-btn" data-danger onClick={() => setConfirming(true)}>
+            <Button variant="quiet" size="sm" voice="label" tone="danger" onClick={() => setConfirming(true)}>
               Sign out
             </Button>
           </footer>
@@ -256,10 +251,10 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             This browser forgets your owner key. You'll need it to sign back in; your agents keep posting.
           </AlertDialogDescription>
           <div className="ag-dialog-actions">
-            <AlertDialogClose className="pill pill-quiet pill-small">Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
             <AlertDialogClose
               value="confirm"
-              className="pill pill-small pill-danger"
+              render={<Button tone="danger" size="sm" />}
               onClick={() => {
                 onClose()
                 forgetKey()
@@ -313,12 +308,12 @@ function Version({ open }: { open: boolean }) {
           Built <code className="pf-mono pf-build">{dev ? 'dev' : built(currentBuild)}</code>
         </span>
         {status.waiting ? (
-          <Button className="pill pill-small pill-primary" onClick={reloadApp}>
+          <Button variant="primary" size="sm" onClick={reloadApp}>
             Reload
           </Button>
         ) : (
           !dev && (
-            <Button className="pf-text-btn" disabled={status.checking} onClick={() => void checkForUpdate(true)}>
+            <Button variant="quiet" size="sm" voice="label" disabled={status.checking} onClick={() => void checkForUpdate(true)}>
               Check now
             </Button>
           )

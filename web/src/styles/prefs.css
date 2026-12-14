@@ -32,35 +32,6 @@
   background: none;
 }
 
-.pf-text-btn {
-  flex-shrink: 0;
-  height: var(--control-sm);
-  padding: 0 var(--space-8);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-text-secondary);
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.pf-text-btn[data-danger] {
-  color: var(--color-danger);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .pf-text-btn:hover {
-    background: var(--color-surface-raised);
-  }
-}
-
-.pf-text-btn:active {
-  transform: scale(0.97);
-}
-
 .pf-devices {
   margin: 0;
   padding: 0;
@@ -92,7 +63,7 @@
   color: var(--color-text-tertiary);
 }
 
-.pf-device .pf-text-btn {
+.pf-device-action {
   grid-area: action;
 }
 
@@ -370,7 +341,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pf-switch-thumb,
-  .pf-text-btn,
   .pf-swatch-radio {
     transition: none;
   }

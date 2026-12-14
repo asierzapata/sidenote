@@ -1160,7 +1160,7 @@ body:has(.en-root) {
 @media (pointer: coarse) {
   .en-back-btn,
   .en-reader-trigger,
-  .en-bar .icon-btn {
+  .en-bar .button[data-icon-only] {
     position: relative;
   }
 
@@ -1171,7 +1171,7 @@ body:has(.en-root) {
     inset: calc(-1 * var(--space-8)) 0;
   }
 
-  .en-bar .icon-btn::after {
+  .en-bar .button[data-icon-only]::after {
     content: '';
     position: absolute;
     inset: calc(-1 * var(--space-8)) -2px;
@@ -1201,7 +1201,7 @@ body:has(.en-root) {
     gap: var(--space-4);
   }
 
-  .en-bar .pill-small,
+  .en-bar .button[data-size='sm'],
   .en-bar .lg-action-btn,
   .en-bar .en-reader-trigger {
     height: var(--control-md);
@@ -1214,7 +1214,7 @@ body:has(.en-root) {
     padding: 0 var(--space-8);
   }
 
-  .en-bar .icon-btn {
+  .en-bar .button[data-icon-only] {
     width: var(--control-md);
     height: var(--control-md);
   }

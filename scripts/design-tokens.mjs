@@ -30,6 +30,9 @@
 // Breakpoints: every width media query, in CSS or TypeScript, is a --bp-* step (min-width:
 // the step or step + 1px), and TypeScript reads them from src/lib/breakpoints.ts. --check only.
 //
+// Design system: web/src/design-system/**/*.css is held to the same scales, and its code
+// imports only itself, React, ui-sdk and Storybook. --check only.
+//
 // A line ending in /* raw: <why> */ is left alone by both modes. Safe to run again.
 import fs from "node:fs";
 import path from "node:path";
@@ -352,8 +355,16 @@ const findings = [];
   const lines = tokensCss.split("\n");
   breakpoints("tokens.css", lines, (i, msg, moved) => findings.push({ where: `tokens.css:${i + 1}`, msg, moved }));
 }
-for (const file of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") && f !== "tokens.css")) {
-  const full = path.join(stylesDir, file);
+const dsDir = path.join(root, "web/src/design-system");
+const walkDir = (dir, ext) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walkDir(path.join(dir, e.name), ext) : ext.test(e.name) ? [path.join(dir, e.name)] : []);
+const cssFiles = [
+  ...fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") && f !== "tokens.css").map((f) => path.join(stylesDir, f)),
+  ...walkDir(dsDir, /\.css$/),
+];
+for (const full of cssFiles) {
+  const file = path.relative(path.join(root, "web/src"), full).replace(/^styles\//, "");
   const before = fs.readFileSync(full, "utf8");
   const lines = before.split("\n");
   const report = (i, msg, moved) => findings.push({ where: `${file}:${i + 1}`, msg, moved });
@@ -366,6 +377,27 @@ for (const file of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") &&
   breakpoints(file, lines, report);
   const after = lines.filter((l) => l !== null).join("\n");
   if (mode === "--write" && after !== before) fs.writeFileSync(full, after);
+}
+
+// The design system knows nothing about Sidenote: code in web/src/design-system imports
+// only itself, React, ui-sdk and Storybook, never the app (lib/, routes/, components/).
+{
+  const allowed = /^(react|react-dom|react\/.*|@ui-sdk\/.*|storybook\/.*|@storybook\/.*)$/;
+  for (const file of walkDir(dsDir, /\.(ts|tsx)$/)) {
+    const rel = path.relative(path.join(root, "web/src"), file);
+    fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      const m = line.match(/^\s*(?:import|export)\b.*\bfrom\s*['"]([^'"]+)['"]/) ?? line.match(/^\s*import\s*['"]([^'"]+)['"]/) ?? line.match(/^\s*\}\s*from\s*['"]([^'"]+)['"]/);
+      if (!m) return;
+      const spec = m[1];
+      if (spec.startsWith(".")) {
+        const target = path.resolve(path.dirname(file), spec);
+        const storybookPreview = target === path.join(root, "web/.storybook/preview");
+        if (!target.startsWith(dsDir + path.sep) && !storybookPreview)
+          findings.push({ where: `${rel}:${i + 1}`, msg: `imports ${spec}: the design system can't depend on the app`, moved: false });
+      } else if (!allowed.test(spec))
+        findings.push({ where: `${rel}:${i + 1}`, msg: `imports ${spec}: not an allowed dependency of the design system`, moved: false });
+    });
+  }
 }
 
 // TypeScript reads breakpoints from src/lib/breakpoints.ts, whose widths are --bp-* steps;
@@ -408,7 +440,7 @@ for (const file of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") &&
 if (mode === "--check") {
   for (const f of findings) console.log(`${f.where}  ${f.msg}`);
   if (findings.length) {
-    console.log(`\n${findings.length} raw design values. Run: node scripts/design-tokens.mjs --write`);
+    console.log(`\n${findings.length} design findings. Run: node scripts/design-tokens.mjs --write`);
     process.exit(1);
   }
 } else {

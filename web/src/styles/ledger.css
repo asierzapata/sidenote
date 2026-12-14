@@ -610,15 +610,11 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-status-pill:active,
-.lg-active-filter:active,
-.icon-btn:active,
-.circle-btn:active {
+.lg-active-filter:active {
   transform: scale(0.97);
 }
 
-.lg-active-filter,
-.icon-btn,
-.circle-btn {
+.lg-active-filter {
   transition:
     background var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out),
@@ -1807,9 +1803,7 @@ body:has(.lg-home:not(.dy)) {
   .lg-active-filter,
   .lg-mast-tab,
   .lg-mast-tool,
-  .lg-mast-indicator,
-  .icon-btn,
-  .circle-btn {
+  .lg-mast-indicator {
     transition-duration: 0ms;
   }
 

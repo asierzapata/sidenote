@@ -1,7 +1,7 @@
 // Command palette (⌘K): results on the left, a preview of the highlighted one on the right.
 
 import { useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Command,
   CommandGroup,
@@ -267,14 +267,14 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
               }
             />
             {query && (
-              <Button className="cp-text-btn" aria-label="Clear search" onClick={() => {
+              <Button variant="quiet" size="sm" voice="label" className="cp-clear" aria-label="Clear search" onClick={() => {
                   setQuery('')
                   setHighlighted(null)
                 }}>
                 Clear
               </Button>
             )}
-            <DialogClose className="cp-icon-btn" aria-label="Close palette">
+            <DialogClose className="cp-close" render={<Button variant="quiet" size="sm" iconOnly />} aria-label="Close palette">
               <Close size={14} />
             </DialogClose>
           </div>

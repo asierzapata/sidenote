@@ -65,75 +65,6 @@ body:has(.sr-root) {
   flex-shrink: 0;
 }
 
-.sr-seg {
-  position: relative;
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  isolation: isolate;
-  flex-shrink: 0;
-}
-
-.sr-seg-ind {
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  left: 0;
-  width: var(--segmented-control-indicator-width);
-  height: var(--segmented-control-indicator-height);
-  transform: translate3d(
-    var(--segmented-control-indicator-left),
-    var(--segmented-control-indicator-top),
-    0
-  );
-  border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-slip);
-  transition: transform var(--motion-base) var(--ease-in-out);
-}
-
-.sr-seg-ind:not([data-visible]) {
-  opacity: 0;
-}
-
-.sr-seg-ind[data-activation-direction='none'] {
-  transition: none;
-}
-
-.sr-seg-item {
-  height: var(--control-xs);
-  padding: 0 var(--space-12);
-  border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--type-caption-size);
-  font-weight: 500;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.sr-seg-item {
-  transition: transform var(--motion-press) var(--ease-out);
-}
-
-.sr-seg-item:active {
-  transform: scale(var(--motion-press-scale));
-}
-
-.sr-seg-item[data-checked] {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
 .sr-scope-mobile-wrap,
 .sr-manage-mobile {
   display: none;
@@ -937,19 +868,13 @@ body:has(.sr-root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sr-seg-ind,
   .sr-select-trigger,
   .sr-reset-btn,
   .sr-input-clear {
     transition: none;
   }
 
-  .sr-seg-item {
-    transition: none;
-  }
-
   .sr-select-trigger:active,
-  .sr-seg-item:active,
   .sr-reset-btn:active,
   .sr-input-clear:active {
     transform: none;
@@ -973,12 +898,10 @@ body:has(.sr-root) {
     height: var(--control-lg);
   }
 
-  .sr-seg-item,
   .sr-reset-btn {
     position: relative;
   }
 
-  .sr-seg-item::after,
   .sr-reset-btn::after {
     content: '';
     position: absolute;

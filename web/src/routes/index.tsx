@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
@@ -188,7 +189,7 @@ function HomeScreen() {
             <span className="lg-title-short">{shortDate(home.date)}</span>
           </h1>
           {label && (
-            <Button
+            <BaseButton
               className="lg-active-filter"
               aria-label={`Clear #${label} filter`}
               title={`#${label}`}
@@ -196,7 +197,7 @@ function HomeScreen() {
             >
               <span className="lg-active-filter-text">#{label}</span>
               <span aria-hidden="true">×</span>
-            </Button>
+            </BaseButton>
           )}
         </div>
         <div className="lg-bar-right">
@@ -207,7 +208,7 @@ function HomeScreen() {
             </span>
           )}
           {asking.length > 0 && (
-            <Button
+            <BaseButton
               className="lg-status-pill"
               aria-label={urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}
               data-urgent={urgentCount > 0 || undefined}
@@ -218,13 +219,13 @@ function HomeScreen() {
               <span className="lg-status-long">{urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}</span>
               <span className="lg-status-short">{urgentCount > 0 ? 'Urgent' : 'Needs you'}</span>
               <ArrowDown size={11} />
-            </Button>
+            </BaseButton>
           )}
           {/* Phones: Today's header is the top bar, so it carries the shell's two tools. */}
-          <Button className="circle-btn lg-phone-tool" aria-label="Jump or search" onClick={shell.openPalette}>
+          <Button iconOnly className="lg-phone-tool" aria-label="Jump or search" onClick={shell.openPalette}>
             <Search size={16} />
           </Button>
-          <Button className="circle-btn lg-phone-tool" aria-label="Preferences" onClick={shell.openPrefs}>
+          <Button iconOnly className="lg-phone-tool" aria-label="Preferences" onClick={shell.openPrefs}>
             <Sliders size={16} />
           </Button>
         </div>
@@ -534,7 +535,7 @@ function LedgerRow({
           <div className="lg-row-actions">
             {entry.kind === 'task' && (
               <Button
-                className="pill pill-small lg-action-btn"
+                size="sm" className="lg-action-btn"
                 aria-label={`Mark ${entry.title} done`}
                 onClick={() => attention.setDone(entry, true)}
               >
@@ -551,7 +552,7 @@ function LedgerRow({
               onPick={(until) => attention.snooze(entry, until)}
             />
             <Button
-              className="pill pill-quiet pill-small lg-action-btn"
+              variant="quiet" size="sm" className="lg-action-btn"
               aria-label={`Dismiss ${entry.title}`}
               onClick={() => attention.dismiss(entry)}
             >
@@ -691,7 +692,8 @@ function TaskRow({
               title={t.title}
               value={t.due_on}
               onPick={(day) => attention.setDue(t, day)}
-              triggerClassName="icon-btn lg-task-due-btn"
+              triggerClassName="lg-task-due-btn"
+              triggerRender={<Button variant="quiet" iconOnly />}
               align="end"
             >
               <Calendar size={13} />

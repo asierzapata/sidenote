@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { ApiError, checkKey } from '../lib/api'
 import { saveKey } from '../lib/auth'
+import { Button } from '../design-system/primitives/Button/Button'
 
 export const Route = createFileRoute('/key')({
   validateSearch: (search: Record<string, unknown>): { next?: string } =>
@@ -70,9 +71,9 @@ function KeyScreen() {
             {error}
           </p>
         )}
-        <button type="submit" className="pill pill-primary" disabled={checking || !key.trim()}>
+        <Button type="submit" variant="primary" disabled={checking || !key.trim()}>
           {checking ? 'Checking…' : 'Sign in'}
-        </button>
+        </Button>
         <p className="key-help">
           The key stays in this browser. <code>sidenote init</code> prints it on the server, and{' '}
           <code>sidenote owner rekey</code> replaces it.

@@ -9,7 +9,7 @@ import {
   AlertDialogContent,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { Button } from "@ui-sdk/react/button";
+import { Button } from '../design-system/primitives/Button/Button'
 import { useRef, useState } from "react";
 
 import type { Entry } from "../lib/api";
@@ -110,7 +110,7 @@ export function UrgentModal() {
         <footer className="urgent-actions">
           <Button
             data-urgent-first=""
-            className="pill pill-primary"
+            variant="primary"
             onClick={() => {
               close();
               action.mutate({ kind: "read", id: shown.id });
@@ -127,7 +127,7 @@ export function UrgentModal() {
             }}
           />
           <Button
-            className="pill pill-quiet"
+            variant="quiet"
             onClick={() => {
               close();
               attention.dismiss(shown);
@@ -137,7 +137,9 @@ export function UrgentModal() {
           </Button>
           <span className="meta-spacer" />
           <Button
-            className="urgent-text-btn"
+            variant="quiet"
+            voice="label"
+            className="urgent-open"
             onClick={() => {
               close();
               navigate({

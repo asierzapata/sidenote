@@ -7,7 +7,8 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@ui-sdk/react/alert-dialog'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Drawer,
   DrawerBackdrop,
@@ -19,10 +20,11 @@ import {
 import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import {
-  SegmentedControl,
+  SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
-  SegmentedControlItem,
+  SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import {
   Select,
   SelectContent,
@@ -253,24 +255,23 @@ function AgentsScreen() {
           <h2 className="ag-pane-title">Create agent</h2>
         </div>
         {agents.length > 0 && (
-          <Button className="ag-text-btn" onClick={() => setCreating(false)}>
+          <Button variant="quiet" onClick={() => setCreating(false)}>
             Cancel
           </Button>
         )}
       </div>
       <SegmentedControl
         aria-label="Where the agent lives"
-        className="ag-seg ag-lives"
+        className="ag-lives"
         value={lives}
         onValueChange={(v) => {
           if (v === 'machine' || v === 'chat') setLives(v)
         }}
       >
-        <SegmentedControlIndicator className="ag-seg-ind" />
-        <SegmentedControlItem value="machine" className="ag-seg-item">
+        <SegmentedControlItem value="machine">
           Lives in a machine
         </SegmentedControlItem>
-        <SegmentedControlItem value="chat" className="ag-seg-item">
+        <SegmentedControlItem value="chat">
           Lives in a chat
         </SegmentedControlItem>
       </SegmentedControl>
@@ -293,7 +294,7 @@ function AgentsScreen() {
             error={formError}
           />
           <div className="ag-pane-actions">
-            <Button type="submit" className="pill pill-small pill-primary" disabled={!newName.trim() || action.isPending}>
+            <Button type="submit" variant="primary" size="sm" disabled={!newName.trim() || action.isPending}>
               {action.isPending ? 'Creating…' : 'Create & issue token'}
             </Button>
           </div>
@@ -337,22 +338,21 @@ function AgentsScreen() {
         <div className="lg-bar-right ag-bar-actions">
           <SegmentedControl
             aria-label="Filter agents"
-            className="ag-seg ag-desktop-filter"
+            className="ag-desktop-filter"
             value={filter}
             onValueChange={(v) => {
               if (v === 'all' || v === 'quiet') setFilter(v)
             }}
           >
-            <SegmentedControlIndicator className="ag-seg-ind" />
-            <SegmentedControlItem value="all" className="ag-seg-item">
+            <SegmentedControlItem value="all">
               All
             </SegmentedControlItem>
-            <SegmentedControlItem value="quiet" className="ag-seg-item">
+            <SegmentedControlItem value="quiet">
               Quiet{quietCount > 0 ? ` · ${formatCount(quietCount)}` : ''}
             </SegmentedControlItem>
           </SegmentedControl>
 
-          <Button className="pill pill-small pill-primary ag-new-btn" onClick={() => openCreate()}>
+          <Button variant="primary" size="sm" className="ag-new-btn" onClick={() => openCreate()}>
             <Plus size={13} />
             <span>New agent</span>
           </Button>
@@ -360,7 +360,7 @@ function AgentsScreen() {
       </header>
 
       <div className="lg-mobile-switch-wrap">
-        <SegmentedControl
+        <BaseSegmentedControl
           aria-label="Filter agents"
           className="lg-mobile-switch"
           value={filter}
@@ -369,13 +369,13 @@ function AgentsScreen() {
           }}
         >
           <SegmentedControlIndicator className="lg-mobile-switch-ind" />
-          <SegmentedControlItem value="all" className="lg-mobile-switch-item">
+          <BaseSegmentedControlItem value="all" className="lg-mobile-switch-item">
             All · {formatCount(agents.length)}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="quiet" className="lg-mobile-switch-item">
+          </BaseSegmentedControlItem>
+          <BaseSegmentedControlItem value="quiet" className="lg-mobile-switch-item">
             Quiet{quietCount > 0 ? ` · ${formatCount(quietCount)}` : ''}
-          </SegmentedControlItem>
-        </SegmentedControl>
+          </BaseSegmentedControlItem>
+        </BaseSegmentedControl>
       </div>
 
       <div className="ag-split">
@@ -388,7 +388,7 @@ function AgentsScreen() {
                   : 'No agents yet. An agent lives in a machine, with its own token, or in a chat app like Gemini. Everything it writes carries its name.'}
               </p>
               {filter === 'all' && isMobile && (
-                <Button className="pill pill-small pill-primary" onClick={() => openCreate()}>
+                <Button variant="primary" size="sm" onClick={() => openCreate()}>
                   <Plus size={13} />
                   <span>New agent</span>
                 </Button>
@@ -400,7 +400,7 @@ function AgentsScreen() {
                 const isSelected = !creating && selected?.id === a.id
                 return (
                   <li key={a.id} className="ag-row-wrap">
-                    <Button
+                    <BaseButton
                       className="ag-row"
                       data-selected={isSelected || undefined}
                       data-quiet={a.quiet || undefined}
@@ -430,7 +430,7 @@ function AgentsScreen() {
                           {a.last_seen_at ? `last seen ${ago(a.last_seen_at)}` : 'never checked in'}
                         </span>
                       </span>
-                    </Button>
+                    </BaseButton>
                   </li>
                 )
               })}
@@ -461,7 +461,7 @@ function AgentsScreen() {
               <DrawerDescription className="visually-hidden">
                 Configure correspondent settings and credentials
               </DrawerDescription>
-              <DrawerClose className="icon-btn" aria-label="Close">
+              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
                 <Close size={15} />
               </DrawerClose>
             </div>
@@ -486,11 +486,15 @@ function AgentsScreen() {
               : 'A new token is generated once and the current token stops working immediately.'}
           </AlertDialogDescription>
           <div className="ag-dialog-actions">
-            <AlertDialogClose className="pill pill-quiet pill-small">Cancel</AlertDialogClose>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
             <AlertDialogClose
               value="confirm"
-              className={
-                confirmState?.kind === 'revoke' ? 'pill pill-small pill-danger' : 'pill pill-small pill-primary'
+              render={
+                confirmState?.kind === 'revoke' ? (
+                  <Button size="sm" tone="danger" />
+                ) : (
+                  <Button size="sm" variant="primary" />
+                )
               }
               onClick={handleConfirm}
             >
@@ -592,7 +596,7 @@ function AgentInspector({
         {dirty && (
           <div className="ag-pane-actions reveal">
             <Button
-              className="pill pill-quiet pill-small"
+              variant="quiet" size="sm"
               onClick={() => {
                 setName(agent.name)
                 setColor(agent.color)
@@ -601,7 +605,7 @@ function AgentInspector({
             >
               Reset
             </Button>
-            <Button type="submit" className="pill pill-small pill-primary" disabled={!name.trim() || busy}>
+            <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || busy}>
               {busy ? 'Saving…' : 'Save changes'}
             </Button>
           </div>
@@ -614,11 +618,11 @@ function AgentInspector({
         <span className="ag-eyebrow">Credentials</span>
         <div className="ag-cred-actions">
           {!agent.connected_app && (
-            <Button className="pill pill-small" onClick={onAskRotate}>
+            <Button size="sm" onClick={onAskRotate}>
               Rotate token
             </Button>
           )}
-          <Button className="pill pill-quiet pill-small pill-danger" onClick={onAskRevoke}>
+          <Button variant="quiet" tone="danger" size="sm" onClick={onAskRevoke}>
             {agent.connected_app ? 'Disconnect and revoke' : 'Revoke'}
           </Button>
         </div>
@@ -737,7 +741,7 @@ function AgentFormFields({
         <span className="ag-field-label">Colour</span>
         <div className="ag-swatches" role="group" aria-label="Agent colour">
           {AGENT_COLORS.map((c) => (
-            <Button
+            <BaseButton
               key={c.hex}
               className="ag-swatch"
               style={{ background: c.hex }}
@@ -804,7 +808,7 @@ function ChatConnect() {
         <div className="ag-chat-url">
           <code className="ag-token-code">{url}</code>
           <Button
-            className="pill pill-small pill-primary"
+            variant="primary" size="sm"
             onClick={() =>
               navigator.clipboard.writeText(url).then(
                 () => setCopied(true),
@@ -858,7 +862,7 @@ function TokenRevealBlock({
     <section className="ag-token-strip" aria-live="polite">
       <div className="ag-token-head">
         <span className="ag-eyebrow">One-time token · {name}</span>
-        <Button className="ag-text-btn" onClick={onDone}>
+        <Button variant="quiet" onClick={onDone}>
           Done
         </Button>
       </div>
@@ -868,10 +872,10 @@ function TokenRevealBlock({
       </p>
       <code className="ag-token-code">{token}</code>
       <div className="ag-token-actions">
-        <Button className="pill pill-small pill-primary" onClick={() => copy('prompt', instructions)}>
+        <Button variant="primary" size="sm" onClick={() => copy('prompt', instructions)}>
           {copied === 'prompt' ? 'Copied instructions' : 'Copy agent instructions'}
         </Button>
-        <Button className="pill pill-small" onClick={() => copy('token', token)}>
+        <Button size="sm" onClick={() => copy('token', token)}>
           {copied === 'token' ? 'Copied token' : 'Copy token only'}
         </Button>
       </div>

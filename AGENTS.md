@@ -16,6 +16,13 @@ Storybook token pages (`web/src/design-system/tokens/*.mdx`) are generated from 
 after changing it, run `node scripts/token-docs.mjs`. Browse them with
 `cd web && npm run storybook` (port 6006).
 
+## Design system (web/src/design-system)
+
+Primitives and patterns with no Sidenote knowledge live in `web/src/design-system/` (DESIGN.md,
+"Tokens"). Reuse them before writing a page class; `design-tokens.mjs --check` rejects an
+import from the app there. Stylesheets load first in `src/main.tsx`: tokens.css declares the
+cascade layer order (`ui-sdk, reset, design-system`), and page stylesheets stay unlayered.
+
 ## Verify every change
 
 After any change, and before saying it works, follow the `verify` skill: run

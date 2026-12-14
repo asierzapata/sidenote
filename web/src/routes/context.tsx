@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Drawer,
   DrawerBackdrop,
@@ -11,10 +12,11 @@ import {
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import {
-  SegmentedControl,
+  SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
-  SegmentedControlItem,
+  SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import {
   Select,
   SelectContent,
@@ -400,31 +402,20 @@ function ContextScreen() {
         Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
         to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
       </p>
-      <Button className="pill pill-small pill-primary" onClick={() => openCreate('now')}>
+      <Button variant="primary" size="sm" onClick={() => openCreate('now')}>
         <Plus size={13} />
         <span>Start with Now</span>
       </Button>
     </div>
   )
 
-  const viewSwitch = (className: string, itemClass: string, indClass: string) => (
-    <SegmentedControl
-      aria-label="View"
-      className={className}
-      value={view}
-      onValueChange={(v) => {
-        if (v === 'sheet' || v === 'agents') setView(v)
-      }}
-    >
-      <SegmentedControlIndicator className={indClass} />
-      <SegmentedControlItem value="sheet" className={itemClass}>
-        Sheet
-      </SegmentedControlItem>
-      <SegmentedControlItem value="agents" className={itemClass}>
-        As agents read it
-      </SegmentedControlItem>
-    </SegmentedControl>
-  )
+  const pickView = (v: string | null) => {
+    if (v === 'sheet' || v === 'agents') setView(v)
+  }
+  const views = [
+    { value: 'sheet', label: 'Sheet' },
+    { value: 'agents', label: 'As agents read it' },
+  ]
 
   const meta = [
     data?.updated_at ? `Changed ${ago(data.updated_at)}` : 'Nothing written yet',
@@ -443,27 +434,32 @@ function ContextScreen() {
           {view === 'sheet' && (
             <SegmentedControl
               aria-label="Show"
-              className="ag-seg ag-desktop-filter"
+              className="ag-desktop-filter"
               value={show}
               onValueChange={(v) => {
                 if (v === 'all' || v === 'mine' || v === 'noticed') setShow(v)
               }}
             >
-              <SegmentedControlIndicator className="ag-seg-ind" />
-              <SegmentedControlItem value="all" className="ag-seg-item">
+              <SegmentedControlItem value="all">
                 All
               </SegmentedControlItem>
-              <SegmentedControlItem value="mine" className="ag-seg-item">
+              <SegmentedControlItem value="mine">
                 Mine
               </SegmentedControlItem>
-              <SegmentedControlItem value="noticed" className="ag-seg-item">
+              <SegmentedControlItem value="noticed">
                 Noticed{newCount > 0 ? ` · ${formatCount(newCount)}` : ''}
               </SegmentedControlItem>
             </SegmentedControl>
           )}
-          {viewSwitch('ag-seg ag-desktop-filter', 'ag-seg-item', 'ag-seg-ind')}
+          <SegmentedControl aria-label="View" className="ag-desktop-filter" value={view} onValueChange={pickView}>
+            {views.map((v) => (
+              <SegmentedControlItem key={v.value} value={v.value}>
+                {v.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
           <Button
-            className="pill pill-small pill-primary ag-new-btn"
+            variant="primary" size="sm" className="ag-new-btn"
             onClick={() => openCreate(selected?.section ?? selectedObs?.section ?? 'now')}
           >
             <Plus size={13} />
@@ -473,7 +469,14 @@ function ContextScreen() {
       </header>
 
       <div className="lg-mobile-switch-wrap">
-        {viewSwitch('lg-mobile-switch', 'lg-mobile-switch-item', 'lg-mobile-switch-ind')}
+        <BaseSegmentedControl aria-label="View" className="lg-mobile-switch" value={view} onValueChange={pickView}>
+          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
+          {views.map((v) => (
+            <BaseSegmentedControlItem key={v.value} value={v.value} className="lg-mobile-switch-item">
+              {v.label}
+            </BaseSegmentedControlItem>
+          ))}
+        </BaseSegmentedControl>
       </div>
 
       {view === 'agents' ? (
@@ -492,15 +495,15 @@ function ContextScreen() {
                       {s.title}
                     </h2>
                     <span className="cx-sec-hint">{s.hint}</span>
-                    <Button className="ag-text-btn cx-sec-add" aria-label={`Add to ${s.title}`} onClick={() => openCreate(s.id)}>
+                    <Button variant="quiet" className="cx-sec-add" aria-label={`Add to ${s.title}`} onClick={() => openCreate(s.id)}>
                       <Plus size={12} />
                       <span>Add</span>
                     </Button>
                   </header>
                   {items.length === 0 && noticed.length === 0 ? (
-                    <Button className="cx-blank" onClick={() => openCreate(s.id)}>
+                    <BaseButton className="cx-blank" onClick={() => openCreate(s.id)}>
                       <span className="cx-blank-eg">e.g.</span> {s.example}
-                    </Button>
+                    </BaseButton>
                   ) : (
                     <ul className="ag-rows">
                       {items.map((item) => (
@@ -530,7 +533,7 @@ function ContextScreen() {
                 <header className="cx-sec-head">
                   <h2 className="cx-sec-title">Archived</h2>
                   <span className="cx-sec-hint">Done, dismissed or adopted. Agents don’t read these as context</span>
-                  <Button className="ag-text-btn cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
+                  <Button variant="quiet" className="cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
                     {showArchived ? 'Hide' : `Show ${formatCount(archived.length + retired.length)}`}
                   </Button>
                 </header>
@@ -586,7 +589,7 @@ function ContextScreen() {
                       : 'Context'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">Edit what your agents know about your work</DrawerDescription>
-              <DrawerClose className="icon-btn" aria-label="Close">
+              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
                 <Close size={15} />
               </DrawerClose>
             </div>
@@ -621,7 +624,7 @@ function ObservationRow({
   const sub = o.verdict === 'corrected' && o.verdict_note ? `You: ${o.verdict_note}` : excerpt(o.body)
   return (
     <li className="ag-row-wrap">
-      <Button
+      <BaseButton
         className="ag-row cx-row cx-obs-row"
         data-selected={selected || undefined}
         data-verdict={o.verdict ?? 'open'}
@@ -648,7 +651,7 @@ function ObservationRow({
             {sub && <span className="cx-row-excerpt">{sub}</span>}
           </span>
         </span>
-      </Button>
+      </BaseButton>
     </li>
   )
 }
@@ -699,12 +702,12 @@ function ObservationInspector({
       {o.body.trim() && <Prose html={o.body_html} className="cx-obs-prose" />}
 
       {about && (
-        <Button className="cx-about" onClick={() => onSelectItem(about.id)}>
+        <BaseButton className="cx-about" onClick={() => onSelectItem(about.id)}>
           <span className="ag-eyebrow">About your line</span>
           <span className="cx-about-title" dir="auto">
             {about.title}
           </span>
-        </Button>
+        </BaseButton>
       )}
 
       {o.faded && !o.verdict && (
@@ -725,12 +728,12 @@ function ObservationInspector({
           )}
           <div className="cx-actions">
             {o.verdict === 'adopted' && o.adopted_item_id && (
-              <Button className="pill pill-small" onClick={() => onSelectItem(o.adopted_item_id!)}>
+              <Button size="sm" onClick={() => onSelectItem(o.adopted_item_id!)}>
                 Open your line
               </Button>
             )}
             <Button
-              className="pill pill-quiet pill-small"
+              variant="quiet" size="sm"
               disabled={busy}
               onClick={() =>
                 onVerdict(
@@ -767,10 +770,10 @@ function ObservationInspector({
             />
           </Field>
           <div className="ag-pane-actions">
-            <Button className="pill pill-quiet pill-small" onClick={() => setCorrecting(false)}>
+            <Button variant="quiet" size="sm" onClick={() => setCorrecting(false)}>
               Cancel
             </Button>
-            <Button type="submit" className="pill pill-small pill-primary" disabled={!note.trim() || busy}>
+            <Button type="submit" variant="primary" size="sm" disabled={!note.trim() || busy}>
               Save correction
             </Button>
           </div>
@@ -780,25 +783,25 @@ function ObservationInspector({
           <span className="ag-eyebrow">Is this right?</span>
           <div className="cx-actions">
             <Button
-              className="pill pill-small pill-primary"
+              variant="primary" size="sm"
               disabled={busy}
               onClick={() => onVerdict('confirmed', undefined, 'Confirmed')}
             >
               <Check size={12} />
               <span>Confirm</span>
             </Button>
-            <Button className="pill pill-small" disabled={busy} onClick={() => setCorrecting(true)}>
+            <Button size="sm" disabled={busy} onClick={() => setCorrecting(true)}>
               Correct…
             </Button>
             <Button
-              className="pill pill-small"
+              size="sm"
               disabled={busy}
               onClick={() => onVerdict('adopted', undefined, `Added to ${spec(o.section).title} as your own line`)}
             >
               Adopt as mine
             </Button>
             <Button
-              className="pill pill-quiet pill-small cx-archive"
+              variant="quiet" size="sm" className="cx-archive"
               disabled={busy}
               onClick={() => onVerdict('dismissed', undefined, 'Dismissed. Agents won’t repeat it')}
             >
@@ -820,7 +823,7 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
   const flagged = item.stale && !item.lapsed && !item.archived_at
   return (
     <li className="ag-row-wrap">
-      <Button
+      <BaseButton
         className="ag-row cx-row"
         data-selected={selected || undefined}
         data-dim={item.lapsed || item.archived_at ? '' : undefined}
@@ -851,7 +854,7 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
             </span>
           )}
         </span>
-      </Button>
+      </BaseButton>
     </li>
   )
 }
@@ -912,7 +915,7 @@ function ItemInspector({
             <span className="cx-review-sub">Confirmed {ago(item.reviewed_at)}</span>
           </div>
           <Button
-            className="pill pill-small"
+            size="sm"
             disabled={busy}
             onClick={() => onPatch({ reviewed: true }, 'Marked as still true')}
           >
@@ -925,16 +928,16 @@ function ItemInspector({
       <div className="cx-actions">
         {!item.archived_at && (
           <>
-            <Button className="pill pill-quiet pill-small" disabled={!canMoveUp || busy} onClick={() => onMove(-1)}>
+            <Button variant="quiet" size="sm" disabled={!canMoveUp || busy} onClick={() => onMove(-1)}>
               Move up
             </Button>
-            <Button className="pill pill-quiet pill-small" disabled={!canMoveDown || busy} onClick={() => onMove(1)}>
+            <Button variant="quiet" size="sm" disabled={!canMoveDown || busy} onClick={() => onMove(1)}>
               Move down
             </Button>
           </>
         )}
         <Button
-          className="pill pill-quiet pill-small cx-archive"
+          variant="quiet" size="sm" className="cx-archive"
           disabled={busy}
           onClick={() =>
             onPatch(
@@ -955,13 +958,13 @@ function ItemInspector({
             <ul className="cx-noticed-list">
               {noticed.map((o) => (
                 <li key={o.id}>
-                  <Button className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
+                  <BaseButton className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
                     <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
                     <span className="cx-noticed-title" dir="auto">
                       {o.title}
                     </span>
                     <span className="cx-noticed-meta">{o.verdict ?? `seen ${o.seen_count}×`}</span>
-                  </Button>
+                  </BaseButton>
                 </li>
               ))}
             </ul>
@@ -1012,7 +1015,7 @@ function History({ item, onRestore, busy }: { item: ContextItem; onRestore: (id:
                 )}
               </span>
               {restorable && (
-                <Button className="ag-text-btn" disabled={busy} onClick={() => onRestore(r.id)}>
+                <Button variant="quiet" disabled={busy} onClick={() => onRestore(r.id)}>
                   Restore
                 </Button>
               )}
@@ -1021,7 +1024,7 @@ function History({ item, onRestore, busy }: { item: ContextItem; onRestore: (id:
         })}
       </ol>
       {revisions.length > 5 && (
-        <Button className="ag-text-btn cx-history-more" onClick={() => setAll((v) => !v)}>
+        <Button variant="quiet" className="cx-history-more" onClick={() => setAll((v) => !v)}>
           {all ? 'Show less' : `Show all ${formatCount(revisions.length)}`}
         </Button>
       )}
@@ -1094,7 +1097,7 @@ function ItemForm({
             <h2 className="ag-pane-title">{s.title}</h2>
           </div>
           {onCancel && (
-            <Button className="ag-text-btn" onClick={onCancel}>
+            <Button variant="quiet" onClick={onCancel}>
               Cancel
             </Button>
           )}
@@ -1126,13 +1129,12 @@ function ItemForm({
           <span className="ag-field-label">{draft.section === 'project' ? 'Health' : 'Kind'}</span>
           <SegmentedControl
             aria-label={draft.section === 'project' ? 'Health' : 'Kind'}
-            className="ag-seg cx-status-seg"
+            className="cx-status-seg"
             value={draft.status ?? ''}
             onValueChange={(v) => set({ status: v ? String(v) : null })}
           >
-            <SegmentedControlIndicator className="ag-seg-ind" />
             {s.statuses.map((o) => (
-              <SegmentedControlItem key={o.value} value={o.value} className="ag-seg-item">
+              <SegmentedControlItem key={o.value} value={o.value}>
                 {o.label}
               </SegmentedControlItem>
             ))}
@@ -1202,11 +1204,11 @@ function ItemForm({
       {(mode === 'create' || dirty) && (
         <div className={mode === 'edit' ? 'ag-pane-actions reveal' : 'ag-pane-actions'}>
           {mode === 'edit' && (
-            <Button className="pill pill-quiet pill-small" onClick={() => setDraft(initial)}>
+            <Button variant="quiet" size="sm" onClick={() => setDraft(initial)}>
               Reset
             </Button>
           )}
-          <Button type="submit" className="pill pill-small pill-primary" disabled={!valid || busy}>
+          <Button type="submit" variant="primary" size="sm" disabled={!valid || busy}>
             {busy ? 'Saving…' : mode === 'create' ? 'Add' : 'Save'}
           </Button>
         </div>
@@ -1268,7 +1270,7 @@ function AgentsPreview({ agents }: { agents: Agent[] }) {
           </Link>
         </span>
         <Button
-          className="pill pill-small"
+          size="sm"
           disabled={!data}
           onClick={() =>
             data &&

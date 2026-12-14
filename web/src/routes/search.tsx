@@ -1,14 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import {
   Select,
   SelectContent,
@@ -265,23 +262,22 @@ function SearchScreen() {
           </Link>
           <SegmentedControl
             aria-label="Quick status filter"
-            className="sr-seg sr-scope-desktop"
+            className="sr-scope-desktop"
             value={scope}
             onValueChange={(val) => {
               if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
             }}
           >
-            <SegmentedControlIndicator className="sr-seg-ind" />
-            <SegmentedControlItem value="all" className="sr-seg-item">
+            <SegmentedControlItem value="all">
               All
             </SegmentedControlItem>
-            <SegmentedControlItem value="asking" className="sr-seg-item">
+            <SegmentedControlItem value="asking">
               Needs you
             </SegmentedControlItem>
-            <SegmentedControlItem value="open-tasks" className="sr-seg-item">
+            <SegmentedControlItem value="open-tasks">
               Open tasks
             </SegmentedControlItem>
-            <SegmentedControlItem value="deleted" className="sr-seg-item">
+            <SegmentedControlItem value="deleted">
               Deleted
             </SegmentedControlItem>
           </SegmentedControl>
@@ -291,23 +287,22 @@ function SearchScreen() {
       <div className="sr-scope-mobile-wrap">
         <SegmentedControl
           aria-label="Quick status filter"
-          className="sr-seg sr-scope-mobile"
+          className="sr-scope-mobile"
           value={scope}
           onValueChange={(val) => {
             if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
           }}
         >
-          <SegmentedControlIndicator className="sr-seg-ind" />
-          <SegmentedControlItem value="all" className="sr-seg-item">
+          <SegmentedControlItem value="all">
             All
           </SegmentedControlItem>
-          <SegmentedControlItem value="asking" className="sr-seg-item">
+          <SegmentedControlItem value="asking">
             Needs you
           </SegmentedControlItem>
-          <SegmentedControlItem value="open-tasks" className="sr-seg-item">
+          <SegmentedControlItem value="open-tasks">
             Open tasks
           </SegmentedControlItem>
-          <SegmentedControlItem value="deleted" className="sr-seg-item">
+          <SegmentedControlItem value="deleted">
             Deleted
           </SegmentedControlItem>
         </SegmentedControl>
@@ -331,13 +326,13 @@ function SearchScreen() {
             />
           </Field>
           {text && (
-            <Button
+            <BaseButton
               className="sr-input-clear"
               aria-label="Clear search query"
               onClick={() => setText('')}
             >
               <Close size={12} />
-            </Button>
+            </BaseButton>
           )}
         </form>
 
@@ -438,9 +433,9 @@ function SearchScreen() {
             </Select>
 
             {filtered && (
-              <Button className="sr-reset-btn" onClick={resetAll}>
+              <BaseButton className="sr-reset-btn" onClick={resetAll}>
                 Reset
-              </Button>
+              </BaseButton>
             )}
           </div>
 
@@ -484,9 +479,9 @@ function SearchScreen() {
                 : 'Notes, tasks, and agent reports will accumulate here.'}
             </p>
             {filtered && (
-              <Button className="sr-reset-btn" onClick={resetAll}>
+              <BaseButton className="sr-reset-btn" onClick={resetAll}>
                 Reset filters
-              </Button>
+              </BaseButton>
             )}
           </div>
         ) : (
@@ -522,14 +517,14 @@ function SearchScreen() {
 
                 <div className="sr-col-author">
                   {authorFilterVal ? (
-                    <Button
+                    <BaseButton
                       className="sr-author-btn"
                       title={`Filter by ${authorLabel}`}
                       onClick={() => set({ author: authorFilterVal })}
                     >
                       <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
                       <span className="sr-author-name" dir="auto">{authorLabel}</span>
-                    </Button>
+                    </BaseButton>
                   ) : (
                     <span className="sr-author-static" title={authorLabel}>
                       <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
@@ -672,7 +667,7 @@ function SearchScreen() {
                     <div className="sr-row-actions">
                       <span className="sr-kind">Deleted {when(entry.deleted_at)}</span>
                       <Button
-                        className="pill pill-small lg-action-btn"
+                        size="sm" className="lg-action-btn"
                         aria-label={`Restore ${entry.title}`}
                         onClick={() => restore(entry)}
                       >
@@ -684,7 +679,7 @@ function SearchScreen() {
                     <div className="sr-row-actions">
                       {entry.kind === 'task' && (
                         <Button
-                          className="pill pill-small lg-action-btn"
+                          size="sm" className="lg-action-btn"
                           aria-label={`Mark ${entry.title} done`}
                           onClick={() => attention.setDone(entry, true)}
                         >
@@ -701,7 +696,7 @@ function SearchScreen() {
                         onPick={(until) => attention.snooze(entry, until)}
                       />
                       <Button
-                        className="pill pill-quiet pill-small lg-action-btn"
+                        variant="quiet" size="sm" className="lg-action-btn"
                         aria-label={`Dismiss ${entry.title}`}
                         onClick={() => attention.dismiss(entry)}
                       >

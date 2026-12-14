@@ -1,51 +1,5 @@
 /* Attention: the score, the notes written onto it, and the filmstrip of days. */
 
-.an-seg {
-  position: relative;
-  display: inline-grid;
-  grid-auto-flow: column;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  isolation: isolate;
-  flex: none;
-}
-.an-seg-ind {
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  left: 0;
-  width: var(--segmented-control-indicator-width);
-  height: var(--segmented-control-indicator-height);
-  transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: var(--color-surface);
-  box-shadow: 0 0 0 1px var(--color-hairline);
-  transition: transform var(--motion-base) var(--ease-out);
-}
-.an-seg-ind:not([data-visible]) {
-  opacity: 0;
-}
-.an-seg-ind[data-activation-direction='none'] {
-  transition: none;
-}
-.an-seg-item {
-  height: var(--control-sm);
-  padding: 0 var(--space-12);
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: var(--type-caption);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.an-seg-item[data-checked] {
-  color: var(--color-text);
-}
-
-
 .ps {
   display: grid;
 }
@@ -293,11 +247,11 @@
 .an-film {
   min-width: 0;
 }
-.an-film .an-seg {
+.an-film .segmented {
   width: 100%;
   grid-auto-columns: minmax(0, 1fr);
 }
-.an-film .an-seg-item {
+.an-film .segmented-item {
   padding: 0 2px;
   font-size: var(--type-label-size);
 }
@@ -462,7 +416,7 @@
     justify-content: space-between;
     padding: 0 var(--space-16);
   }
-  .an-film .an-seg {
+  .an-film .segmented {
     width: auto;
   }
   .an-film-mid {

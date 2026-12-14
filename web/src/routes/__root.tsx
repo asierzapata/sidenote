@@ -1,6 +1,7 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Dialog,
   DialogBackdrop,
@@ -287,12 +288,12 @@ function SignedIn() {
               </Popover>
             )}
 
-            <Button className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
+            <BaseButton className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
               <Search size={13} />
               <span>Archive</span>
               <kbd className="lg-kbd">⌘K</kbd>
-            </Button>
-            <Button className="icon-btn" aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
+            </BaseButton>
+            <Button variant="quiet" iconOnly aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
               <Sliders size={15} />
             </Button>
           </div>
@@ -303,10 +304,10 @@ function SignedIn() {
             Sidenote
           </Link>
           <div className="mobile-bar-actions">
-            <Button className="circle-btn" aria-label="Jump or search" onClick={() => setPaletteOpen(true)}>
+            <Button iconOnly aria-label="Jump or search" onClick={() => setPaletteOpen(true)}>
               <Search size={16} />
             </Button>
-            <Button className="circle-btn" aria-label="Preferences" onClick={() => setPrefsOpen(true)}>
+            <Button iconOnly aria-label="Preferences" onClick={() => setPrefsOpen(true)}>
               <Sliders size={16} />
             </Button>
           </div>
@@ -340,13 +341,13 @@ function SignedIn() {
               </Link>
             ))}
           </nav>
-          <Button
+          <BaseButton
             className="tabbar-add"
             aria-label="Write something down"
             onClick={() => setCapturing(true)}
           >
             <Plus size={22} />
-          </Button>
+          </BaseButton>
         </div>
 
         <Dialog open={capturing} onOpenChange={setCapturing} presentation="sheet">
@@ -355,7 +356,7 @@ function SignedIn() {
             <div className="sheet-handle" aria-hidden="true" />
             <div className="mobile-capture-head">
               <DialogTitle className="mobile-capture-title">Write something down</DialogTitle>
-              <DialogClose className="icon-btn" aria-label="Close capture">
+              <DialogClose render={<Button variant="quiet" iconOnly />} aria-label="Close capture">
                 <Close size={15} />
               </DialogClose>
             </div>

@@ -1,12 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { RouterProvider, createRouter } from '@tanstack/react-router'
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-
-import { ApiError } from './lib/api'
-import { isLive } from './lib/live'
-import { initTheme } from './lib/theme'
-import { routeTree } from './routeTree.gen'
+// Stylesheets first: tokens.css declares the cascade layer order, and a component's own
+// stylesheet (imported through the route tree) must not declare a layer before it.
 import '@ui-sdk/core/web.css'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -21,6 +14,16 @@ import './styles/prefs.css'
 import './styles/urgent.css'
 import './styles/prose.css'
 import './styles/attention.css'
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { RouterProvider, createRouter } from '@tanstack/react-router'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+
+import { ApiError } from './lib/api'
+import { isLive } from './lib/live'
+import { initTheme } from './lib/theme'
+import { routeTree } from './routeTree.gen'
 
 initTheme()
 

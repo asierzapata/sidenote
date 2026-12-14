@@ -20,8 +20,8 @@
   align-items: center;
 }
 
-.dy-step .icon-btn,
-.dy-cal-head .icon-btn {
+.dy-step .button[data-icon-only],
+.dy-cal-head .button[data-icon-only] {
   font-size: var(--type-headline-size);
   line-height: 1;
 }
@@ -386,13 +386,13 @@
     display: none;
   }
 
-  .dy-cal-head .icon-btn,
+  .dy-cal-head .button[data-icon-only],
   .dy-today {
     height: var(--control-lg);
     min-height: var(--control-lg);
   }
 
-  .dy-cal-head .icon-btn {
+  .dy-cal-head .button[data-icon-only] {
     width: var(--control-lg);
   }
 

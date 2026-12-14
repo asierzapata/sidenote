@@ -3,7 +3,8 @@
 // phone the month folds to the open day's week, with the month one press away.
 
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
@@ -77,14 +78,14 @@ function DayScreen() {
             <h1 className="lg-title">{longDate(date)}</h1>
           </div>
           {label && (
-            <Button
+            <BaseButton
               className="lg-active-filter"
               aria-label={`Clear #${label} filter`}
               onClick={() => navigate({ search: { label: undefined }, replace: true })}
             >
               <span>#{label}</span>
               <span aria-hidden="true">×</span>
-            </Button>
+            </BaseButton>
           )}
         </div>
         <div className="lg-bar-right">
@@ -93,8 +94,8 @@ function DayScreen() {
             <kbd>→</kbd> day · <kbd>T</kbd> today
           </span>
           <div className="dy-step">
-            <Button className="icon-btn" aria-label="Previous day" onClick={() => go(addDays(date, -1))}>‹</Button>
-            <Button className="icon-btn" aria-label="Next day" onClick={() => go(addDays(date, 1))}>›</Button>
+            <Button variant="quiet" iconOnly aria-label="Previous day" onClick={() => go(addDays(date, -1))}>‹</Button>
+            <Button variant="quiet" iconOnly aria-label="Next day" onClick={() => go(addDays(date, 1))}>›</Button>
           </div>
         </div>
       </header>
@@ -146,7 +147,7 @@ function MonthPane({ date, today, label, go }: { date: string; today: string; la
     <section className="dy-cal" aria-label={title} data-week={week || undefined}>
       <div className="dy-cal-head">
         {phone ? (
-          <Button
+          <BaseButton
             className="dy-cal-title dy-cal-toggle"
             aria-expanded={expanded}
             onClick={() => {
@@ -156,13 +157,13 @@ function MonthPane({ date, today, label, go }: { date: string; today: string; la
           >
             {title}
             <Chevron open={expanded} />
-          </Button>
+          </BaseButton>
         ) : (
           <h2 className="dy-cal-title">{title}</h2>
         )}
-        <Button className="icon-btn" aria-label={`Previous ${unit}`} onClick={() => step(-1)}>‹</Button>
-        <Button className="dy-today" disabled={date === today} onClick={() => go(today)}>Today</Button>
-        <Button className="icon-btn" aria-label={`Next ${unit}`} onClick={() => step(1)}>›</Button>
+        <Button variant="quiet" iconOnly aria-label={`Previous ${unit}`} onClick={() => step(-1)}>‹</Button>
+        <BaseButton className="dy-today" disabled={date === today} onClick={() => go(today)}>Today</BaseButton>
+        <Button variant="quiet" iconOnly aria-label={`Next ${unit}`} onClick={() => step(1)}>›</Button>
       </div>
 
       <div key={week ? 'week' : 'month'} className="dy-grid" data-reveal={reveal || undefined}>
@@ -387,7 +388,7 @@ function Revert({ event, actor }: { event: EntryEvent; actor: Author }) {
   if (actor.kind !== 'agent' || !revertable(event)) return null
   return (
     <Button
-      className="pill pill-quiet pill-small dy-revert"
+      variant="quiet" size="sm" className="dy-revert"
       disabled={action.isPending}
       onClick={() =>
         action.mutate(

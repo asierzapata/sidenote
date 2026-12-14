@@ -9,4 +9,12 @@ import '../src/styles/base.css'
 
 export default definePreview({
   addons: [addonDocs()],
+  // Stories sit on the app's page colour, so components read in light and dark.
+  decorators: [
+    (Story) => (
+      <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', padding: 'var(--space-24)' }}>
+        <Story />
+      </div>
+    ),
+  ],
 })

@@ -3,7 +3,8 @@
 // opens in a bottom Drawer when a row is tapped.
 
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Drawer,
   DrawerBackdrop,
@@ -118,7 +119,7 @@ function LabelsScreen() {
             <ul className="ag-rows">
               {labels.map((l) => (
                 <li key={l.id} className="ag-row-wrap">
-                  <Button
+                  <BaseButton
                     className="ag-row lb-row"
                     data-selected={((!isMobile || drawerOpen) && selected?.id === l.id) || undefined}
                     onClick={() => {
@@ -135,7 +136,7 @@ function LabelsScreen() {
                         <span className="ag-inline-seen lb-inline-count">{formatCount(l.count)}</span>
                       </span>
                     </span>
-                  </Button>
+                  </BaseButton>
                 </li>
               ))}
             </ul>
@@ -156,7 +157,7 @@ function LabelsScreen() {
                 {selected ? `#${selected.name}` : 'Label'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">Rename or merge this label</DrawerDescription>
-              <DrawerClose className="icon-btn" aria-label="Close">
+              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
                 <Close size={15} />
               </DrawerClose>
             </div>
@@ -234,10 +235,10 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
         </Field>
         {renameDirty && (
           <div className="ag-pane-actions reveal">
-            <Button className="pill pill-quiet pill-small" onClick={() => setName(label.name)}>
+            <Button variant="quiet" size="sm" onClick={() => setName(label.name)}>
               Reset
             </Button>
-            <Button type="submit" className="pill pill-small pill-primary" disabled={rename.isPending}>
+            <Button type="submit" variant="primary" size="sm" disabled={rename.isPending}>
               {rename.isPending ? 'Renaming…' : 'Rename'}
             </Button>
           </div>
@@ -291,7 +292,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
             </Field>
             {target && (
               <div className="ag-pane-actions reveal">
-                <Button type="submit" className="pill pill-small pill-primary" disabled={merge.isPending}>
+                <Button type="submit" variant="primary" size="sm" disabled={merge.isPending}>
                   {merge.isPending ? 'Merging…' : `Merge and remove #${label.name}`}
                 </Button>
               </div>

@@ -61,66 +61,6 @@ body:has(.ag-root) {
   flex-shrink: 0;
 }
 
-.ag-seg {
-  position: relative;
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  padding: 2px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  isolation: isolate;
-}
-
-.ag-seg-ind {
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  left: 0;
-  width: var(--segmented-control-indicator-width);
-  height: var(--segmented-control-indicator-height);
-  transform: translate3d(
-    var(--segmented-control-indicator-left),
-    var(--segmented-control-indicator-top),
-    0
-  );
-  border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-slip);
-  transition: transform var(--motion-base) var(--ease-in-out);
-}
-
-.ag-seg-ind:not([data-visible]) {
-  opacity: 0;
-}
-
-.ag-seg-ind[data-activation-direction='none'] {
-  transition: none;
-}
-
-.ag-seg-item {
-  height: var(--control-xs);
-  padding: 0 var(--space-12);
-  border: 0;
-  border-radius: calc(var(--radius-sm) - 2px);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--type-caption-size);
-  font-weight: 500;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.ag-seg-item[data-checked] {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
 /* ---- Split Roster + Inspector ------------------------------------------------ */
 
 .ag-split {
@@ -354,32 +294,6 @@ body:has(.ag-root) {
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-.ag-text-btn {
-  border: 0;
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--type-footnote-size);
-  font-weight: 500;
-  flex-shrink: 0;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.ag-text-btn:active {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .ag-text-btn:hover {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
-    color: var(--color-text);
-  }
 }
 
 .ag-kv-list {
@@ -812,16 +726,10 @@ body:has(.ag-root) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ag-text-btn {
-    transition-property: background-color, color;
-  }
-
-  .ag-seg-ind,
   .ag-swatch {
     transition: none;
   }
 
-  .ag-text-btn:active,
   .ag-swatch:active,
   .ag-select-trigger:active {
     transform: none;

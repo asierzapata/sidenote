@@ -1,4 +1,4 @@
-import { Button } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import {
   Command,
   CommandInput,
@@ -73,7 +73,8 @@ export function SnoozePopover({
   return (
     <Popover open={isOpen} onOpenChange={setOpen} presentation="auto">
       <PopoverTrigger
-        className={size === 'sm' ? 'pill pill-small lg-action-btn' : 'pill lg-action-btn'}
+        className="lg-action-btn"
+        render={<Button size={size === 'sm' ? 'sm' : 'md'} />}
         aria-label={`Snooze ${entryTitle}`}
       >
         <Clock size={size === 'sm' ? 12 : 13} />
@@ -156,7 +157,7 @@ export function SnoozePopover({
                   onValueChange={setCustom}
                 />
               </Field>
-              <Button type="submit" className="pill pill-primary pill-small" disabled={!customOk}>
+              <Button type="submit" variant="primary" size="sm" disabled={!customOk}>
                 Set
               </Button>
             </form>

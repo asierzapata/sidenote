@@ -1,4 +1,5 @@
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { forwardRef, useEffect, useRef, useState } from 'react'
@@ -131,7 +132,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
               )}
               {parsed &&
                 tokens.map((t) => (
-                  <Button
+                  <BaseButton
                     key={`${t.kind}-${t.text}`}
                     className="chip"
                     data-kind={t.kind}
@@ -144,14 +145,14 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
                   >
                     <span>{chipLabel(t, parsed)}</span>
                     <span aria-hidden="true">×</span>
-                  </Button>
+                  </BaseButton>
                 ))}
             </div>
           )}
 
           {draft.trim() ? (
             <Button
-              className="pill pill-primary pill-small"
+              variant="primary" size="sm"
               disabled={capture.isPending}
               onMouseDown={(e) => e.preventDefault()}
               onClick={save}
@@ -205,7 +206,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
               )}
               {parsed &&
                 tokens.map((t) => (
-                  <Button
+                  <BaseButton
                     key={`${t.kind}-${t.text}`}
                     className="chip"
                     data-kind={t.kind}
@@ -218,7 +219,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
                   >
                     <span>{chipLabel(t, parsed)}</span>
                     <span aria-hidden="true">×</span>
-                  </Button>
+                  </BaseButton>
                 ))}
               {!hasChips && (
                 <span className="capture-syntax">
@@ -227,7 +228,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
               )}
             </div>
             <Button
-              className="pill pill-primary pill-small"
+              variant="primary" size="sm"
               disabled={!draft.trim() || capture.isPending}
               onMouseDown={(e) => e.preventDefault()}
               onClick={save}

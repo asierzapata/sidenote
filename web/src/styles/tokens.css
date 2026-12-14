@@ -1,4 +1,7 @@
 @import "@ui-sdk/core/layer.css";
+/* Order: ui-sdk defaults, element resets, then the design system; app stylesheets stay
+ * unlayered and win over all three. */
+@layer ui-sdk, reset, design-system;
 
 /*
  * Sidenote Design Tokens — Pure Editorial (ported from Darkframe)

@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
-import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Fingerprint, ScoreChart, ScoreLegend, ScoreReadout, clampView, useMedia, useView, windowOf, zoomAround } from '../components/attention/Score'
@@ -221,10 +221,9 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
     <div className="an">
       <aside className="an-film">
         <div className="an-film-head">
-          <SegmentedControl value={metric} onValueChange={(v) => v && setMetric(v as MeasureKey)} aria-label="Measure" className="an-seg">
-            <SegmentedControlIndicator className="an-seg-ind" />
+          <SegmentedControl value={metric} onValueChange={(v) => v && setMetric(v as MeasureKey)} aria-label="Measure" size="sm">
             {(Object.keys(measures) as MeasureKey[]).map((k) => (
-              <SegmentedControlItem key={k} value={k} className="an-seg-item">
+              <SegmentedControlItem key={k} value={k}>
                 {measures[k].short}
               </SegmentedControlItem>
             ))}
