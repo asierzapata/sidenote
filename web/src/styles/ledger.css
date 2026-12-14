@@ -28,11 +28,14 @@ body::before {
   position: relative;
   z-index: 10;
   flex-shrink: 0;
-  height: 52px;
+  /* An installed iPad app draws the status bar over the page (black-translucent), so the
+   * masthead grows by the top inset; it is 0 in a browser tab and on the desktop. */
+  height: calc(52px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 0 14px 0 20px;
+  padding: env(safe-area-inset-top) calc(14px + env(safe-area-inset-right)) 0
+    calc(20px + env(safe-area-inset-left));
 }
 
 .lg-wordmark {
@@ -434,7 +437,8 @@ body::before {
 .lg-stage {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 10px 10px;
+  padding: 0 calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+    calc(10px + env(safe-area-inset-left));
   display: flex;
 }
 
@@ -456,7 +460,7 @@ body:has(.lg-home:not(.dy)) {
 .lg-canvas {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: calc(100dvh - 62px);
+  min-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background: var(--color-surface);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-plate);
