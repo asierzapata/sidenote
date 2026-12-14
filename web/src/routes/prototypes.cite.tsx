@@ -13,6 +13,7 @@ function CitePrototype() {
     <Picker
       variants={[
         { name: 'Ink', render: () => <Ink /> },
+        { name: 'Ink Mono', render: () => <Ink mono /> },
         { name: 'Tab', render: () => <Tab /> },
         { name: 'Preview', render: () => <Preview /> },
       ]}

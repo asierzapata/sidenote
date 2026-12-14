@@ -38,18 +38,19 @@
 
 /* ---- Ink ---- */
 
+/* Outer 6px (--radius-sm) with 2px padding, so the inner button is 4px: concentric corners. */
 .pi-ink {
   display: flex;
   flex-direction: row;
   align-items: center;
   min-width: 0;
-  border: 0;
   gap: 2px;
-  padding: 3px 4px 3px 3px;
-  border-radius: 999px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
   background: var(--color-text);
   color: var(--color-surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.12);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.1);
   transform-origin: var(--transform-origin);
   transition:
     opacity 140ms var(--ease-out),
@@ -59,7 +60,7 @@
 .pi-ink[data-starting-style],
 .pi-ink[data-ending-style] {
   opacity: 0;
-  transform: scale(0.94);
+  transform: scale(0.96);
 }
 
 .pi-ink[data-ending-style] {
@@ -68,9 +69,9 @@
 
 .pi-ink-btn {
   height: 28px;
-  padding: 0 12px 0 10px;
+  padding: 0 10px 0 8px;
   border: 0;
-  border-radius: 999px;
+  border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
   color: inherit;
   font: 600 13px/1 var(--font-sans);
@@ -79,7 +80,7 @@
 }
 
 .pi-ink-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -113,9 +114,21 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
-  padding: 0 6px 0 8px;
+  padding: 0 8px 0 6px;
   font: 500 11px/1 var(--font-mono);
   color: color-mix(in srgb, var(--color-surface) 60%, transparent);
+}
+
+.pi-ink[data-mono] .pi-ink-btn {
+  height: 26px;
+  padding: 0 10px;
+  font: 500 10.5px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pi-ink[data-mono] .pi-ink-kbd {
+  font-size: 10.5px;
 }
 
 @keyframes pc-unblur {
