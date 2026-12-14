@@ -2,6 +2,12 @@
 
 Project-level design taste rules for `web/`, distilled from design reviews.
 
+## Tokens
+
+- **Spacing (padding, margin, gap, inset) uses the 4px-grid `--space-*` tokens in `web/src/styles/tokens.css` (`--space-4` … `--space-96`); only `0`, `1px` and `2px` may be written raw, as optical nudges. Room under phone content for the tab bar is `--tabbar-clearance`, never a hand-tuned bottom padding. A deliberate exception ends its line with `/* raw: <why> */`.**
+  Why: values drifted to 40 distinct sizes and the phone tab-bar clearance to four different values (104–120px); a closed scale is what keeps agents and people consistent. Check: `node scripts/design-tokens.mjs --check` (in `scripts/verify.sh`); `--write` snaps raw values (ties: padding up, gaps and margins down).
+  <!-- 2026-12-14: "i would prefer steps multiple of 4" -->
+
 ## Surfaces
 
 - **Never style callouts, notices, banners, or note items as rounded cards with a colored left accent border (`border-left` stripe + rounded corners); use flat hairline dividers (`1px solid var(--color-hairline)` / `--color-hairline-strong`) and uppercase monospace labels instead.** (Flat, unrounded feed rows may still carry an attention edge indicator.)

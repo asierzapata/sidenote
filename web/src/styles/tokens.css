@@ -148,14 +148,21 @@
   --prose-line: 27px;
   --measure-prose: 680px;
 
-  /* Spacing */
-  --space-half: 2px;
-  --space-one: 4px;
-  --space-two: 8px;
-  --space-three: 16px;
-  --space-four: 24px;
-  --space-five: 32px;
-  --space-six: 64px;
+  /* Spacing: a 4px grid. Padding, margin, gap and inset use these steps; 0, 1px and 2px
+   * are allowed as optical nudges. scripts/design-tokens.mjs --check enforces it. */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-96: 96px;
+
+  /* Room under scrolling content for the phone's floating tab bar (≤ 820px). */
+  --tabbar-clearance: calc(104px + env(safe-area-inset-bottom));
 
   /* Geometry: sharp plates (0px), continuous controls (10px), capsules (999px) */
   --radius-plate: 0px;

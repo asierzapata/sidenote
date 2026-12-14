@@ -41,6 +41,7 @@ run() {
 run cargo-test env RUST_BACKTRACE=0 cargo test
 run web-build bash -c 'cd web && npm run build'
 run ui-sdk-roles scripts/check-ui-sdk.sh
+run design-tokens node scripts/design-tokens.mjs --check
 
 if [ "$smoke" = 1 ]; then
   # The binary embeds web/dist, so build it after the web build to smoke-test what ships.

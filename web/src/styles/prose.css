@@ -29,7 +29,7 @@
 .prose blockquote,
 .prose pre,
 .prose .prose-table-wrap {
-  margin: 0 0 var(--space-four);
+  margin: 0 0 var(--space-24);
 }
 
 /* Headings: Skyframe's sans scale, with more space above than below so each heading
@@ -41,7 +41,7 @@
 .prose h5,
 .prose h6 {
   font-family: var(--font-sans);
-  margin: var(--space-five) 0 var(--space-two);
+  margin: var(--space-32) 0 var(--space-8);
   text-wrap: balance;
 }
 
@@ -93,7 +93,7 @@
 }
 
 .prose li {
-  margin: var(--space-one) 0;
+  margin: var(--space-4) 0;
 }
 
 .prose li::marker {
@@ -101,7 +101,7 @@
 }
 
 .prose li > p {
-  margin-bottom: var(--space-two);
+  margin-bottom: var(--space-8);
 }
 
 /* Task lists */
@@ -111,7 +111,7 @@
 }
 
 .prose input[type='checkbox'] {
-  margin: 0 var(--space-two) 0 0;
+  margin: 0 var(--space-8) 0 0;
   accent-color: var(--color-accent);
   vertical-align: -1px;
 }
@@ -119,14 +119,14 @@
 .prose hr {
   border: 0;
   border-top: 1px solid var(--color-hairline-strong);
-  margin: var(--space-five) 0;
+  margin: var(--space-32) 0;
 }
 
 /* Inline code and code blocks: mono at callout size on the raised surface. */
 .prose code {
   font-size: var(--code-inline-scale);
   background: var(--color-surface-raised);
-  padding: 1px var(--space-one);
+  padding: 1px var(--space-4);
   border-radius: var(--radius-sm);
 }
 
@@ -134,7 +134,7 @@
   background: var(--color-surface-raised);
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-plate);
-  padding: var(--space-three);
+  padding: var(--space-16);
   overflow-x: auto;
   font: var(--type-code);
   tab-size: 2;
@@ -150,7 +150,7 @@
 /* Quotes */
 .prose blockquote {
   margin-left: 0;
-  padding-left: var(--space-three);
+  padding-left: var(--space-16);
   border-left: 2px solid var(--color-hairline-strong);
   color: var(--color-text-secondary);
 }
@@ -163,14 +163,14 @@
   border-top: 1px solid var(--color-hairline-strong);
   border-bottom: 1px solid var(--color-hairline-strong);
   border-radius: 0;
-  padding: 12px 14px;
+  padding: var(--space-12) var(--space-16);
   font-size: calc(var(--reader-size, var(--prose-size)) - 1.5px);
   line-height: calc(var(--reader-line, var(--prose-line)) - 3px);
 }
 
 .prose blockquote[class^='markdown-alert-']::before {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
   font: var(--type-label);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
@@ -217,7 +217,7 @@
 
 .prose th,
 .prose td {
-  padding: 9px 14px 9px 0;
+  padding: var(--space-8) var(--space-16) var(--space-8) 0;
   border-bottom: 1px solid var(--color-hairline);
   text-align: left;
   vertical-align: top;
@@ -257,13 +257,13 @@
   line-height: calc(var(--prose-line) - 6px);
   color: var(--color-text-secondary);
   display: flex;
-  gap: var(--space-two);
-  margin-top: var(--space-two);
+  gap: var(--space-8);
+  margin-top: var(--space-8);
 }
 
 .prose .footnote-definition:first-of-type {
-  margin-top: var(--space-five);
-  padding-top: var(--space-three);
+  margin-top: var(--space-32);
+  padding-top: var(--space-16);
   border-top: 1px solid var(--color-hairline);
 }
 
@@ -357,7 +357,7 @@
 
 /* The change the navigator just moved to. */
 .prose [data-current] {
-  scroll-margin: 96px;
+  scroll-margin: var(--space-96);
   animation: df-flash 900ms var(--ease-out);
 }
 

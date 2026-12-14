@@ -78,13 +78,13 @@ button {
   .icon-btn::after {
     content: '';
     position: absolute;
-    inset: -7px;
+    inset: calc(-1 * var(--space-8));
   }
 
   .pill-small::after {
     content: '';
     position: absolute;
-    inset: -9px 0;
+    inset: calc(-1 * var(--space-8)) 0;
   }
 }
 
@@ -109,7 +109,7 @@ kbd {
   font: var(--type-label);
   letter-spacing: 0;
   color: var(--color-text-tertiary);
-  padding: 2px 5px;
+  padding: 2px var(--space-4);
   border: 1px solid var(--color-hairline-strong);
   border-bottom-width: 2px;
   border-radius: 5px;
@@ -191,7 +191,7 @@ code {
 .page {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 36px 36px 104px;
+  padding: var(--space-32) var(--space-32) var(--space-96);
 }
 
 /* ---- Shared Pieces ------------------------------------------------------------- */
@@ -201,7 +201,7 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-4);
   font: var(--type-footnote);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
@@ -231,7 +231,7 @@ code {
 
 .pill {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-hairline-strong);
   background: var(--color-surface-raised);
@@ -241,7 +241,7 @@ code {
   letter-spacing: -0.01em;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-4);
   white-space: nowrap;
   text-decoration: none;
   box-shadow: none;
@@ -270,7 +270,7 @@ code {
 
 .pill-small {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 var(--space-8);
   font-size: 12px;
   border-radius: 5px;
 }
@@ -311,7 +311,7 @@ code {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   border: 0;
@@ -326,7 +326,7 @@ code {
 .field input,
 .field select {
   height: 40px;
-  padding: 0 12px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -347,7 +347,7 @@ code {
 
 .kbd {
   font: 500 11px/14px var(--font-mono);
-  padding: 1px 5px;
+  padding: 1px var(--space-4);
   border: 1px solid var(--color-hairline-strong);
   border-radius: 4px;
   color: var(--color-text-tertiary);
@@ -365,8 +365,8 @@ code {
 .toast {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px 10px 16px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16);
   border-radius: var(--radius-lg);
   background: var(--color-text);
   color: var(--color-background);
@@ -376,7 +376,7 @@ code {
 
 .toast-undo {
   border: 0;
-  padding: 4px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: 6px;
   background: color-mix(in srgb, var(--color-background) 14%, transparent);
   color: var(--color-background);
@@ -399,7 +399,7 @@ code {
 }
 
 .snooze-menu-search {
-  padding: 10px 12px;
+  padding: var(--space-12) var(--space-12);
   border-bottom: 1px solid var(--color-hairline);
   background: var(--color-surface-slip);
 }
@@ -418,7 +418,7 @@ code {
 }
 
 .snooze-menu-list {
-  padding: 4px;
+  padding: var(--space-4);
 }
 
 .snooze-menu-custom {
@@ -428,15 +428,15 @@ code {
 .snooze-pick {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px;
+  gap: var(--space-8);
+  padding: var(--space-4);
 }
 
 .snooze-pick input {
   flex-grow: 1;
   min-width: 0;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
@@ -447,11 +447,11 @@ code {
   width: 100%;
   border: 0;
   background: transparent;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-8);
   text-align: left;
   font-size: 14px;
   color: var(--color-text);
@@ -493,7 +493,7 @@ code {
 .home {
   display: flex;
   flex-wrap: wrap;
-  gap: 44px;
+  gap: var(--space-48);
   align-items: flex-start;
 }
 
@@ -526,13 +526,13 @@ code {
 .capture-input-row {
   display: flex;
   align-items: flex-start;
-  gap: 11px;
-  padding: 13px 14px;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
 }
 
 .capture-icon {
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-top: var(--space-4);
   color: var(--color-accent);
   display: inline-flex;
 }
@@ -558,8 +558,8 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
   border-top: 1px solid var(--color-hairline);
   background: var(--color-surface-slip);
 }
@@ -571,7 +571,7 @@ code {
 
 .capture-syntax code {
   font-size: 11.5px;
-  padding: 1px 4px;
+  padding: 1px var(--space-4);
   border-radius: 4px;
   background: var(--color-surface-raised);
   color: var(--color-text-secondary);
@@ -581,13 +581,13 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
   min-width: 0;
 }
 
 .chip {
   height: 24px;
-  padding: 0 6px 0 9px;
+  padding: 0 var(--space-8) 0 var(--space-8);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-hairline);
   background: var(--color-surface);
@@ -596,7 +596,7 @@ code {
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .chip span {
@@ -616,7 +616,7 @@ code {
 }
 
 .chip[data-kind='filter'] {
-  padding-right: 9px;
+  padding-right: var(--space-8);
 }
 
 .chip[data-kind='due'] {
@@ -629,7 +629,7 @@ code {
 .feed {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 /* Right Margin Rail: Tasks, Coming up, Correspondents */
@@ -641,8 +641,8 @@ code {
   top: 32px;
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding-left: 24px;
+  gap: var(--space-24);
+  padding-left: var(--space-24);
   border-left: 1px solid var(--color-hairline);
 }
 
@@ -661,9 +661,9 @@ code {
 .task {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 6px;
-  margin: 0 -6px;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  margin: 0 calc(-1 * var(--space-4));
   border-radius: var(--radius-sm);
 }
 
@@ -672,7 +672,7 @@ code {
 .search {
   display: flex;
   flex-wrap: wrap;
-  gap: 44px;
+  gap: var(--space-48);
   align-items: flex-start;
 }
 
@@ -682,7 +682,7 @@ code {
   max-width: 760px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--space-20);
 }
 
 .agent + .agent {
@@ -691,12 +691,12 @@ code {
 
 .swatches {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .token {
   display: block;
-  padding: 10px 12px;
+  padding: var(--space-12) var(--space-12);
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
   overflow-wrap: anywhere;
@@ -705,7 +705,7 @@ code {
 
 .filter {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -735,20 +735,20 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: var(--space-24);
 }
 
 .key-form {
   width: 100%;
   max-width: 390px;
-  padding: 28px;
+  padding: var(--space-32);
   background: var(--color-surface);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-plate);
   box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .key-title {
@@ -787,7 +787,7 @@ code {
     align-items: center;
     justify-content: space-between;
     /* Same left edge as the sheet below it, which is inset by the notch. */
-    padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px
+    padding: calc(var(--space-12) + env(safe-area-inset-top)) calc(var(--space-16) + env(safe-area-inset-right)) var(--space-12)
       calc(16px + env(safe-area-inset-left));
     background: var(--color-chrome);
     backdrop-filter: blur(20px);
@@ -803,7 +803,7 @@ code {
   .mobile-bar-actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
   .circle-btn {
@@ -821,13 +821,13 @@ code {
   }
 
   .page {
-    padding: 20px max(16px, env(safe-area-inset-right)) calc(108px + env(safe-area-inset-bottom))
+    padding: var(--space-20) max(var(--space-16), env(safe-area-inset-right)) var(--tabbar-clearance)
       max(16px, env(safe-area-inset-left));
   }
 
   .home,
   .search {
-    gap: 20px;
+    gap: var(--space-20);
   }
 
   .rail {
@@ -844,8 +844,8 @@ code {
     z-index: 20;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+    gap: var(--space-8);
+    padding: var(--space-8) max(var(--space-16), env(safe-area-inset-right)) calc(var(--space-12) + env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
     background: linear-gradient(
       to bottom,
@@ -864,7 +864,7 @@ code {
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-4);
     height: 44px;
     padding: 0;
     border-radius: 0;
@@ -999,7 +999,7 @@ code {
     display: block;
     width: 36px;
     height: 4px;
-    margin: 0 auto 12px;
+    margin: 0 auto var(--space-12);
     border-radius: var(--radius-pill);
     background: var(--color-hairline-strong);
   }
@@ -1057,7 +1057,7 @@ code {
 
 .menu-empty {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-12);
   font-size: 12.5px;
   color: var(--color-text-tertiary);
 }
@@ -1074,7 +1074,7 @@ code {
 
 .consent-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .consent-actions .pill {
