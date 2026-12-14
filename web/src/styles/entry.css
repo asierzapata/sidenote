@@ -99,6 +99,24 @@ body:has(.en-root) {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: copy;
+}
+
+@media (hover: hover) {
+  .en-bar-id:hover {
+    color: var(--color-text);
+    background: var(--color-surface-slip);
+  }
+}
+
+.en-bar-id:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .en-reader-trigger {

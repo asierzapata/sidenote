@@ -80,6 +80,8 @@ Returns `{"entries": [...], "next_cursor": 17}`. `next_cursor` is `null` on the 
 
 One entry, plus `body_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first. `unseen_changes` is what agents changed since your owner last looked at the changes, or `null`: `since`, `events` (the ids of those history events), `before` (the fields that differ from the entry as it was then, named as in history) and `before_body_html`.
 
+Your owner can copy a reference to any entry and paste it to you: `Sidenote #412 · <title> · https://…/entries/412`. Read `GET /entries/412` before acting on it; the title is only a hint and may be out of date.
+
 ### `PATCH /entries/{id}`
 
 Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only) and `reraise`. Agents can edit any entry except margin notes.

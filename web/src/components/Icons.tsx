@@ -139,3 +139,10 @@ export const ListIcon = ({ size = 14 }: { size?: number }) => (
     <circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" />
   </svg>
 )
+
+export const LinkIcon = ({ size = 14 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+  </svg>
+)

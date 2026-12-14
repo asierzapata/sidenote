@@ -32,6 +32,7 @@ import {
   Calendar,
   Check,
   Chevron,
+  LinkIcon,
   ListIcon,
   MailUnreadIcon,
   MoreIcon,
@@ -62,6 +63,7 @@ import {
   when,
 } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
+import { useCopyReference } from '../lib/reference'
 import {
   applyEntry,
   keys,
@@ -165,6 +167,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const { data: events = [] } = useHistory(entry.id)
   const client = useQueryClient()
   const toast = useToast()
+  const copyReference = useCopyReference()
   const navigate = useNavigate()
 
   const changesSeen = useChangesSeen(entry.id)
@@ -446,6 +449,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     },
     s: () => setSnoozeOpen((v) => !v),
     e: startEditing,
+    c: () => copyReference(entry),
     f: () => !entry.done_at && toggleFlag(),
     '[': () => jumpToChange(hunk - 1),
     ']': () => jumpToChange(hunk + 1),
@@ -514,10 +518,15 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             <span>Back</span>
           </Button>
           <span className="en-bar-sep" aria-hidden="true">/</span>
-          <span className="en-bar-id" title={entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`}>
+          <Button
+            className="en-bar-id"
+            title={`${entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`} · Copy a reference for an agent (C)`}
+            aria-label={`Copy a reference to #${entry.id} for an agent`}
+            onClick={() => copyReference(entry)}
+          >
             #{entry.id}
             {entry.key ? ` · ${entry.key}` : ''}
-          </span>
+          </Button>
         </div>
 
         <div className="lg-bar-right en-bar-actions">
@@ -562,6 +571,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   { onSuccess: () => toast({ message: val === 'read' ? 'Marked read' : 'Marked unread' }) },
                 )
               }
+              if (val === 'copy-reference') copyReference(entry)
               if (val === 'delete') handleDelete()
               if (val === 'edit') startEditing()
               if (val === 'flag') toggleFlag()
@@ -604,6 +614,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   <MailUnreadIcon size={14} />
                 </MenuItemIcon>
                 <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
+              </MenuItem>
+              <MenuItem value="copy-reference" className="en-menu-item">
+                <MenuItemIcon>
+                  <LinkIcon size={14} />
+                </MenuItemIcon>
+                <span>Copy reference for an agent</span>
               </MenuItem>
               <MenuSeparator className="en-menu-sep" />
               <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">

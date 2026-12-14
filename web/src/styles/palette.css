@@ -439,3 +439,10 @@
     min-height: 44px;
   }
 }
+
+.cp-copy-ref {
+  gap: 6px;
+  width: auto;
+  white-space: nowrap;
+  border-color: var(--color-hairline-strong);
+}
