@@ -81,6 +81,8 @@ Returns `{"entries": [...], "next_cursor": 17}`. `next_cursor` is `null` on the 
 
 One entry, plus `body_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first. `unseen_changes` is what agents changed since your owner last looked at the changes, or `null`: `since`, `events` (the ids of those history events), `before` (the fields that differ from the entry as it was then, named as in history) and `before_body_html`.
 
+Your owner can copy a reference to any entry and paste it to you: `Sidenote #412 · <title> · https://…/entries/412`. Read `GET /entries/412` before acting on it; the title is only a hint and may be out of date. A citation is the same line under a quoted passage (`> …` lines, then `— Sidenote #412 · …`): the quote is what they mean; read the entry for its context.
+
 ### `PATCH /entries/{id}`
 
 Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only) and `reraise`. Agents can edit any entry except margin notes.
@@ -150,6 +152,28 @@ The same items as JSON: `{"items": [...], "updated_at": "…", "observations": [
 ### `GET /context/items/{id}/history`
 
 `{"revisions": [...]}`, newest first: the item as it stood after each change, with `action` (`created`, `edited`, `reviewed`, `archived`, `unarchived` or `reverted`) and `at`.
+
+## Activity
+
+Where your owner's attention went, as facts: visits to a thread (a git worktree plus its PR stack) or to an app, derived by Sidenote from activity events a Mac app sends. Quote these numbers; never recompute them. The design is `docs/activity.md`. Reads take `from` and `to`, each a day like `2026-12-08` (your owner's timezone; a `to` day includes the whole day) or a timestamp. Default: today so far. At most 92 days.
+
+### `GET /activity/visits?from&to&thread`
+
+`{"from", "to", "visits": [...], "waits": [...], "away": [...], "runs": [...]}`, visits in time order. Passing through an app or thread for under 2 s with no action (a space hop, a wrong shortcut) isn't a visit. A visit has `thread` (key or null), `surface` (`app`, `category`, `ref`), `start`, `end` and `seconds` (cut to the range), `clipped_start` (it began before the range), `asked` (the thread's agent turned to waiting for your owner since their last visit there), `acted` (`prompt_submitted`, `permission_granted`, `commit` during it), `quadrant` (thread visits: `orchestration` asked and acted, `deferral` asked only, `self_directed` acted only, `polling` neither), `glance` (under 10 s, no action), `triggered_by` (a notification, such as `notification:slack`, in the 30 s before it) and `interrupted` (the thread a triggered visit took them off).
+
+`waits` are spans `{thread, start, end}` when a thread's agent was waiting on your owner while they were at the machine, `away` are spans `{presence, start, end}` when they were idle, locked, asleep or paused, and `runs` are spans `{thread, start, end}` when a thread had an agent running; all are cut to the range, and `thread` narrows `waits` and `runs` but not `away`.
+
+### `GET /activity/metrics?from&to&group_by=day|hour|thread`
+
+`{"groups": [...], "total": {...}}`. Each group has `key` (a day, an hour like `2026-12-09T09`, or a thread key), `active_seconds`, `visits` by quadrant (plus `no_thread`), `glances`, `interruptions`, `switches` (changes of place: a visit somewhere else starting within a minute of the last one ending), `waiting_on_me` (`total_seconds`, `worst_seconds`), `concurrency` (`peak`, `mean`, while at the machine), `longest_span_seconds` and `unexplained_away_seconds` (idle that wasn't a pause, lock or sleep; null by thread). Time is cut to the range; a visit is counted in the group it began in, and not at all if it began before the range.
+
+### `GET /activity/threads`
+
+`{"threads": [...]}`, most recently seen first: `key`, `repo`, `worktree`, `branch`, `stack`, `rex_session`, `label` (the Context project whose label is the repo, or null), `first_seen_at`, `last_seen_at`.
+
+### `POST /activity/events` (agent token; the Mac app)
+
+`{"threads": [...], "events": [...]}`, at most 1000 events. All or nothing: any invalid item answers `400` naming it (`events[3]: unknown kind "scroll"`). A resent event id is ignored; the answer is `{"accepted": n, "duplicates": m}`. The contract is in `docs/activity.md`.
 
 ## Observations
 

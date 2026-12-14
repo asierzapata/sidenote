@@ -204,7 +204,10 @@ impl State {
     /// Applied on every read and before every write, so nothing waits for a scheduler.
     fn settle_snooze(&mut self, now: &str) {
         if let Some(until) = self.snoozed_until.take_if(|until| until.as_str() <= now) {
-            self.quiet_level = None;
+            // Still dismissed: it stays quiet at the level it was dismissed at.
+            if self.dismissed_at.is_none() {
+                self.quiet_level = None;
+            }
             if until > self.surfaced_at {
                 self.surfaced_at = until;
             }
@@ -920,6 +923,7 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
     let last_event: i64 = tx.query_row("SELECT COALESCE(MAX(id), 0) FROM entry_events", [], |row| row.get(0))?;
     let before: Map<String, Value> = serde_json::from_str(before.as_deref().unwrap_or("{}"))
         .map_err(|e| ApiError::Internal(e.into()))?;
+    let brings_back_snooze = before.get("snoozed_until").is_some_and(|v| !v.is_null());
     write(&tx, entry_id, Writer::Owner, now, false, Some(Action::Reverted), |old| {
         let Value::Object(mut fields) = serde_json::to_value(old).expect("State serializes") else {
             unreachable!("State is a struct")
@@ -931,12 +935,32 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
         }
         let reverted: State =
             serde_json::from_value(Value::Object(fields)).map_err(|e| ApiError::Internal(e.into()))?;
-        Ok(State {
+        let mut s = State {
             read_at: old.read_at.clone(),
             surfaced_at: old.surfaced_at.clone(),
             changes_seen_at: old.changes_seen_at.clone(),
             ..reverted
-        })
+        };
+        // The event wrote only the quiet fields it changed, so put them back as one
+        // consistent set: a snooze that has ended is no snooze, an entry is dismissed or
+        // snoozed but not both (the one this revert brings back wins), and it remembers the
+        // level it was quieted at exactly while it is quiet.
+        if s.snoozed_until.as_deref().is_some_and(|until| until <= now) {
+            s.snoozed_until = None;
+        }
+        if s.dismissed_at.is_some() && s.snoozed_until.is_some() {
+            if brings_back_snooze {
+                s.dismissed_at = None;
+            } else {
+                s.snoozed_until = None;
+            }
+        }
+        s.quiet_level = if s.quieted() {
+            s.quiet_level.or(old.quiet_level).or(Some(s.level().max(Level::Normal)))
+        } else {
+            None
+        };
+        Ok(s)
     })?;
     tx.execute(
         "UPDATE entry_events SET reverts_event_id = ?1 WHERE id > ?2 AND entry_id = ?3 AND action = 'reverted'",
@@ -1531,83 +1555,55 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 // Scheduler work: settling snoozes, claiming urgent pushes, and quiet-agent alerts
 // ---------------------------------------------------------------------------------------
 
-/// A due morning older than this is not pushed: it keeps a database from replaying every
-/// overdue task the first time the scheduler sees it, and the push would be stale anyway.
-const DUE_PUSH_WINDOW_HOURS: i64 = 24;
-
-/// Settles ended snoozes, then claims the pushes now due: urgent entries, entries an agent
-/// or the system raised to normal, and open tasks whose due morning has come. A surfacing is
-/// claimed (marked pushed) before delivery, so concurrent ticks and restarts never send it
-/// twice; failed deliveries are queued per device by `schedule_push_retry`. Returns how many
-/// snoozes ended and the pushes to send.
+/// Settles ended snoozes, then atomically claims every entry whose current surfacing is due
+/// a push and hasn't had one: urgent entries, and normal entries raised by an agent or the
+/// system. Claiming before HTTP delivery guarantees at-most-once pushes across concurrent
+/// wakeups and restarts; failed deliveries are queued per device by `schedule_push_retry`.
+///
+/// Whether an entry asks, and when it surfaced, are worked out exactly as the API shows
+/// them, so a due morning surfaces a task here as it does on Home.
 pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<PushPayload>), ApiError> {
     let tx = immediate(conn)?;
     let settled = tx.execute(
         "UPDATE entries
          SET surfaced_at = CASE WHEN snoozed_until > surfaced_at THEN snoozed_until ELSE surfaced_at END,
              snoozed_until = NULL,
-             quiet_level = NULL
+             quiet_level = CASE WHEN dismissed_at IS NULL THEN NULL ELSE quiet_level END
          WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1",
         params![now],
     )?;
 
-    // Urgent entries push whoever wrote them. A normal entry pushes when someone other than me
-    // raised it (an agent, or the system for a quiet agent), including an agent raising my own
-    // entry: capturing my own task shouldn't ping my phone. Which devices get it is decided
-    // at send time, so a surfacing is claimed once whatever the devices are set to.
-    let due: Vec<(i64, String)> = {
-        let mut stmt = tx.prepare(
-            "SELECT e.id, e.surfaced_at
-             FROM entries e
-             WHERE e.deleted_at IS NULL
-               AND e.parent_id IS NULL
-               AND e.done_at IS NULL
-               AND e.dismissed_at IS NULL
-               AND e.snoozed_until IS NULL
-               AND (e.attention IN ('urgent', 'normal') OR e.owner_attention = 'urgent'
-                    OR (e.author_kind = 'agent' AND e.owner_attention = 'normal'))
-               AND (e.pushed_surfaced_at IS NULL OR e.pushed_surfaced_at < e.surfaced_at)
-             ORDER BY e.surfaced_at, e.id",
-        )?;
-        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-
-    // Open tasks come due at my morning hour: a surfacing no stored column records, so it's
-    // worked out here, the same way reads do.
-    let clock = settings::clock(&tx)?;
-    let oldest = stamp(
-        DateTime::parse_from_rfc3339(now).map_err(|e| ApiError::Internal(e.into()))?.to_utc()
-            - chrono::Duration::hours(DUE_PUSH_WINDOW_HOURS),
-    );
+    // A loose filter in SQL: anything with a level that could be asking. The rules are
+    // State::asking and the due date, applied by `view`.
     let candidates: Vec<(i64, Option<String>)> = {
         let mut stmt = tx.prepare(
             "SELECT id, pushed_surfaced_at FROM entries
-             WHERE kind = 'task' AND due_on IS NOT NULL AND done_at IS NULL AND deleted_at IS NULL
-               AND parent_id IS NULL AND dismissed_at IS NULL AND snoozed_until IS NULL
-             ORDER BY id",
+             WHERE deleted_at IS NULL AND parent_id IS NULL AND done_at IS NULL
+               AND (attention != 'none' OR owner_attention != 'none')",
         )?;
         let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
         rows.collect::<Result<_, _>>()?
     };
-    let mut due = due;
+    let clock = settings::clock(&tx)?;
+    let mut due = Vec::new();
     for (id, pushed) in candidates {
-        if due.iter().any(|(d, _)| *d == id) {
-            continue;
-        }
-        let stored = load(&tx, id)?;
-        let raw_surfaced_at = stored.state.surfaced_at.clone();
-        let entry = stored.view(now, clock);
-        // Only when the due morning is what surfaced it: a task I create already due is mine.
-        if entry.due_asking
-            && entry.surfaced_at > raw_surfaced_at
-            && entry.surfaced_at.as_str() >= oldest.as_str()
-            && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str())
-        {
+        let entry = load(&tx, id)?.view(now, clock);
+        // Urgent entries push whoever wrote them. A normal entry pushes when someone other than me
+        // raised it (an agent, or the system for a quiet agent), including an agent raising my own
+        // entry: capturing my own task shouldn't ping my phone. A due date makes a task ask on
+        // Home, but doesn't raise the level it pushes at.
+        let level = entry.agent_attention.max(entry.owner_attention);
+        let non_owner_normal = entry.agent_attention == Level::Normal
+            || (matches!(entry.author, Author::Agent { .. }) && entry.owner_attention == Level::Normal);
+        let pushes = level == Level::Urgent || non_owner_normal;
+        if entry.asking && pushes && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str()) {
             due.push((id, entry.surfaced_at));
         }
     }
+    due.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
 
+    // Which devices get each push is decided at send time, so a surfacing is claimed once
+    // whatever the devices are set to.
     let mut payloads = Vec::with_capacity(due.len());
     for (id, surfaced_at) in due {
         tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;

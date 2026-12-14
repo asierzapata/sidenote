@@ -15,12 +15,12 @@ import {
 } from '@ui-sdk/react/segmented-control'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { AgentsIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
+import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ShortcutsDialog } from '../components/ShortcutsDialog'
 import { ToastProvider } from '../components/Toast'
@@ -35,6 +35,7 @@ import { useConnection } from '../lib/offline'
 import { takeShareOpen } from '../lib/share'
 import { useUpdateWatcher } from '../lib/update'
 import { keys, useHome, useLabels } from '../lib/queries'
+import { MOD, useSectionKeys } from '../lib/keyboard'
 import { ShellContext } from '../lib/shell'
 
 
@@ -119,7 +120,7 @@ function SignedIn() {
   const missed = home?.agents.filter((a) => a.quiet).length ?? 0
   // Entry, Search and Labels belong to no section, so no tab is selected there.
   const section =
-    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : null
+    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : path === '/attention' ? '/attention' : null
 
   useKeys({
     '/': () => {
@@ -146,7 +147,19 @@ function SignedIn() {
     { to: '/days' as const, label: 'Days', dot: false, icon: <Calendar size={15} /> },
     { to: '/context' as const, label: 'Context', dot: false, icon: <CompassIcon size={15} /> },
     { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
+    { to: '/attention' as const, label: 'Attention', dot: false, icon: <AttentionIcon size={15} /> },
   ]
+
+  // A tab clicked with the mouse would keep focus and swallow the arrow keys the page
+  // uses (days, the score), so a pointer navigation hands focus back to the page.
+  const pointed = useRef(false)
+  useEffect(() => {
+    const el = document.activeElement
+    if (pointed.current && el instanceof HTMLElement && el.closest('.lg-mast-tabs')) el.blur()
+    pointed.current = false
+  }, [path])
+
+  const keyHints = useSectionKeys(navItems.map((t) => () => navigate({ to: t.to, search: t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label } })))
 
   const activeTab = navItems.findIndex((t) =>
     t.to === '/' ? path === '/' : path === t.to || path.startsWith(`${t.to}/`),
@@ -158,6 +171,7 @@ function SignedIn() {
     path.startsWith('/days') ||
     path.startsWith('/entries/') ||
     path === '/agents' ||
+    path === '/attention' ||
     path === '/context' ||
     path === '/labels' ||
     path === '/search'
@@ -175,21 +189,27 @@ function SignedIn() {
             {connection === 'offline' ? 'Offline · saved copy' : 'Reconnecting…'}
           </p>
         )}
-        <header className="lg-masthead">
+        <header className="lg-masthead" data-key-hints={keyHints || undefined}>
           <Link to="/" className="lg-wordmark">
             Sidenote
           </Link>
 
-          <Tabs value={section}>
-            <TabsList aria-label="Sections" className="lg-mast-tabs">
-              {navItems.map((t) => (
+          {/* Manual activation: arrow keys belong to the page (days, the score), so a tab
+              left focused by a click never navigates on its own. */}
+          <Tabs value={section} activation="manual">
+            <TabsList aria-label="Sections" className="lg-mast-tabs" onPointerDown={() => (pointed.current = true)}>
+              {navItems.map((t, i) => (
                 <TabsTab
                   key={t.to}
                   value={t.to}
                   className="lg-mast-tab"
-                  render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' ? {} : { label }} />}
+                  render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }} />}
                 >
                   {t.icon}
+                  <kbd className="lg-kbd lg-mast-key" aria-hidden="true">
+                    {MOD}
+                    {i + 1}
+                  </kbd>
                   <span>{t.label}</span>
                   {t.dot && <span className="urgent-dot lg-mast-dot" aria-label="Something urgent is waiting" />}
                 </TabsTab>
@@ -336,7 +356,7 @@ function SignedIn() {
               <Link
                 key={t.to}
                 to={t.to}
-                search={t.to === '/agents' || t.to === '/context' ? {} : { label }}
+                search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }}
                 className="tabbar-item"
                 activeOptions={{ exact: t.to === '/', includeSearch: false }}
               >

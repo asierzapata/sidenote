@@ -99,6 +99,24 @@ body:has(.en-root) {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: copy;
+}
+
+@media (hover: hover) {
+  .en-bar-id:hover {
+    color: var(--color-text);
+    background: var(--color-surface-slip);
+  }
+}
+
+.en-bar-id:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .en-reader-trigger {
@@ -1970,4 +1988,126 @@ body:has(.en-root) {
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
   color: var(--color-text-tertiary);
+}
+
+/* ---- Citation bubble ---- */
+
+/* An ink plate on --radius-sm; 2px padding makes the inner button's 4px corner concentric. */
+.en-cite {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-text);
+  color: var(--color-surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.1);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.en-cite[data-starting-style],
+.en-cite[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.en-cite[data-ending-style] {
+  transition-duration: 90ms;
+}
+
+.en-cite-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: inherit;
+  font: 500 10.5px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 120ms ease;
+}
+
+.en-cite-btn:active {
+  transform: scale(0.97);
+}
+
+.en-cite-btn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .en-cite-btn:hover {
+    background: color-mix(in srgb, var(--color-surface) 14%, transparent);
+  }
+}
+
+.en-cite-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: en-cite-swap 160ms var(--ease-out);
+}
+
+@keyframes en-cite-swap {
+  from {
+    filter: blur(2px);
+    opacity: 0.6;
+  }
+}
+
+.en-cite-sep {
+  width: 1px;
+  height: 14px;
+  background: color-mix(in srgb, var(--color-surface) 25%, transparent);
+}
+
+.en-cite-kbd {
+  min-width: 0;
+  height: auto;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font: 500 10.5px/1 var(--font-mono);
+  color: color-mix(in srgb, var(--color-surface) 60%, transparent);
+}
+
+@media (pointer: coarse) {
+  .en-cite-sep,
+  .en-cite-kbd {
+    display: none;
+  }
+
+  .en-cite-btn {
+    height: 36px;
+    padding: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-cite {
+    transition-property: opacity;
+  }
+
+  .en-cite[data-starting-style],
+  .en-cite[data-ending-style] {
+    transform: none;
+  }
+
+  .en-cite-label {
+    animation: none;
+  }
 }

@@ -72,6 +72,10 @@ pub fn router() -> Router<AppState> {
         .route("/observations", get(list_observations).post(post_observation))
         .route("/observations/{id}", axum::routing::delete(withdraw_observation))
         .route("/observations/{id}/verdict", post(observation_verdict))
+        .route("/activity/events", post(post_activity_events))
+        .route("/activity/visits", get(activity_visits))
+        .route("/activity/metrics", get(activity_metrics))
+        .route("/activity/threads", get(activity_threads))
         .route("/oauth/request", get(crate::oauth::request))
         .route("/oauth/approve", post(crate::oauth::approve))
         .route("/push/vapid-key", get(vapid_key))
@@ -255,19 +259,22 @@ struct SettingsInput {
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
-    if let Some(name) = input.timezone {
-        let Ok(tz) = name.trim().parse::<chrono_tz::Tz>() else {
-            return bad("timezone must be an IANA name like Europe/Madrid");
-        };
-        caller.call(move |conn, _, _| settings::set_timezone(conn, tz)).await?;
+    // Everything is checked before anything is saved: a refused request changes nothing.
+    let tz = match input.timezone {
+        Some(name) => match name.trim().parse::<chrono_tz::Tz>() {
+            Ok(tz) => Some(tz),
+            Err(_) => return bad("timezone must be an IANA name like Europe/Madrid"),
+        },
+        None => None,
+    };
+    if input.morning_hour.into_iter().chain(input.evening_hour).any(|h| h > 23) {
+        return bad("morning_hour and evening_hour are hours from 0 to 23");
     }
-    if input.morning_hour.is_some() || input.evening_hour.is_some() {
-        if input.morning_hour.into_iter().chain(input.evening_hour).any(|h| h > 23) {
-            return bad("morning_hour and evening_hour are hours from 0 to 23");
-        }
-        caller
-            .call(move |conn, _, _| {
-                let old = settings::day_hours(conn)?;
+    caller
+        .call(move |conn, _, _| {
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if input.morning_hour.is_some() || input.evening_hour.is_some() {
+                let old = settings::day_hours(&tx)?;
                 let hours = settings::DayHours {
                     morning: input.morning_hour.unwrap_or(old.morning),
                     evening: input.evening_hour.unwrap_or(old.evening),
@@ -275,13 +282,18 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
                 if hours.morning >= hours.evening {
                     return bad("morning_hour must come before evening_hour");
                 }
-                settings::set_day_hours(conn, hours)
-            })
-            .await?;
-    }
-    if let Some(enabled) = input.weekly_digest_enabled {
-        caller.call(move |conn, _, _| settings::set_weekly_digest_enabled(conn, enabled)).await?;
-    }
+                settings::set_day_hours(&tx, hours)?;
+            }
+            if let Some(tz) = tz {
+                settings::set_timezone(&tx, tz)?;
+            }
+            if let Some(enabled) = input.weekly_digest_enabled {
+                settings::set_weekly_digest_enabled(&tx, enabled)?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -352,8 +364,8 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
     }
     let mut all = parsed.labels;
     all.extend(extra);
-    all.sort();
-    all.dedup();
+    // The same rules as a post's labels, the 20-label cap included.
+    let all = labels(all)?;
     let remind_at = parsed.remind_at;
     let content = Content {
         kind: parsed.kind,
@@ -1146,6 +1158,58 @@ async fn observation_verdict(
         })
         .await?;
     Ok(Json(observation))
+}
+
+// ---------------------------------------------------------------------------------------
+// Activity
+// ---------------------------------------------------------------------------------------
+
+/// The Mac app, as an ordinary agent, sends its activity events here.
+async fn post_activity_events(caller: Caller, Body(batch): Body<crate::activity::Batch>) -> Result<axum::response::Response, ApiError> {
+    let Actor::Agent(agent_id) = caller.actor else {
+        return Err(ApiError::Forbidden);
+    };
+    let ingested = caller.call(move |conn, _, now| crate::activity::ingest(conn, now, agent_id, batch)).await?;
+    let mut res = Json(&ingested).into_response();
+    if ingested.accepted == 0 {
+        res.extensions_mut().insert(crate::live::Unchanged);
+    }
+    Ok(res)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityVisitsQuery {
+    from: Option<String>,
+    to: Option<String>,
+    thread: Option<String>,
+}
+
+async fn activity_visits(caller: Caller, Query(q): Query<ActivityVisitsQuery>) -> Result<Json<crate::activity::Visits>, ApiError> {
+    let visits = caller
+        .call(move |conn, _, now| crate::activity::visits(conn, now, q.from.as_deref(), q.to.as_deref(), q.thread.as_deref()))
+        .await?;
+    Ok(Json(visits))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityMetricsQuery {
+    from: Option<String>,
+    to: Option<String>,
+    group_by: Option<String>,
+}
+
+async fn activity_metrics(caller: Caller, Query(q): Query<ActivityMetricsQuery>) -> Result<Json<crate::activity::metrics::Metrics>, ApiError> {
+    let metrics = caller
+        .call(move |conn, _, now| crate::activity::metrics(conn, now, q.from.as_deref(), q.to.as_deref(), q.group_by.as_deref()))
+        .await?;
+    Ok(Json(metrics))
+}
+
+async fn activity_threads(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+    let threads = caller.call(|conn, _, _| crate::activity::threads(conn)).await?;
+    Ok(Json(json!({ "threads": threads })))
 }
 
 // ---------------------------------------------------------------------------------------

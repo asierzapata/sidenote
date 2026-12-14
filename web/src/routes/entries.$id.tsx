@@ -42,6 +42,7 @@ import {
   TrashIcon,
   UndoIcon,
 } from '../components/Icons'
+import { CiteBubble, useCitation } from '../components/CiteBubble'
 import { DuePopover } from '../components/DuePopover'
 import { LabelsPopover } from '../components/LabelsPopover'
 import { prepareProse, Prose, type TocHeading } from '../components/Prose'
@@ -73,6 +74,7 @@ import {
   toggleMarkdownCheckbox,
   type ProseQuote,
 } from '../lib/quote-match'
+import { useCopyReference } from '../lib/reference'
 import {
   applyEntry,
   keys,
@@ -190,6 +192,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const { data: events = [] } = useHistory(entry.id)
   const client = useQueryClient()
   const toast = useToast()
+  const copyReference = useCopyReference()
   const navigate = useNavigate()
 
   const changesSeen = useChangesSeen(entry.id)
@@ -362,6 +365,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   const mainRef = useRef<HTMLElement>(null)
   const bodyWrapRef = useRef<HTMLDivElement>(null)
+  const cite = useCitation(bodyWrapRef, entry, viewing === null && editing === null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const editBodyRef = useRef<HTMLTextAreaElement>(null)
   const editFileInputRef = useRef<HTMLInputElement>(null)
@@ -795,6 +799,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     e: () => {
       if (!hasOpenOverlay()) startEditing()
     },
+    c: () => {
+      if (!hasOpenOverlay()) cite.selected ? cite.copy() : copyReference(entry)
+    },
     f: () => {
       if (!hasOpenOverlay() && !entry.done_at) toggleFlag()
     },
@@ -869,10 +876,15 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             <span>Back</span>
           </Button>
           <span className="en-bar-sep" aria-hidden="true">/</span>
-          <span className="en-bar-id" title={entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`}>
+          <Button
+            className="en-bar-id"
+            title={`${entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`} · Copy a reference for an agent (C)`}
+            aria-label={`Copy a reference to #${entry.id} for an agent`}
+            onClick={() => copyReference(entry)}
+          >
             #{entry.id}
             {entry.key ? ` · ${entry.key}` : ''}
-          </span>
+          </Button>
         </div>
 
         <div className="lg-bar-right en-bar-actions">
@@ -943,6 +955,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   { onSuccess: () => toast({ message: val === 'read' ? 'Marked read' : 'Marked unread' }) },
                 )
               }
+              if (val === 'copy-reference') copyReference(entry)
               if (val === 'delete') handleDelete()
               if (val === 'edit') startEditing()
               if (val === 'flag') toggleFlag()
@@ -987,6 +1000,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   <MailUnreadIcon size={14} />
                 </MenuItemIcon>
                 <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
+              </MenuItem>
+              <MenuItem value="copy-reference" className="en-menu-item">
+                <MenuItemIcon>
+                  <LinkIcon size={14} />
+                </MenuItemIcon>
+                <span>Copy reference for an agent</span>
               </MenuItem>
               <MenuItem value="copy-link" className="en-menu-item">
                 <MenuItemIcon>
@@ -1473,6 +1492,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   quotes={viewing === null ? proseQuotes : undefined}
                   onMatchedQuotes={setMatchedQuoteIds}
                 />
+                <CiteBubble citation={cite} />
               </div>
             ) : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>

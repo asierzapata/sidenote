@@ -67,6 +67,13 @@ export const AgentsIcon = ({ size = 16 }: { size?: number }) => (
   </svg>
 )
 
+/** Attention: a few staves with marks on them, like the score. */
+export const AttentionIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...base} width={size} height={size}>
+    <path d="M3 7h3M9 7h8M5 12h4M13 12h7M3 17h9M15 17h3" />
+  </svg>
+)
+
 export const Sliders = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}>
     <path d="M4 7h16M4 17h16" />
