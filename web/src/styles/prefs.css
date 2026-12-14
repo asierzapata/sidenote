@@ -25,7 +25,7 @@
 }
 
 .pf-mono {
-  font: 500 12.5px/18px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text);
   overflow-wrap: anywhere;
   padding: 0;
@@ -83,7 +83,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: var(--type-footnote-size);
 }
 
 .pf-device-meta {
@@ -98,7 +98,8 @@
 
 /* Switch */
 .pf-switch-title {
-  font: 500 14px/20px var(--font-sans);
+  font: var(--type-callout);
+  font-weight: 500;
   color: var(--color-text);
 }
 
@@ -199,8 +200,8 @@
 
 .pf-margin-title {
   margin: 0;
-  font: 300 24px/30px var(--font-sans);
-  letter-spacing: -0.02em;
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
 }
 
 .pf-margin-body {
@@ -285,7 +286,8 @@
 }
 
 .pf-swatch-label {
-  font: 500 13px/18px var(--font-sans);
+  font: var(--type-footnote);
+  font-weight: 500;
   text-align: center;
   color: var(--color-text-secondary);
 }
@@ -409,7 +411,7 @@
 }
 
 .pf-hour-label {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-secondary);
 }
 

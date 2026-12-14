@@ -65,8 +65,8 @@
 
 .urgent-title {
   margin: 0;
-  font: 600 26px/32px var(--font-serif);
-  letter-spacing: -0.3px;
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
   overflow-wrap: anywhere;
 }
 
@@ -160,8 +160,8 @@
   }
 
   .urgent-title {
-    font-size: 22px;
-    line-height: 28px;
+    font-size: var(--type-title-size);
+    line-height: var(--type-title-line);
   }
 
   .urgent-head,

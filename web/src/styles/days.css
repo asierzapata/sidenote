@@ -22,7 +22,7 @@
 
 .dy-step .icon-btn,
 .dy-cal-head .icon-btn {
-  font-size: 18px;
+  font-size: var(--type-headline-size);
   line-height: 1;
 }
 
@@ -58,8 +58,8 @@
 .dy-cal-title {
   flex-grow: 1;
   margin: 0;
-  font: 300 24px/30px var(--font-sans);
-  letter-spacing: -0.02em;
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
 }
 
 .dy-today {
@@ -69,7 +69,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12.5px;
+  font-size: var(--type-footnote-size);
   font-weight: 500;
 }
 
@@ -105,8 +105,8 @@
 
 .dy-wd {
   padding: 0 var(--space-8) var(--space-4);
-  font: 500 10.5px/14px var(--font-mono);
-  letter-spacing: 0.4px;
+  font: var(--type-data-small);
+  letter-spacing: var(--type-data-small-tracking);
   color: var(--color-text-tertiary);
 }
 
@@ -139,7 +139,8 @@
 }
 
 .dy-n {
-  font: 600 14px/18px var(--font-sans);
+  font: var(--type-callout);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -157,14 +158,14 @@
   position: absolute;
   top: 7px;
   right: 7px;
-  font: 500 10px/12px var(--font-mono);
+  font: var(--type-data-small);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
 }
 
 .dy-count {
   margin-top: auto;
-  font: 500 11px/14px var(--font-mono);
+  font: var(--type-data-small);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -209,7 +210,7 @@
   display: flex;
   gap: var(--space-16);
   margin-top: var(--space-12);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
 }
 
@@ -329,7 +330,7 @@
   align-items: center;
   gap: var(--space-8);
   min-height: 32px;
-  font-size: 13px;
+  font-size: var(--type-footnote-size);
   color: var(--color-text-secondary);
 }
 
@@ -409,8 +410,8 @@
     border: 0;
     background: transparent;
     color: var(--color-text);
-    font: 300 20px/26px var(--font-sans);
-    letter-spacing: -0.02em;
+    font: var(--type-title);
+    letter-spacing: var(--type-title-tracking);
     justify-content: flex-start;
     text-align: left;
   }
@@ -426,7 +427,7 @@
   .dy-wd {
     padding: 0 0 var(--space-4);
     text-align: center;
-    font-size: 10px;
+    font-size: var(--type-label-size);
   }
 
   .dy-day {
@@ -440,7 +441,7 @@
   }
 
   .dy-cal[data-week] .dy-n {
-    font-size: 15px;
+    font-size: var(--type-body-size);
   }
 
   .dy-count,

@@ -8,6 +8,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: values drifted to 40 distinct sizes and the phone tab-bar clearance to four different values (104–120px); a closed scale is what keeps agents and people consistent. Check: `node scripts/design-tokens.mjs --check` (in `scripts/verify.sh`); `--write` snaps raw values (ties: padding up, gaps and margins down).
   <!-- 2026-12-14: "i would prefer steps multiple of 4" -->
 
+- **UI text uses the `--type-*` presets in `tokens.css` — large-title, title, headline, body, input, callout, footnote, caption, label, data, data-small, code — as `font: var(--type-x)` or, for a rule that changes one part, `--type-x-size` / `-line` / `-tracking`. Weights are 300, 400, 500 or 600. Reading text (entry prose, margin notes, the Attention notes) uses the prose scale (`--prose-size`/`--prose-line`) and the serif; titles and headings are sans, and titles are light (300). Uppercase text takes `--type-label-tracking`.**
+  Why: about 60 ad-hoc size/line/weight combinations (12 vs 12.5 vs 13px, four label trackings, serif titles on some pages and light sans on others) collapse to presets an agent can pick by role. Check: `node scripts/design-tokens.mjs --check`.
+  <!-- 2026-12-14: title voice "i think its okay" (one voice, light sans) -->
+
 ## Surfaces
 
 - **Never style callouts, notices, banners, or note items as rounded cards with a colored left accent border (`border-left` stripe + rounded corners); use flat hairline dividers (`1px solid var(--color-hairline)` / `--color-hairline-strong`) and uppercase monospace labels instead.** (Flat, unrounded feed rows may still carry an attention edge indicator.)

@@ -52,7 +52,7 @@ body:has(.sr-root) {
 }
 
 .sr-bar-meta {
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -112,7 +112,7 @@ body:has(.sr-root) {
   border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-weight: 500;
   white-space: nowrap;
   display: inline-flex;
@@ -131,7 +131,7 @@ body:has(.sr-root) {
 
 .sr-seg-item[data-checked] {
   color: var(--color-text);
-  font-weight: 550;
+  font-weight: 600;
 }
 
 .sr-scope-mobile-wrap,
@@ -187,7 +187,7 @@ body:has(.sr-root) {
   padding: 0;
   background: transparent;
   box-shadow: none;
-  font: 400 15.5px/24px var(--font-sans);
+  font: var(--type-body);
   color: var(--color-text);
 }
 
@@ -254,8 +254,8 @@ body:has(.sr-root) {
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
-  font-size: 12.5px;
-  font-weight: 450;
+  font-size: var(--type-footnote-size);
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -285,7 +285,7 @@ body:has(.sr-root) {
   border-color: var(--color-accent);
   background: var(--color-accent-muted);
   color: var(--color-accent);
-  font-weight: 550;
+  font-weight: 600;
 }
 
 .sr-select-trigger [data-slot='select-value'] {
@@ -337,7 +337,7 @@ body:has(.sr-root) {
   width: 100%;
   padding: var(--space-8) var(--space-8);
   border-radius: var(--radius-sm);
-  font-size: 13px;
+  font-size: var(--type-footnote-size);
   color: var(--color-text);
   cursor: pointer;
   min-width: 0;
@@ -357,12 +357,12 @@ body:has(.sr-root) {
 
 .sr-select-item[data-selected] {
   color: var(--color-accent);
-  font-weight: 550;
+  font-weight: 600;
 }
 
 .sr-select-count {
   margin-left: auto;
-  font: 500 11px/14px var(--font-mono);
+  font: var(--type-data-small);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -375,7 +375,7 @@ body:has(.sr-root) {
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -400,7 +400,7 @@ body:has(.sr-root) {
 }
 
 .sr-manage-link {
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
   text-decoration: none;
   white-space: nowrap;
@@ -490,7 +490,7 @@ body:has(.sr-root) {
 }
 
 .sr-col-date {
-  font: 500 12px/18px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
   padding-top: 1px;
@@ -505,7 +505,7 @@ body:has(.sr-root) {
   align-items: center;
   padding-top: 1px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--type-footnote-size);
   font-weight: 500;
   color: var(--color-text);
 }
@@ -570,8 +570,8 @@ body:has(.sr-root) {
 }
 
 .sr-entry-title {
-  font-size: 14.5px;
-  line-height: 20px;
+  font-size: var(--type-callout-size);
+  line-height: var(--type-callout-line);
   font-weight: 500;
   color: var(--color-text);
   display: -webkit-box;
@@ -600,8 +600,8 @@ body:has(.sr-root) {
 }
 
 .sr-entry-snippet {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-secondary);
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -620,7 +620,7 @@ body:has(.sr-root) {
 }
 
 .sr-tag {
-  font: 500 11px/15px var(--font-mono);
+  font: var(--type-data-small);
   color: var(--color-text-tertiary);
   max-width: 140px;
   overflow: hidden;
@@ -629,7 +629,7 @@ body:has(.sr-root) {
 }
 
 .sr-tag-more {
-  font: 500 10.5px/14px var(--font-mono);
+  font: var(--type-data-small);
   padding: 0 var(--space-4);
   border-radius: 4px;
   background: var(--color-surface-raised);
@@ -655,7 +655,7 @@ body:has(.sr-root) {
 }
 
 .sr-edited-stamp {
-  font: 500 10.5px/14px var(--font-mono);
+  font: var(--type-data-small);
   padding: 1px var(--space-4);
   border-radius: 4px;
   background: var(--color-surface-raised);
@@ -664,9 +664,9 @@ body:has(.sr-root) {
 }
 
 .sr-kind {
-  font: 500 11px/15px var(--font-mono);
+  font: var(--type-data-small);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: var(--type-label-tracking);
   color: var(--color-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -708,7 +708,9 @@ body:has(.sr-root) {
 
 .sr-empty-title {
   margin: 0;
-  font: italic 400 14.5px/21px var(--font-serif);
+  font: var(--type-callout);
+  font-style: italic;
+  font-family: var(--font-serif);
   color: var(--color-text-secondary);
 }
 
@@ -727,7 +729,7 @@ body:has(.sr-root) {
 
 .sr-empty-sub {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--type-footnote-size);
   color: var(--color-text-tertiary);
   max-width: 340px;
 }
@@ -803,7 +805,7 @@ body:has(.sr-root) {
   }
 
   .sr-input {
-    font-size: 16px;
+    font-size: var(--type-input-size);
   }
 
   .sr-token-row {
@@ -855,13 +857,13 @@ body:has(.sr-root) {
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    font-size: 12px;
+    font-size: var(--type-caption-size);
     color: var(--color-text-secondary);
     min-width: 0;
   }
 
   .sr-mobile-author {
-    font-weight: 550;
+    font-weight: 600;
     color: var(--color-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -880,7 +882,7 @@ body:has(.sr-root) {
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
-    font: 500 11px/14px var(--font-mono);
+    font: var(--type-data-small);
     color: var(--color-text-tertiary);
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
@@ -890,7 +892,7 @@ body:has(.sr-root) {
      title, then actions on their own line under the title. */
   .sr-mobile-state {
     flex-shrink: 0;
-    font-weight: 550;
+    font-weight: 600;
     color: var(--color-text-secondary);
   }
 
@@ -930,7 +932,7 @@ body:has(.sr-root) {
   /* Select sheets on phones: thumb-sized rows. */
   .sr-select-item {
     min-height: 44px;
-    font-size: 15px;
+    font-size: var(--type-body-size);
   }
 }
 

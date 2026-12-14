@@ -117,31 +117,72 @@
   --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  /* Optical type scale (Darkframe Pure Editorial) */
-  --type-large-title: 300 34px/40px var(--font-sans);
+  /* Type presets. Each is size, line height, weight and family together (--type-x, for
+   * `font:`), with its parts (--type-x-size, -line, -tracking) for rules that only change
+   * one of them. UI text uses these; reading text uses the prose scale below.
+   * scripts/design-tokens.mjs --check enforces it. Titles are light sans. */
+  --type-large-title-size: 34px;
+  --type-large-title-line: 40px;
   --type-large-title-tracking: -0.02em;
+  --type-large-title: 300 var(--type-large-title-size)/var(--type-large-title-line) var(--font-sans);
+  --type-title-size: 24px;
+  --type-title-line: 30px;
+  --type-title-tracking: -0.02em;
+  --type-title: 300 var(--type-title-size)/var(--type-title-line) var(--font-sans);
+  --type-headline-size: 17px;
+  --type-headline-line: 22px;
+  --type-headline-tracking: -0.015em;
+  --type-headline: 500 var(--type-headline-size)/var(--type-headline-line) var(--font-sans);
+  --type-body-size: 15px;
+  --type-body-line: 22px;
+  --type-body-tracking: -0.005em;
+  --type-body: 400 var(--type-body-size)/var(--type-body-line) var(--font-sans);
+  /* Text fields: 16px is the smallest size iOS won't zoom into on focus. */
+  --type-input-size: 16px;
+  --type-input-line: 22px;
+  --type-input-tracking: 0;
+  --type-input: 400 var(--type-input-size)/var(--type-input-line) var(--font-sans);
+  --type-callout-size: 14.5px;
+  --type-callout-line: 21px;
+  --type-callout-tracking: 0;
+  --type-callout: 400 var(--type-callout-size)/var(--type-callout-line) var(--font-sans);
+  --type-footnote-size: 13px;
+  --type-footnote-line: 18px;
+  --type-footnote-tracking: 0;
+  --type-footnote: 400 var(--type-footnote-size)/var(--type-footnote-line) var(--font-sans);
+  --type-caption-size: 12px;
+  --type-caption-line: 16px;
+  --type-caption-tracking: 0;
+  --type-caption: 400 var(--type-caption-size)/var(--type-caption-line) var(--font-sans);
+  /* Uppercase eyebrows and tags; pair with text-transform: uppercase. */
+  --type-label-size: 10.5px;
+  --type-label-line: 14px;
+  --type-label-tracking: 0.13em;
+  --type-label: 500 var(--type-label-size)/var(--type-label-line) var(--font-sans);
+  /* Tabular figures: times, counts, keys, ids. */
+  --type-data-size: 12px;
+  --type-data-line: 16px;
+  --type-data-tracking: 0;
+  --type-data: 500 var(--type-data-size)/var(--type-data-line) var(--font-mono);
+  --type-data-small-size: 11px;
+  --type-data-small-line: 14px;
+  --type-data-small-tracking: 0;
+  --type-data-small: 500 var(--type-data-small-size)/var(--type-data-small-line) var(--font-mono);
+  --type-code-size: 13.5px;
+  --type-code-line: 21px;
+  --type-code-tracking: 0;
+  --type-code: 400 var(--type-code-size)/var(--type-code-line) var(--font-mono);
   --type-wordmark: 600 12px/16px var(--font-sans);
   --type-wordmark-tracking: 0.22em;
-  --type-title: 400 22px/28px var(--font-sans);
-  --type-title-tracking: -0.015em;
-  --type-headline: 500 17px/22px var(--font-sans);
-  --type-headline-tracking: -0.015em;
-  --type-body: 400 15px/22px var(--font-sans);
-  --type-body-tracking: -0.005em;
-  --type-callout: 400 14.5px/21px var(--font-sans);
-  --type-callout-tracking: 0;
-  --type-footnote: 400 13px/18px var(--font-sans);
-  --type-link: 500 14.5px/21px var(--font-sans);
-  --type-label: 500 10.5px/14px var(--font-sans);
-  --type-label-tracking: 0.13em;
-  --type-data: 500 12px/16px var(--font-mono);
 
-  /* Editorial reader scale */
-  --type-reader-title: 300 34px/40px var(--font-sans);
+  /* Reading scale: entry prose, margin notes and the Attention notes. The reader's text
+   * size setting overrides --prose-size/--prose-line. */
+  --type-reader-title: var(--type-large-title);
   --type-reader-title-compact: 300 26px/32px var(--font-sans);
   --type-reader-title-tracking: -0.02em;
+  --type-prose-h1: 400 22px/28px var(--font-sans);
+  --type-prose-h1-tracking: -0.015em;
   --type-prose-h2: 500 20px/26px var(--font-sans);
-  --type-code: 400 13.5px/21px var(--font-mono);
   --code-inline-scale: 0.86em;
   --type-note: 400 15px/23px var(--font-sans);
   --prose-size: 16.5px;

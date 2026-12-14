@@ -31,8 +31,8 @@
 
 .cx-sec-hint {
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -59,8 +59,8 @@
   justify-content: flex-start;
   text-align: left;
   white-space: normal;
-  font-size: 13.5px;
-  line-height: 19px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-tertiary);
 }
 
@@ -99,8 +99,8 @@
 .cx-row-title {
   min-width: 0;
   text-wrap: pretty;
-  font-size: 14px;
-  line-height: 19px;
+  font-size: var(--type-callout-size);
+  line-height: var(--type-callout-line);
   font-weight: 600;
   color: var(--color-text);
   display: -webkit-box;
@@ -127,7 +127,8 @@
 /* Amber means "needs you": a stale line needs a look, like an agent that missed its run. */
 .cx-stale {
   flex-shrink: 0;
-  font: 600 11px/16px var(--font-mono);
+  font: var(--type-data-small);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--type-label-tracking);
   color: var(--color-needs);
@@ -138,7 +139,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-secondary);
 }
 
@@ -156,7 +157,7 @@
 }
 
 .cx-pane-when {
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -166,8 +167,8 @@
   padding: var(--space-12) 0;
   border-top: 1px solid var(--color-hairline-strong);
   border-bottom: 1px solid var(--color-hairline-strong);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-secondary);
 }
 
@@ -179,8 +180,8 @@
   height: auto;
   min-height: 34px;
   padding: var(--space-8) var(--space-12);
-  font-size: 14.5px;
-  line-height: 20px;
+  font-size: var(--type-callout-size);
+  line-height: var(--type-callout-line);
   font-weight: 600;
   resize: none;
 }
@@ -189,7 +190,7 @@
   height: auto;
   min-height: 72px;
   padding: var(--space-8) var(--space-12);
-  line-height: 19px;
+  line-height: var(--type-footnote-line);
   resize: none;
 }
 
@@ -223,7 +224,7 @@
 }
 
 .cx-review-head {
-  font-size: 13.5px;
+  font-size: var(--type-footnote-size);
   font-weight: 600;
   color: var(--color-text);
 }
@@ -233,7 +234,7 @@
 }
 
 .cx-review-sub {
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-tertiary);
 }
 
@@ -269,7 +270,7 @@
 }
 
 .cx-history-when {
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -280,8 +281,8 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
 }
 
 .cx-history-action {
@@ -327,13 +328,13 @@
 .cx-preview-help {
   flex: 1 1 220px;
   min-width: 0;
-  font-size: 12.5px;
-  line-height: 17px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-tertiary);
 }
 
 .cx-preview-help code {
-  font: 500 12px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-secondary);
 }
 
@@ -379,14 +380,15 @@
 
 .cx-obs-claim {
   margin: 0;
-  font: 600 17px/23px var(--font-sans);
+  font: var(--type-headline);
+  font-weight: 600;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
 .cx-obs-prose {
-  font-size: 14px;
-  line-height: 21px;
+  font-size: var(--type-callout-size);
+  line-height: var(--type-callout-line);
 }
 
 .cx-about {
@@ -406,8 +408,8 @@
 }
 
 .cx-about-title {
-  font-size: 13.5px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   font-weight: 600;
   color: var(--color-text);
 }
@@ -427,8 +429,8 @@
 
 .cx-verdict-line {
   margin: 0;
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text-secondary);
 }
 
@@ -436,8 +438,8 @@
   margin: 0;
   padding: 0;
   font: var(--type-note);
-  font-size: 15px;
-  line-height: 22px;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
   color: var(--color-text);
 }
 
@@ -464,13 +466,13 @@
 }
 
 .cx-noticed-title {
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--type-footnote-size);
+  line-height: var(--type-footnote-line);
   color: var(--color-text);
 }
 
 .cx-noticed-meta {
-  font: 500 11.5px/16px var(--font-mono);
+  font: var(--type-data);
   color: var(--color-text-tertiary);
   white-space: nowrap;
 }
@@ -527,6 +529,6 @@
   .ag-input.cx-title-input,
   .ag-input.cx-body-input,
   .ag-input.cx-date {
-    font-size: 16px;
+    font-size: var(--type-input-size);
   }
 }

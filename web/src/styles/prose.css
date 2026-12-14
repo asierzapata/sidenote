@@ -46,13 +46,13 @@
 }
 
 .prose h1 {
-  font: var(--type-title);
-  letter-spacing: var(--type-title-tracking);
+  font: var(--type-prose-h1);
+  letter-spacing: var(--type-prose-h1-tracking);
 }
 
 .prose h2 {
   font: var(--type-prose-h2);
-  letter-spacing: var(--type-title-tracking);
+  letter-spacing: var(--type-prose-h1-tracking);
 }
 
 .prose h3 {

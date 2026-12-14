@@ -69,7 +69,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--color-text);
-  font: 400 16px/22px var(--font-sans);
+  font: var(--type-input);
 }
 
 .cp-input:focus,
@@ -179,13 +179,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--type-callout-size);
 }
 
 .cp-row-meta {
   flex-shrink: 0;
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
   font-variant-numeric: tabular-nums;
 }
 
@@ -232,7 +232,8 @@
   border-radius: 4px;
   background: var(--color-surface);
   color: var(--color-text-tertiary);
-  font: 500 11px/1 var(--font-mono);
+  font: var(--type-data-small);
+  line-height: 1;
 }
 
 
@@ -289,8 +290,8 @@
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font: 600 21px/27px var(--font-serif);
-  letter-spacing: -0.3px;
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
   overflow-wrap: anywhere;
 }
 
@@ -365,7 +366,7 @@
   padding-top: var(--space-12);
   border-top: 1px solid var(--color-hairline);
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
 }
 
 .cp-pane-foot > span:last-child {
@@ -385,7 +386,7 @@
   border-top: 1px solid var(--color-hairline);
   background: var(--color-surface-slip);
   color: var(--color-text-tertiary);
-  font-size: 12px;
+  font-size: var(--type-caption-size);
 }
 
 .cp-foot-keys {
