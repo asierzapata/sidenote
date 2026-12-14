@@ -21,7 +21,7 @@
   border-radius: calc(var(--radius-sm) - 2px);
   background: var(--color-surface);
   box-shadow: 0 0 0 1px var(--color-hairline);
-  transition: transform 180ms var(--ease-out);
+  transition: transform var(--motion-base) var(--ease-out);
 }
 .an-seg-ind:not([data-visible]) {
   opacity: 0;
@@ -30,7 +30,7 @@
   transition: none;
 }
 .an-seg-item {
-  height: 26px;
+  height: var(--control-sm);
   padding: 0 var(--space-12);
   border: 0;
   background: transparent;
@@ -121,7 +121,7 @@
 }
 .ps-you {
   fill: var(--color-text);
-  transition: opacity 140ms var(--ease-out);
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 .ps-you-look {
   fill: none;
@@ -230,7 +230,7 @@
   outline: none;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  transition: background-color 140ms var(--ease-out);
+  transition: background-color var(--motion-fast) var(--ease-out);
 }
 .px-line[data-lit] {
   background: var(--color-accent-muted);
@@ -611,7 +611,7 @@
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  transition: transform 160ms var(--ease-out);
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 .an-zbtn-wide {
   font-size: var(--type-caption-size);

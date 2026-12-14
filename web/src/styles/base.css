@@ -89,8 +89,8 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 ::selection {
@@ -155,8 +155,8 @@ code {
 }
 
 .icon-btn {
-  width: 30px;
-  height: 30px;
+  width: var(--control-md);
+  height: var(--control-md);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -230,7 +230,7 @@ code {
 }
 
 .pill {
-  height: 32px;
+  height: var(--control-md);
   padding: 0 var(--space-12);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-hairline-strong);
@@ -247,9 +247,9 @@ code {
   box-shadow: none;
   transition:
     transform var(--motion-press) var(--ease-out),
-    background var(--motion-fast) ease,
-    border-color var(--motion-fast) ease,
-    opacity var(--motion-fast) ease;
+    background var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -269,7 +269,7 @@ code {
 }
 
 .pill-small {
-  height: 26px;
+  height: var(--control-sm);
   padding: 0 var(--space-8);
   font-size: var(--type-caption-size);
   border-radius: 5px;
@@ -326,7 +326,7 @@ code {
 
 .field input,
 .field select {
-  height: 40px;
+  height: var(--control-lg);
   padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-md);
@@ -336,7 +336,7 @@ code {
 
 .field input:focus,
 .field select:focus {
-  outline: 2px solid var(--color-accent);
+  outline: var(--focus-ring);
   outline-offset: -1px;
 }
 
@@ -360,7 +360,7 @@ code {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 60;
+  z-index: var(--layer-toast);
 }
 
 .toast {
@@ -386,7 +386,7 @@ code {
   user-select: none;
   transition:
     transform var(--motion-press) var(--ease-out),
-    background-color var(--motion-fast) ease;
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 /* Undo is a time-pressed tap: confirm it registered the instant the finger lands. */
@@ -436,7 +436,7 @@ code {
 .snooze-pick input {
   flex-grow: 1;
   min-width: 0;
-  height: 32px;
+  height: var(--control-md);
   padding: 0 var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -517,7 +517,7 @@ code {
 
 .capture-box:focus-within {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-muted), var(--shadow-sheet);
+  box-shadow: var(--focus-halo), var(--shadow-sheet);
 }
 
 .capture-box[data-busy] {
@@ -587,7 +587,7 @@ code {
 }
 
 .chip {
-  height: 24px;
+  height: var(--control-xs);
   padding: 0 var(--space-8) 0 var(--space-8);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-hairline);
@@ -705,7 +705,7 @@ code {
 }
 
 .filter {
-  height: 32px;
+  height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-md);
@@ -718,8 +718,8 @@ code {
  * appearing. No exit: Cancel and Done remove it at once. */
 .reveal {
   transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 @starting-style {
@@ -769,7 +769,7 @@ code {
 }
 
 .key-form .pill {
-  height: 42px;
+  height: var(--control-touch);
   justify-content: center;
 }
 
@@ -783,7 +783,7 @@ code {
   .mobile-bar {
     position: sticky;
     top: 0;
-    z-index: 15;
+    z-index: var(--layer-bar);
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -808,8 +808,8 @@ code {
   }
 
   .circle-btn {
-    width: 34px;
-    height: 34px;
+    width: var(--control-md);
+    height: var(--control-md);
     padding: 0;
     border: 1px solid var(--color-hairline);
     border-radius: 7px;
@@ -842,7 +842,7 @@ code {
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 20;
+    z-index: var(--layer-bar);
     display: flex;
     align-items: center;
     gap: var(--space-8);
@@ -882,7 +882,7 @@ code {
     z-index: 1;
     flex: 1 1 0;
     min-width: 0;
-    height: 44px;
+    height: var(--control-touch);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -895,7 +895,7 @@ code {
     touch-action: manipulation;
     transition:
       transform var(--motion-press) var(--ease-out),
-      color var(--motion-fast) ease;
+      color var(--motion-fast) var(--ease-out);
   }
 
   .tabbar-item svg {
@@ -932,14 +932,14 @@ code {
     box-shadow: inset 0 0 0 1px var(--color-hairline);
     transform: translateX(calc(var(--tab-i, 0) * (100% + 4px)));
     transition:
-      transform 220ms var(--ease-out),
-      opacity 150ms ease;
+      transform var(--motion-base) var(--ease-out),
+      opacity var(--motion-fast) var(--ease-out);
     pointer-events: none;
   }
 
   .tabbar-ind[data-hidden] {
     opacity: 0;
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
 
   .tabbar-item .urgent-dot {
@@ -947,8 +947,8 @@ code {
     top: 9px;
     right: calc(50% - 14px);
     transition:
-      opacity 200ms var(--ease-out),
-      transform 200ms var(--ease-out);
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-out);
   }
 
   @starting-style {
@@ -960,8 +960,8 @@ code {
 
   .tabbar-add {
     pointer-events: auto;
-    width: 38px;
-    height: 36px;
+    width: var(--control-lg);
+    height: var(--control-lg);
     flex-shrink: 0;
     border: 0;
     border-radius: 8px;
@@ -1006,7 +1006,7 @@ code {
   }
 
   .menu-item {
-    min-height: 46px;
+    min-height: var(--control-touch);
   }
 
   .toast-region {
@@ -1037,7 +1037,7 @@ code {
   }
 
   .tabbar-ind {
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
 
   /* Presses keep their colour change and drop the scale. */

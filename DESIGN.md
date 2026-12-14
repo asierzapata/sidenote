@@ -12,6 +12,14 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: about 60 ad-hoc size/line/weight combinations (12 vs 12.5 vs 13px, four label trackings, serif titles on some pages and light sans on others) collapse to presets an agent can pick by role. Check: `node scripts/design-tokens.mjs --check`.
   <!-- 2026-12-14: title voice "i think its okay" (one voice, light sans) -->
 
+- **Transitions and animations take their times from the `--motion-*` durations — `press` 120ms (press feedback), `fast` 150ms (hover, color, opacity), `base` 200ms (things that move or appear), `slow` 280ms (sheets and drawers), plus `toast` 400ms and `flash` 900ms — and their curves from `--ease-out` (the default), `--ease-in-out` (moving on screen) or `--ease-drawer`; never a raw time or the bare `ease` keyword.**
+  Why: twelve hand-picked durations (140, 150, 160, 180…) and the browser's `ease` next to the app's own curve made the same kind of motion feel different from page to page. Check: `node scripts/design-tokens.mjs --check`.
+  <!-- 2026-12-14: "Yes, motion + fix" -->
+
+- **A control's height (and an icon button's width) is a `--control-*` step: `xs` 24, `sm` 28, `md` 32, `lg` 40, `touch` 44. Focus is `var(--focus-ring)` on `:focus-visible`, or an accent border plus `var(--focus-halo)` on a text field. Anything above the page stacks on a `--layer-*` (`chrome`, `bar`, `status`, `toast`); stacking inside one component stays a small number. Width media queries use the `--bp-*` widths, and TypeScript imports them from `src/lib/breakpoints.ts`.**
+  Why: thirteen control heights between 24 and 46px, eleven z-index values and the 820px phone query copied into eight TypeScript files drifted apart one fix at a time. Check: `node scripts/design-tokens.mjs --check`.
+  <!-- 2026-12-14: "Lets now work on the control sizes, focus ring, layers and breakpoints" -->
+
 ## Surfaces
 
 - **Never style callouts, notices, banners, or note items as rounded cards with a colored left accent border (`border-left` stripe + rounded corners); use flat hairline dividers (`1px solid var(--color-hairline)` / `--color-hairline-strong`) and uppercase monospace labels instead.** (Flat, unrounded feed rows may still carry an attention edge indicator.)

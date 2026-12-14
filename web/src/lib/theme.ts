@@ -18,8 +18,14 @@ function readStored(): ThemeChoice {
 }
 
 // The desk colour at the top of the page, which the status bar and browser chrome
-// should match. Keep in step with the theme-color metas in index.html.
-const DESK = { light: '#EFECE5', dark: '#12110F' } as const
+// should match: --l-desk / --d-desk in tokens.css. index.html ships the same values in
+// its theme-color metas for the first paint; scripts/design-tokens.mjs --check keeps them
+// equal.
+function deskColour(scheme: 'light' | 'dark'): string {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(scheme === 'light' ? '--l-desk' : '--d-desk')
+    .trim()
+}
 
 export function applyThemeMeta(choice: ThemeChoice) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
@@ -31,14 +37,16 @@ export function applyThemeMeta(choice: ThemeChoice) {
   // 'system' puts each back on its own scheme.
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
   metas.forEach((m, i) => {
-    const scheme: keyof typeof DESK =
+    const scheme: 'light' | 'dark' =
       m.dataset.scheme === 'dark' || m.dataset.scheme === 'light'
         ? m.dataset.scheme
         : i === 0
           ? 'light'
           : 'dark'
     m.dataset.scheme = scheme
-    m.content = DESK[choice === 'system' ? scheme : choice]
+    // Without the stylesheet yet, keep what index.html shipped.
+    const colour = deskColour(choice === 'system' ? scheme : choice)
+    if (colour) m.content = colour
   })
 }
 

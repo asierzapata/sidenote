@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keeps web/src/styles on the spacing and type scales defined in tokens.css (DESIGN.md,
+// Keeps web/src/styles on the scales defined in tokens.css (DESIGN.md,
 // "Tokens").
 //
 //   node scripts/design-tokens.mjs --check   # list raw values, exit 1 if any
@@ -17,6 +17,18 @@
 // up (450→500, 550→600, 700→600), drops the serif from headings (titles are light sans:
 // large titles and titles also take the light weight), and keeps the label tracking on
 // uppercase text.
+//
+// Motion: transition and animation times come from the --motion-* durations (0 stays),
+// and easing from the --ease-* curves (`linear` stays). --write snaps a raw time to the
+// nearest duration, maps the `ease`/`ease-out` keywords to --ease-out and `ease-in-out` to
+// --ease-in-out, and drops the fallback from var(--motion-x, 160ms).
+//
+// Controls: on a control's rule (its selector names a -btn, -item, -input, -pill… or an
+// input element), a height or width from 24 to 46px snaps to a --control-* step, ties up.
+// Layers: z-index above 3 is a --layer-*. Focus: the accent outline is var(--focus-ring),
+// the field halo var(--focus-halo), and any other drawn outline is reported.
+// Breakpoints: every width media query, in CSS or TypeScript, is a --bp-* step (min-width:
+// the step or step + 1px), and TypeScript reads them from src/lib/breakpoints.ts. --check only.
 //
 // A line ending in /* raw: <why> */ is left alone by both modes. Safe to run again.
 import fs from "node:fs";
@@ -183,9 +195,163 @@ function type(file, lines, report) {
   }
 }
 
+// ---- Motion -------------------------------------------------------------------------
+
+// Durations by role. A raw time snaps to the nearest; 0 stays.
+const DURATIONS = [[120, "press"], [150, "fast"], [200, "base"], [280, "slow"], [400, "toast"], [900, "flash"]];
+const EASINGS = { ease: "out", "ease-out": "out", "ease-in-out": "in-out" };
+const MOTION_START = /^\s*(transition|animation)(-[a-z-]+)?\s*:/;
+
+function motion(file, lines, report) {
+  let open = false;
+  lines.forEach((line, i) => {
+    if (line === null) return;
+    if (!open && !MOTION_START.test(line)) return;
+    open = !line.includes(";") && !line.includes("}");
+    if (/\/\*\s*raw:/.test(line)) return;
+    const [head, rest] = MOTION_START.test(line) ? [line.match(/^[^:]*:/)[0], line.slice(line.indexOf(":") + 1)] : ["", line];
+    let next = rest
+      // A token with a fallback carries a second copy of the value: drop it.
+      .replace(/var\((--(?:motion|ease)-[a-z-]+),[^()]*(?:\([^()]*\))?[^()]*\)/g, (m, name) => {
+        report(i, `${m} → var(${name})`, false);
+        return `var(${name})`;
+      })
+      .replace(/(?<![\w-])(\d*\.?\d+)(ms|s)\b/g, (tok, num, unit) => {
+        const ms = unit === "s" ? Number(num) * 1000 : Number(num);
+        if (ms === 0) return tok;
+        const [step, name] = DURATIONS.reduce((best, d) => (Math.abs(d[0] - ms) < Math.abs(best[0] - ms) ? d : best));
+        report(i, `${tok} → var(--motion-${name})${step !== ms ? ` (${step}ms)` : ""}`, step !== ms);
+        return `var(--motion-${name})`;
+      })
+      .replace(/(?<![\w-])(ease-in-out|ease-out|ease-in|ease)(?![\w-])/g, (kw) => {
+        const to = EASINGS[kw] ?? "in-out";
+        report(i, `${kw} → var(--ease-${to})`, kw !== "ease-out");
+        return `var(--ease-${to})`;
+      });
+    if (next !== rest) lines[i] = head + next;
+  });
+}
+
+// ---- Controls, focus, layers --------------------------------------------------------
+
+// The innermost selector each line sits in. null lines were removed by an earlier pass.
+function selectors(lines) {
+  const out = [];
+  const stack = [];
+  let pending = "";
+  for (const line of lines) {
+    out.push(stack.at(-1) ?? "");
+    if (line === null) continue;
+    for (const ch of line.replace(/\/\*.*?\*\//g, "")) {
+      if (ch === "{") {
+        const sel = pending.trim().replace(/\s+/g, " ");
+        stack.push(sel.startsWith("@") ? (stack.at(-1) ?? "") : sel);
+        pending = "";
+      } else if (ch === "}") {
+        stack.pop();
+        pending = "";
+      } else if (ch === ";") pending = "";
+      else pending += ch;
+    }
+    pending += " ";
+  }
+  return out;
+}
+
+const CONTROLS = [24, 28, 32, 40, 44];
+const CONTROL_NAMES = { 24: "xs", 28: "sm", 32: "md", 40: "lg", 44: "touch" };
+const CONTROL_WORD = /^(btn|button|add|input|select|trigger|item|pill|chip|tab|seg|step|swatch|toggle|filter|tool|link|more|today|textarea)$/;
+const SIZE = /^(\s*)(height|min-height|width|min-width|block-size|inline-size)(\s*:\s*)(2[4-9]|3\d|4[0-6])px\s*;(.*)$/;
+
+// A rule is a control when the last compound of any of its selectors names one: a class
+// part like `-btn` or `-item`, or an input/select/textarea element.
+function isControl(sel) {
+  return sel.split(",").some((s) => {
+    const subject = s.trim().split(/\s+|>|\+|~/).filter(Boolean).at(-1) ?? "";
+    const base = subject.replace(/::?[a-z-]+(\([^)]*\))?|\[[^\]]*\]/g, "");
+    if (/^(input|select|textarea|button)\b/.test(base)) return true;
+    return base.split(".").filter(Boolean).some((cls) => cls.split("-").some((w) => CONTROL_WORD.test(w)));
+  });
+}
+
+function controls(file, lines, report) {
+  const sels = selectors(lines);
+  lines.forEach((line, i) => {
+    if (line === null || /\/\*\s*raw:/.test(line)) return;
+    const m = line.match(SIZE);
+    if (!m || !isControl(sels[i])) return;
+    const [, indent, prop, colon, num, rest] = m;
+    const px = Number(num);
+    // Ties round up: a control never gets a smaller hit area.
+    const step = CONTROLS.reduce((best, c) => {
+      const d = Math.abs(c - px), bd = Math.abs(best - px);
+      return d < bd || (d === bd && c > best) ? c : best;
+    });
+    report(i, `${sels[i].slice(0, 40)} ${prop}: ${px}px → var(--control-${CONTROL_NAMES[step]})`, step !== px);
+    lines[i] = `${indent}${prop}${colon}var(--control-${CONTROL_NAMES[step]});${rest}`;
+  });
+}
+
+const LAYERS = { 5: "chrome", 10: "chrome", 15: "bar", 20: "bar", 16: "status", 30: "status", 60: "toast" };
+const LAYER_STEPS = [[10, "chrome"], [20, "bar"], [30, "status"], [60, "toast"]];
+
+function layers(file, lines, report) {
+  lines.forEach((line, i) => {
+    if (line === null || /\/\*\s*raw:/.test(line)) return;
+    const m = line.match(/^(\s*z-index\s*:\s*)(-?\d+)\s*;(.*)$/);
+    if (!m || Math.abs(Number(m[2])) <= 3) return;
+    const n = Number(m[2]);
+    const name = LAYERS[n] ?? LAYER_STEPS.reduce((b, s) => (Math.abs(s[0] - n) < Math.abs(b[0] - n) ? s : b))[1];
+    const value = LAYER_STEPS.find((s) => s[1] === name)[0];
+    report(i, `z-index: ${n} → var(--layer-${name})`, value !== n);
+    lines[i] = `${m[1]}var(--layer-${name});${m[3]}`;
+  });
+}
+
+function focus(file, lines, report) {
+  lines.forEach((line, i) => {
+    if (line === null || /\/\*\s*raw:/.test(line)) return;
+    let next = line
+      .replace(/^(\s*outline\s*:\s*)2px solid var\(--color-accent\)/, (m, head) => {
+        report(i, "outline: 2px solid accent → var(--focus-ring)", false);
+        return `${head}var(--focus-ring)`;
+      })
+      .replace(/^(\s*outline-offset\s*:\s*)2px\b/, (m, head) => {
+        report(i, "outline-offset: 2px → var(--focus-ring-offset)", false);
+        return `${head}var(--focus-ring-offset)`;
+      })
+      .replace(/(?<!inset )0 0 0 (\d)px var\(--color-accent-muted\)/, (m, w) => {
+        report(i, `${m} → var(--focus-halo)`, w !== "2");
+        return "var(--focus-halo)";
+      });
+    if (next !== line) lines[i] = next;
+    // Any other drawn outline is a focus style that skips the token.
+    else if (/^\s*outline\s*:/.test(line) && !/^\s*outline\s*:\s*(0|none|var\(--focus-ring\))\s*;/.test(line))
+      report(i, `${line.trim()} → use var(--focus-ring) or mark /* raw: why */`, true);
+  });
+}
+
+// ---- Breakpoints ----------------------------------------------------------------------
+
+const tokensCss = fs.readFileSync(path.join(stylesDir, "tokens.css"), "utf8");
+const BREAKPOINTS = new Map([...tokensCss.matchAll(/--bp-([a-z]+):\s*(\d+)px;/g)].map((m) => [Number(m[2]), m[1]]));
+const fitsBreakpoint = (kind, px) => BREAKPOINTS.has(px) || (kind === "min" && BREAKPOINTS.has(px - 1));
+
+function breakpoints(file, lines, report) {
+  lines.forEach((line, i) => {
+    if (line === null || !/^\s*@media/.test(line) || /\/\*\s*raw:/.test(line)) return;
+    for (const m of line.matchAll(/\((max|min)-width:\s*(\d+)px\)/g))
+      if (!fitsBreakpoint(m[1], Number(m[2]))) report(i, `@media ${m[0]} is not a --bp-* step`, true);
+  });
+}
+
 // ---- Run ----------------------------------------------------------------------------
 
 const findings = [];
+{
+  const lines = tokensCss.split("\n");
+  breakpoints("tokens.css", lines, (i, msg, moved) => findings.push({ where: `tokens.css:${i + 1}`, msg, moved }));
+}
 for (const file of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") && f !== "tokens.css")) {
   const full = path.join(stylesDir, file);
   const before = fs.readFileSync(full, "utf8");
@@ -193,14 +359,56 @@ for (const file of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") &&
   const report = (i, msg, moved) => findings.push({ where: `${file}:${i + 1}`, msg, moved });
   spacing(file, lines, report);
   type(file, lines, report);
+  motion(file, lines, report);
+  controls(file, lines, report);
+  layers(file, lines, report);
+  focus(file, lines, report);
+  breakpoints(file, lines, report);
   const after = lines.filter((l) => l !== null).join("\n");
   if (mode === "--write" && after !== before) fs.writeFileSync(full, after);
+}
+
+// TypeScript reads breakpoints from src/lib/breakpoints.ts, whose widths are --bp-* steps;
+// a width query written anywhere else is a copy that can drift.
+{
+  const src = path.join(root, "web/src");
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []);
+  for (const file of walk(src)) {
+    const rel = path.relative(src, file);
+    fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      for (const m of line.matchAll(/\((max|min)-width:\s*(\d+)px\)/g)) {
+        if (rel !== path.join("lib", "breakpoints.ts"))
+          findings.push({ where: `${rel}:${i + 1}`, msg: `${m[0]} → import it from lib/breakpoints.ts`, moved: false });
+        else if (!fitsBreakpoint(m[1], Number(m[2])))
+          findings.push({ where: `${rel}:${i + 1}`, msg: `${m[0]} is not a --bp-* step`, moved: true });
+      }
+    });
+  }
+}
+
+// index.html paints the browser chrome before any CSS loads, so its theme-color metas carry
+// their own copy of the desk colours (--l-desk, --d-desk). Keep the copy equal.
+{
+  const tokens = fs.readFileSync(path.join(stylesDir, "tokens.css"), "utf8");
+  const htmlFile = path.join(root, "web/index.html");
+  let html = fs.readFileSync(htmlFile, "utf8");
+  const before = html;
+  for (const scheme of ["light", "dark"]) {
+    const want = tokens.match(new RegExp(`--${scheme[0]}-desk:\\s*([^;]+);`))[1].trim();
+    html = html.replace(new RegExp(`(<meta name="theme-color"[^>]*prefers-color-scheme: ${scheme}[^>]*content=")([^"]*)(")`), (m, a, got, b) => {
+      if (got.toLowerCase() === want.toLowerCase()) return m;
+      findings.push({ where: "index.html", msg: `theme-color (${scheme}): ${got} → ${want} (--${scheme[0]}-desk)`, moved: true });
+      return a + want + b;
+    });
+  }
+  if (mode === "--write" && html !== before) fs.writeFileSync(htmlFile, html);
 }
 
 if (mode === "--check") {
   for (const f of findings) console.log(`${f.where}  ${f.msg}`);
   if (findings.length) {
-    console.log(`\n${findings.length} raw spacing or type values. Run: node scripts/design-tokens.mjs --write`);
+    console.log(`\n${findings.length} raw design values. Run: node scripts/design-tokens.mjs --write`);
     process.exit(1);
   }
 } else {

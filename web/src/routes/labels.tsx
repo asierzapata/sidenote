@@ -29,12 +29,12 @@ import { Check, Close } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import type { Label } from '../lib/api'
 import { formatCount } from '../lib/format'
+import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useLabelAction, useLabels } from '../lib/queries'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
-const PHONE = '(max-width: 820px)'
 const entries = (n: number) => (n === 1 ? '1 entry' : `${formatCount(n)} entries`)
 
 function LabelsScreen() {

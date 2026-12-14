@@ -57,7 +57,7 @@ body:has(.en-root) {
 }
 
 .en-back-btn {
-  height: 28px;
+  height: var(--control-sm);
   padding: 0 var(--space-8) 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
@@ -70,9 +70,9 @@ body:has(.en-root) {
   gap: var(--space-4);
   flex-shrink: 0;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-back-btn:active {
@@ -102,7 +102,7 @@ body:has(.en-root) {
 }
 
 .en-reader-trigger {
-  height: 26px;
+  height: var(--control-sm);
   padding: 0 var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -117,9 +117,9 @@ body:has(.en-root) {
   justify-content: center;
   flex-shrink: 0;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-reader-trigger:active {
@@ -161,8 +161,8 @@ body:has(.en-root) {
 .en-toc-popover:not([data-presentation='sheet']) {
   transform-origin: var(--transform-origin);
   transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .en-menu:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
@@ -179,7 +179,7 @@ body:has(.en-root) {
 
 .en-menu-item {
   width: 100%;
-  min-height: 32px;
+  min-height: var(--control-md);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -291,7 +291,7 @@ body:has(.en-root) {
   border-radius: calc(var(--radius-sm) - 2px);
   background: var(--color-surface);
   box-shadow: var(--shadow-slip);
-  transition: transform 180ms var(--ease-in-out);
+  transition: transform var(--motion-base) var(--ease-in-out);
 }
 
 .en-pref-ind:not([data-visible]) {
@@ -303,7 +303,7 @@ body:has(.en-root) {
 }
 
 .en-pref-item {
-  height: 28px;
+  height: var(--control-sm);
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
   background: transparent;
@@ -451,9 +451,9 @@ body:has(.en-root) {
   font: var(--type-data);
   text-decoration: none;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease;
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
 }
 
 .en-label-text {
@@ -641,8 +641,8 @@ body:has(.en-root) {
 }
 
 .en-change-step {
-  width: 26px;
-  height: 24px;
+  width: var(--control-sm);
+  height: var(--control-xs);
   padding: 0;
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -651,8 +651,8 @@ body:has(.en-root) {
   font-size: var(--type-footnote-size);
   line-height: 1;
   transition:
-    background-color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-change-step:active {
@@ -684,8 +684,8 @@ body:has(.en-root) {
   flex-shrink: 0;
   white-space: nowrap;
   transition:
-    background-color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-inline-action:active {
@@ -722,7 +722,7 @@ body:has(.en-root) {
 }
 
 .en-menu[data-presentation='sheet'] .en-menu-item {
-  min-height: 44px;
+  min-height: var(--control-touch);
   padding: 0 var(--space-12);
   font-size: var(--type-body-size);
 }
@@ -733,7 +733,7 @@ body:has(.en-root) {
 }
 
 .en-toc-popover[data-presentation='sheet'] .en-toc-link {
-  min-height: 44px;
+  min-height: var(--control-touch);
   align-items: center;
   padding: 0 var(--space-12);
   font-size: var(--type-body-size);
@@ -773,7 +773,7 @@ body:has(.en-root) {
 }
 
 .en-tab {
-  height: 38px;
+  height: var(--control-lg);
   padding: 0 var(--space-8);
   border: 0;
   background: transparent;
@@ -815,7 +815,7 @@ body:has(.en-root) {
   width: var(--active-tab-width);
   transform: translate3d(var(--active-tab-left), 0, 0);
   background: var(--color-accent);
-  transition: transform 180ms var(--ease-in-out);
+  transition: transform var(--motion-base) var(--ease-in-out);
 }
 
 .en-tabs-indicator:not([data-visible]) {
@@ -863,7 +863,7 @@ body:has(.en-root) {
 .en-toc-link {
   width: 100%;
   height: auto;
-  min-height: 30px;
+  min-height: var(--control-md);
   padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -877,9 +877,9 @@ body:has(.en-root) {
   align-items: flex-start;
   justify-content: flex-start;
   transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-toc-link:active {
@@ -926,8 +926,8 @@ body:has(.en-root) {
 /* The note just saved settles into the list from the composer below it. */
 .en-margin-item[data-new] {
   transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 @starting-style {
@@ -990,7 +990,7 @@ body:has(.en-root) {
   font-style: italic;
   font-family: var(--font-serif);
   resize: none;
-  transition: border-color 140ms ease;
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 /* Under 16px, iOS zooms the page into the field and never zooms back out. */
@@ -1008,7 +1008,7 @@ body:has(.en-root) {
 .en-textarea:focus {
   outline: 0;
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
+  box-shadow: var(--focus-halo);
 }
 
 .en-composer-foot {
@@ -1128,8 +1128,8 @@ body:has(.en-root) {
   gap: var(--space-4);
   flex-shrink: 0;
   transition:
-    background-color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-history-btn:active {
@@ -1204,8 +1204,8 @@ body:has(.en-root) {
   .en-bar .pill-small,
   .en-bar .lg-action-btn,
   .en-bar .en-reader-trigger {
-    height: 34px;
-    min-height: 34px;
+    height: var(--control-md);
+    min-height: var(--control-md);
     padding: 0 var(--space-8);
     font-size: var(--type-footnote-size);
   }
@@ -1215,8 +1215,8 @@ body:has(.en-root) {
   }
 
   .en-bar .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: var(--control-md);
+    height: var(--control-md);
   }
 
   .lg-mobile-switch.en-mobile-switch {
@@ -1323,7 +1323,7 @@ body:has(.en-root) {
   }
 
   .en-mobile-tool-btn {
-    height: 30px;
+    height: var(--control-md);
     padding: 0 var(--space-8);
     border: 1px solid var(--color-hairline-strong);
     border-radius: var(--radius-sm);
@@ -1335,8 +1335,8 @@ body:has(.en-root) {
     align-items: center;
     gap: var(--space-4);
     transition:
-      background-color 140ms ease,
-      transform 160ms var(--ease-out);
+      background-color var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out);
   }
 
   .en-mobile-tool-btn:active {
@@ -1356,8 +1356,8 @@ body:has(.en-root) {
     height: var(--collapsible-panel-height);
     overflow: hidden;
     transition:
-      height 200ms var(--ease-out),
-      opacity 180ms var(--ease-out);
+      height var(--motion-base) var(--ease-out),
+      opacity var(--motion-base) var(--ease-out);
   }
 
   .en-mobile-details-panel:is([data-starting-style], [data-ending-style]) {
@@ -1428,8 +1428,8 @@ body:has(.en-root) {
   .en-toc-popover:not([data-presentation='sheet']),
   .en-mobile-details-panel {
     transition-property: opacity;
-    transition-duration: 150ms;
-    transition-timing-function: ease;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
   }
 
   .en-menu:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
@@ -1467,8 +1467,8 @@ body:has(.en-root) {
   color: inherit;
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    transform 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .en-prop-edit:active {
@@ -1582,8 +1582,8 @@ body:has(.en-root) {
 }
 
 .en-margin-more {
-  width: 24px;
-  height: 24px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   opacity: 0;
 }
 
@@ -1636,7 +1636,7 @@ body:has(.en-root) {
   .en-chrome {
     position: absolute;
     inset: 0 0 auto;
-    z-index: 5;
+    z-index: var(--layer-chrome);
     display: block;
     padding-top: var(--mobile-bar-h, var(--space-64));
     background: var(--color-surface);
@@ -1658,7 +1658,7 @@ body:has(.en-root) {
 
   .shell:has(.en-root) .mobile-bar,
   .en-chrome {
-    transition: transform 280ms var(--ease-drawer);
+    transition: transform var(--motion-slow) var(--ease-drawer);
   }
 
   :root[data-chrome-min] .shell:has(.en-root) .mobile-bar,
@@ -1671,7 +1671,7 @@ body:has(.en-root) {
     content: '';
     position: fixed;
     inset: 0 0 auto;
-    z-index: 16;
+    z-index: var(--layer-status);
     height: env(safe-area-inset-top);
     background: var(--color-surface);
     pointer-events: none;
@@ -1679,8 +1679,8 @@ body:has(.en-root) {
 
   :root:has(.en-root) .tabbar-wrap {
     transition:
-      opacity 220ms var(--ease-drawer),
-      transform 280ms var(--ease-drawer);
+      opacity var(--motion-base) var(--ease-drawer),
+      transform var(--motion-slow) var(--ease-drawer);
   }
 
   :root[data-chrome-min]:has(.en-root) .tabbar-wrap {

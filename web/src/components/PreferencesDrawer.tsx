@@ -30,6 +30,7 @@ import { useEffect, useState } from 'react'
 
 import { api, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
 import { forgetKey } from '../lib/auth'
+import { PHONE } from '../lib/breakpoints'
 import { ago } from '../lib/format'
 import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../lib/push'
 import { useDayHours, useSetDayHours } from '../lib/queries'
@@ -50,7 +51,6 @@ const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: 'dark', label: 'Charcoal' },
 ]
 
-const PHONE = '(max-width: 820px)'
 
 const LEVEL: Record<PushLevel, { label: string; name: string; desc: string }> = {
   off: { label: 'Off', name: 'Off', desc: 'Nothing, not even urgent' },

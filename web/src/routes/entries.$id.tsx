@@ -61,6 +61,7 @@ import {
 
   when,
 } from '../lib/format'
+import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import {
   applyEntry,
@@ -371,7 +372,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const root = document.documentElement
     // Only the reading view hides them; Margin and History keep the bars in place.
     if (!el || mobileView !== 'brief') return
-    const phone = window.matchMedia('(max-width: 820px)')
+    const phone = window.matchMedia(PHONE)
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let lastY = el.scrollTop
     let acc = 0

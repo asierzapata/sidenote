@@ -1,0 +1,78 @@
+{/* Generated from web/src/styles/tokens.css by scripts/token-docs.mjs. Edit tokens.css, then run: node scripts/token-docs.mjs */}
+
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Tokens/Controls and layout" />
+
+# Controls and layout
+
+## Control heights
+
+Control heights by role, on interactive controls only (buttons, inputs, triggers, items, pills, chips, tabs); bars and rows keep their own. Icon buttons take the same value as width.
+
+<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24, display: 'grid', gap: 12 }}>
+  <figure style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ height: 'var(--control-xs)', width: 'var(--control-xs)', minWidth: 'var(--control-xs)', border: '1px solid var(--color-hairline-strong)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--control-xs</code> 24px: chips, segmented items, inline steppers</figcaption>
+  </figure>
+  <figure style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ height: 'var(--control-sm)', width: 'var(--control-sm)', minWidth: 'var(--control-sm)', border: '1px solid var(--color-hairline-strong)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--control-sm</code> 28px: compact toolbar controls</figcaption>
+  </figure>
+  <figure style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ height: 'var(--control-md)', width: 'var(--control-md)', minWidth: 'var(--control-md)', border: '1px solid var(--color-hairline-strong)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--control-md</code> 32px: default buttons, inputs, menu rows</figcaption>
+  </figure>
+  <figure style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ height: 'var(--control-lg)', width: 'var(--control-lg)', minWidth: 'var(--control-lg)', border: '1px solid var(--color-hairline-strong)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--control-lg</code> 40px: form fields, primary actions</figcaption>
+  </figure>
+  <figure style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 16 }}>
+    <div style={{ height: 'var(--control-touch)', width: 'var(--control-touch)', minWidth: 'var(--control-touch)', border: '1px solid var(--color-hairline-strong)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--control-touch</code> 44px: the smallest tap target on touch screens</figcaption>
+  </figure>
+</div>
+
+## Focus
+
+Focus. Every focusable thing shows the ring on :focus-visible (base.css); a text field shows focus as an accent border plus the halo instead.
+
+<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
+  <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>
+    <button style={{ height: 'var(--control-md)', padding: '0 var(--space-12)', outline: 'var(--focus-ring)', outlineOffset: 'var(--focus-ring-offset)', borderRadius: 'var(--radius-sm)' }}>Focused button</button>
+    <input readOnly value="Focused field" style={{ height: 'var(--control-lg)', padding: '0 var(--space-12)', border: '1px solid var(--color-accent)', boxShadow: 'var(--focus-halo)', borderRadius: 'var(--radius-sm)', outline: 0 }} />
+  </div>
+</div>
+
+| Token | Value |
+| --- | --- |
+| `--focus-ring-width` | `2px` |
+| `--focus-ring-offset` | `2px` |
+| `--focus-ring-color` | `var(--color-accent)` |
+| `--focus-ring` | `var(--focus-ring-width) solid var(--focus-ring-color)` |
+| `--focus-halo` | `0 0 0 2px var(--color-accent-muted)` |
+
+## Layers
+
+Layers for things that sit above the page. Stacking inside one component (-1 to 3) stays a plain number.
+
+| Token | Value | For |
+| --- | --- | --- |
+| `--layer-chrome` | `10` | the masthead and in-page chrome over content |
+| `--layer-bar` | `20` | the phone top bar and the tab bar |
+| `--layer-status` | `30` | the strip that keeps text out from under the status bar |
+| `--layer-toast` | `60` |  |
+
+## Breakpoints
+
+Breakpoints. CSS can't read a variable inside @media, so these document the widths every media query uses (scripts/design-tokens.mjs --check enforces it; a min-width query uses the step or the step + 1px). TypeScript imports them from src/lib/breakpoints.ts.
+
+| Token | Width | Where |
+| --- | --- | --- |
+| `--bp-xs` | `360px` | the smallest phones |
+| `--bp-sm` | `600px` | larger prose on small screens |
+| `--bp-phone` | `820px` | phone layout: tab bar, sheets, one column |
+| `--bp-tablet` | `980px` | side panels fold away |
+| `--bp-laptop` | `1040px` | margins fold into the page |
+| `--bp-content` | `1080px` | the page's max width: Days stops splitting |
+| `--bp-wall` | `1800px` | wall displays |

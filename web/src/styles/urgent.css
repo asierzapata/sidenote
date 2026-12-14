@@ -17,8 +17,8 @@
   color: var(--color-text);
   box-shadow: var(--shadow-raised);
   transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .urgent:is([data-starting-style], [data-ending-style]) {
@@ -27,7 +27,7 @@
 }
 
 .urgent[data-ending-style] {
-  transition-duration: 150ms;
+  transition-duration: var(--motion-fast);
 }
 
 .urgent-scroll {
@@ -120,11 +120,11 @@
 }
 
 .urgent-actions .pill {
-  height: 34px;
+  height: var(--control-md);
 }
 
 .urgent-text-btn {
-  height: 32px;
+  height: var(--control-md);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -134,7 +134,7 @@
   font: var(--type-label);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
-  transition: transform 160ms var(--ease-out);
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -182,7 +182,7 @@
   }
 
   .urgent-actions .pill {
-    height: 40px;
+    height: var(--control-lg);
     justify-content: center;
   }
 
@@ -198,7 +198,7 @@
 
   .urgent-actions .urgent-text-btn {
     grid-column: 1 / -1;
-    height: 40px;
+    height: var(--control-lg);
   }
 }
 

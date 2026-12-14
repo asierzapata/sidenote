@@ -63,6 +63,15 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "component-docs": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "c0ff93cd23de5f55a3159aa70688595cbe3237ca98af50340074ecbcb05f4f1b",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/component-docs/SKILL.md",
+      "source": "storybookjs/skills",
+      "sourceType": "github"
+    },
     "emil-design-eng": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
@@ -140,11 +149,56 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "storybook-setup": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "220a3f72bc51ba17a5c8acafd007b0f7fe2595dce49554a8e1dc336810484159",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/storybook-setup/SKILL.md",
+      "source": "storybookjs/skills",
+      "sourceType": "github"
+    },
+    "storybook-upgrade": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "c3f1eaa43e85887e70e7c6bb1f5dd2697c322585663c0732a6dc408ad4af1b30",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/storybook-upgrade/SKILL.md",
+      "source": "storybookjs/skills",
+      "sourceType": "github"
+    },
+    "test-stories": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "eaef98166ba3cc644e5bc6c90a9ab0dfd2c3490c339dee992789123aa50ad203",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/test-stories/SKILL.md",
+      "source": "storybookjs/skills",
+      "sourceType": "github"
+    },
+    "ui-review": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "815d054e688fa19e6b4b77421a8d9a0f74aabd55b7ca835c14379912bb82b2a4",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/ui-review/SKILL.md",
+      "source": "storybookjs/skills",
+      "sourceType": "github"
+    },
     "ui-sdk": {
       "commit": "0bb3e628d3175bd6a6b41bdadb85ea48f01486dc",
       "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
       "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
       "source": "vercel-labs/ui",
+      "sourceType": "github"
+    },
+    "write-stories": {
+      "commit": "2984d7950bfdb09e25b3a1389092d76b696d2511",
+      "computedHash": "05567f5a8d34cd182f1388ccab05a11cff7419240e290489324cbec446947279",
+      "installMode": "copy",
+      "ref": "v11.0.5",
+      "skillPath": "skills/write-stories/SKILL.md",
+      "source": "storybookjs/skills",
       "sourceType": "github"
     },
     "write-swift": {

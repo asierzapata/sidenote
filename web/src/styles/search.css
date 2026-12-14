@@ -94,7 +94,7 @@ body:has(.sr-root) {
   border-radius: calc(var(--radius-sm) - 2px);
   background: var(--color-surface);
   box-shadow: var(--shadow-slip);
-  transition: transform 180ms var(--ease-in-out);
+  transition: transform var(--motion-base) var(--ease-in-out);
 }
 
 .sr-seg-ind:not([data-visible]) {
@@ -106,7 +106,7 @@ body:has(.sr-root) {
 }
 
 .sr-seg-item {
-  height: 24px;
+  height: var(--control-xs);
   padding: 0 var(--space-12);
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
@@ -156,7 +156,7 @@ body:has(.sr-root) {
   padding: var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--color-hairline);
   background: var(--color-surface);
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--motion-fast) var(--ease-out);
 }
 
 .sr-input-row:focus-within {
@@ -167,7 +167,7 @@ body:has(.sr-root) {
   color: var(--color-text-tertiary);
   display: inline-flex;
   flex-shrink: 0;
-  transition: color 150ms ease;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 .sr-input-row:focus-within .sr-search-icon {
@@ -181,7 +181,7 @@ body:has(.sr-root) {
 
 .sr-input {
   width: 100%;
-  height: 28px;
+  height: var(--control-sm);
   border: 0;
   outline: 0;
   padding: 0;
@@ -209,9 +209,9 @@ body:has(.sr-root) {
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .sr-input-clear:active {
@@ -248,7 +248,7 @@ body:has(.sr-root) {
 }
 
 .sr-select-trigger {
-  height: 28px;
+  height: var(--control-sm);
   padding: 0 var(--space-8) 0 var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -264,10 +264,10 @@ body:has(.sr-root) {
   max-width: 190px;
   cursor: pointer;
   transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .sr-select-trigger:active {
@@ -310,8 +310,8 @@ body:has(.sr-root) {
 .sr-select-content:not([data-presentation='sheet']) {
   transform-origin: var(--transform-origin);
   transition:
-    opacity 150ms var(--ease-out),
-    transform 150ms var(--ease-out);
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .sr-select-content:not([data-presentation='sheet'])[data-starting-style],
@@ -369,7 +369,7 @@ body:has(.sr-root) {
 }
 
 .sr-reset-btn {
-  height: 28px;
+  height: var(--control-sm);
   padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -383,9 +383,9 @@ body:has(.sr-root) {
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background-color 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .sr-reset-btn:active {
@@ -404,7 +404,7 @@ body:has(.sr-root) {
   color: var(--color-text-tertiary);
   text-decoration: none;
   white-space: nowrap;
-  transition: color 150ms ease;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -529,7 +529,7 @@ body:has(.sr-root) {
 
 .sr-author-btn {
   cursor: pointer;
-  transition: color 150ms ease;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -580,7 +580,7 @@ body:has(.sr-root) {
   overflow: hidden;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  transition: color 150ms ease;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 .sr-entry-title[data-unread],
@@ -931,7 +931,7 @@ body:has(.sr-root) {
 
   /* Select sheets on phones: thumb-sized rows. */
   .sr-select-item {
-    min-height: 44px;
+    min-height: var(--control-touch);
     font-size: var(--type-body-size);
   }
 }
@@ -956,7 +956,7 @@ body:has(.sr-root) {
   }
 
   .sr-select-content:not([data-presentation='sheet']) {
-    transition: opacity 120ms var(--ease-out);
+    transition: opacity var(--motion-press) var(--ease-out);
   }
 
   .sr-select-content:not([data-presentation='sheet'])[data-starting-style],
@@ -970,7 +970,7 @@ body:has(.sr-root) {
  * trigger's ::after is ui-sdk's chevron, so it grows to 36px instead. */
 @media (pointer: coarse) {
   .sr-select-trigger {
-    height: 36px;
+    height: var(--control-lg);
   }
 
   .sr-seg-item,

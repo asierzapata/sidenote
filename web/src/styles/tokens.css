@@ -213,15 +213,63 @@
   --radius-xl: 18px;
   --radius-pill: 999px;
 
-  /* Motion */
   /* The tabular time/date gutter on every list screen (DESIGN.md). */
   --gutter-time: 64px;
+
+  /* Motion: durations by role. Transitions and animations use these and the --ease-*
+   * curves; scripts/design-tokens.mjs --check enforces it. Press feedback is fastest,
+   * hover and color changes fast, things that move or appear take base, and sheets and
+   * drawers take slow. */
   --motion-press: 120ms;
   --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-slow: 280ms;
+  /* Toasts arrive and leave slower than the UI around them. */
+  --motion-toast: 400ms;
+  /* The highlight on the change the diff navigator just moved to. */
+  --motion-flash: 900ms;
   --motion-press-scale: 0.97;
+  /* Easing: out for things entering or responding (the default), in-out for things
+   * moving on screen, drawer for sheets that follow a drag. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+
+  /* Control heights by role, on interactive controls only (buttons, inputs, triggers,
+   * items, pills, chips, tabs); bars and rows keep their own. Icon buttons take the same
+   * value as width. */
+  --control-xs: 24px; /* chips, segmented items, inline steppers */
+  --control-sm: 28px; /* compact toolbar controls */
+  --control-md: 32px; /* default buttons, inputs, menu rows */
+  --control-lg: 40px; /* form fields, primary actions */
+  --control-touch: 44px; /* the smallest tap target on touch screens */
+
+  /* Focus. Every focusable thing shows the ring on :focus-visible (base.css); a text field
+   * shows focus as an accent border plus the halo instead. */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--color-accent);
+  --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
+  --focus-halo: 0 0 0 2px var(--color-accent-muted);
+
+  /* Layers for things that sit above the page. Stacking inside one component (-1 to 3)
+   * stays a plain number. */
+  --layer-chrome: 10; /* the masthead and in-page chrome over content */
+  --layer-bar: 20; /* the phone top bar and the tab bar */
+  --layer-status: 30; /* the strip that keeps text out from under the status bar */
+  --layer-toast: 60;
+
+  /* Breakpoints. CSS can't read a variable inside @media, so these document the widths
+   * every media query uses (scripts/design-tokens.mjs --check enforces it; a min-width
+   * query uses the step or the step + 1px). TypeScript imports them from src/lib/breakpoints.ts. */
+  --bp-xs: 360px; /* the smallest phones */
+  --bp-sm: 600px; /* larger prose on small screens */
+  --bp-phone: 820px; /* phone layout: tab bar, sheets, one column */
+  --bp-tablet: 980px; /* side panels fold away */
+  --bp-laptop: 1040px; /* margins fold into the page */
+  --bp-content: 1080px; /* the page's max width: Days stops splitting */
+  --bp-wall: 1800px; /* wall displays */
 
   --max-content-width: 800px;
 
@@ -333,6 +381,9 @@
  * server's CSP (img-src 'self' blob:) blocks. The same icons are served as files instead
  * (public/ui-icons, copied from @ui-sdk/core/dist/web.css). */
 :root {
+  /* ui-sdk's own focus styles (where ours don't override them) match the field focus. */
+  --ui-ring: var(--color-accent-muted);
+  --ui-ring-border: var(--color-accent);
   --ui-icon-chevron: url('/ui-icons/chevron.svg');
   --ui-icon-check: url('/ui-icons/check.svg');
   --ui-icon-minus: url('/ui-icons/minus.svg');

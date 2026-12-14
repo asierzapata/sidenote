@@ -178,7 +178,7 @@
 
 .ag-input.cx-title-input {
   height: auto;
-  min-height: 34px;
+  min-height: var(--control-md);
   padding: var(--space-8) var(--space-12);
   font-size: var(--type-callout-size);
   line-height: var(--type-callout-line);

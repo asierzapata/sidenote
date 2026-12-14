@@ -38,6 +38,7 @@ import { Check, Close, Plus } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
+import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, useScorecard, type NewToken } from '../lib/queries'
 
@@ -88,7 +89,7 @@ function AgentsScreen() {
   const [lives, setLives] = useState<Lives>('machine')
   const [mintedToken, setMintedToken] = useState<(NewToken & { name: string }) | null>(null)
   const [confirmState, setConfirmState] = useState<{ agent: Agent; kind: 'rotate' | 'revoke' } | null>(null)
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(PHONE).matches)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
 
   const [newName, setNewName] = useState('')
@@ -97,7 +98,7 @@ function AgentsScreen() {
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 820px)')
+    const mq = window.matchMedia(PHONE)
     const onChange = () => {
       setIsMobile(mq.matches)
       if (!mq.matches) setMobileDrawerOpen(false)

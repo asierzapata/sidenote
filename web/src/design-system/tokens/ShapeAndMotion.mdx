@@ -1,0 +1,68 @@
+{/* Generated from web/src/styles/tokens.css by scripts/token-docs.mjs. Edit tokens.css, then run: node scripts/token-docs.mjs */}
+
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Tokens/Shape and motion" />
+
+# Shape and motion
+
+## Radius
+
+Geometry: sharp plates (0px), continuous controls (10px), capsules (999px)
+
+<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24, display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-plate)' }} />
+    <figcaption><code>--radius-plate</code> 0px</figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-sm)' }} />
+    <figcaption><code>--radius-sm</code> 6px</figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)' }} />
+    <figcaption><code>--radius-md</code> 10px</figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)' }} />
+    <figcaption><code>--radius-lg</code> 12px</figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-xl)' }} />
+    <figcaption><code>--radius-xl</code> 18px</figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', borderRadius: 'var(--radius-pill)' }} />
+    <figcaption><code>--radius-pill</code> 999px</figcaption>
+  </figure>
+</div>
+
+## Elevation
+
+Flat hairline surfaces; subtle elevation reserved for floating chrome. Shadows are for floating chrome only (menus, popovers, the tab bar); sheets and rows are flat.
+
+<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24, display: 'flex', gap: 32, flexWrap: 'wrap' }}>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', boxShadow: 'var(--shadow-raised)', borderRadius: 'var(--radius-md)' }} />
+    <figcaption><code>--shadow-raised</code></figcaption>
+  </figure>
+  <figure style={{ margin: 0 }}>
+    <div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', boxShadow: 'var(--shadow-pill)', borderRadius: 'var(--radius-md)' }} />
+    <figcaption><code>--shadow-pill</code></figcaption>
+  </figure>
+</div>
+
+## Motion
+
+| Token | Value |
+| --- | --- |
+| `--motion-press` | `120ms` |
+| `--motion-fast` | `150ms` |
+| `--motion-base` | `200ms` |
+| `--motion-slow` | `280ms` |
+| `--motion-toast` | `400ms` |
+| `--motion-flash` | `900ms` |
+| `--motion-press-scale` | `0.97` |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` |
+| `--ease-in-out` | `cubic-bezier(0.4, 0, 0.2, 1)` |
+| `--ease-drawer` | `cubic-bezier(0.32, 0.72, 0, 1)` |

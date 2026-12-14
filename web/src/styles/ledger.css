@@ -26,7 +26,7 @@ body::before {
 
 .lg-masthead {
   position: relative;
-  z-index: 10;
+  z-index: var(--layer-chrome);
   flex-shrink: 0;
   height: 52px;
   display: flex;
@@ -70,7 +70,7 @@ body::before {
   font-weight: 500;
   letter-spacing: var(--type-footnote-tracking);
   transition:
-    color var(--motion-fast) ease,
+    color var(--motion-fast) var(--ease-out),
     transform var(--motion-press) var(--ease-out);
 }
 
@@ -100,7 +100,7 @@ body::before {
 
 /* Hold ⌘ and each tab's icon turns into its shortcut, in place, so nothing moves. */
 .lg-mast-tab svg {
-  transition: opacity 120ms var(--ease-out);
+  transition: opacity var(--motion-press) var(--ease-out);
 }
 .lg-mast-key {
   position: absolute;
@@ -111,8 +111,8 @@ body::before {
   scale: 0.9;
   pointer-events: none;
   transition:
-    opacity 120ms var(--ease-out),
-    scale 160ms var(--ease-out);
+    opacity var(--motion-press) var(--ease-out),
+    scale var(--motion-fast) var(--ease-out);
 }
 .lg-masthead[data-key-hints] .lg-mast-key {
   opacity: 1;
@@ -150,7 +150,7 @@ body::before {
   clip-path: inset(
     0 calc(100% - var(--active-tab-left) - var(--active-tab-width)) 0 var(--active-tab-left)
   );
-  transition: clip-path 200ms var(--ease-out);
+  transition: clip-path var(--motion-base) var(--ease-out);
 }
 
 .lg-mast-indicator:not([data-visible]) {
@@ -170,7 +170,7 @@ body::before {
 }
 
 .lg-mast-tool {
-  height: 30px;
+  height: var(--control-md);
   min-width: 0;
   padding: 0 var(--space-12);
   display: inline-flex;
@@ -184,8 +184,8 @@ body::before {
   font-size: var(--type-footnote-size);
   white-space: nowrap;
   transition:
-    border-color var(--motion-fast) ease,
-    color var(--motion-fast) ease,
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
     transform var(--motion-press) var(--ease-out);
 }
 
@@ -334,7 +334,7 @@ body::before {
   border-radius: var(--radius-sm);
   background: var(--color-accent-muted);
   box-shadow: none;
-  transition: transform 180ms var(--ease-in-out);
+  transition: transform var(--motion-base) var(--ease-in-out);
 }
 
 .lg-rail-indicator:not([data-visible]) {
@@ -347,7 +347,7 @@ body::before {
 
 .lg-rail-chip {
   width: 100%;
-  height: 28px;
+  height: var(--control-sm);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -575,7 +575,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-status-pill {
-  height: 28px;
+  height: var(--control-sm);
   padding: 0 var(--space-12);
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-text);
@@ -590,16 +590,16 @@ body:has(.lg-home:not(.dy)) {
   white-space: nowrap;
   transform-origin: right center;
   transition:
-    opacity 150ms ease,
-    background 150ms ease,
-    transform 160ms var(--ease-out);
+    opacity var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .lg-status-pill[data-arrive] {
   transition:
-    background 150ms ease,
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    background var(--motion-fast) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 @starting-style {
@@ -620,9 +620,9 @@ body:has(.lg-home:not(.dy)) {
 .icon-btn,
 .circle-btn {
   transition:
-    background 150ms ease,
-    color 150ms ease,
-    transform 160ms var(--ease-out);
+    background var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .lg-status-pill[data-urgent] {
@@ -652,7 +652,7 @@ body:has(.lg-home:not(.dy)) {
   padding: var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--color-hairline);
   background: var(--color-surface-slip);
-  transition: background 150ms ease, box-shadow 150ms ease;
+  transition: background var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 
 .lg-capture:focus-within {
@@ -912,7 +912,7 @@ body:has(.lg-home:not(.dy)) {
   overflow: hidden;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  transition: opacity 150ms ease;
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 
 .lg-row-title[data-unread],
@@ -1018,7 +1018,7 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-side-add input {
   width: 100%;
-  height: 32px;
+  height: var(--control-md);
   padding: 0 var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -1036,7 +1036,7 @@ body:has(.lg-home:not(.dy)) {
 .lg-side-add input:focus {
   outline: 0;
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
+  box-shadow: var(--focus-halo);
 }
 
 .lg-task-list,
@@ -1070,8 +1070,8 @@ body:has(.lg-home:not(.dy)) {
   display: grid;
   grid-template-rows: 1fr;
   transition:
-    grid-template-rows 200ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+    grid-template-rows var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
 }
 
 .lg-task-slot[data-leaving] {
@@ -1146,8 +1146,8 @@ body:has(.lg-home:not(.dy)) {
   height: var(--collapsible-panel-height);
   overflow: hidden;
   transition:
-    height 200ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+    height var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
 }
 
 .lg-done-panel:is([data-starting-style], [data-ending-style]) {
@@ -1212,9 +1212,9 @@ body:has(.lg-home:not(.dy)) {
   align-items: center;
   justify-content: center;
   transition:
-    border-color 150ms ease,
-    background 150ms ease,
-    transform 160ms var(--ease-out);
+    border-color var(--motion-fast) var(--ease-out),
+    background var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1252,8 +1252,8 @@ body:has(.lg-home:not(.dy)) {
   align-items: center;
   justify-content: center;
   transition:
-    opacity 140ms var(--ease-out),
-    transform 140ms var(--ease-out);
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .lg-check-ind:is([data-starting-style], [data-ending-style]) {
@@ -1274,8 +1274,8 @@ body:has(.lg-home:not(.dy)) {
   overflow: hidden;
   transform-origin: var(--transform-origin);
   transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .snooze-popover:is([data-starting-style], [data-ending-style]) {
@@ -1370,7 +1370,7 @@ body:has(.lg-home:not(.dy)) {
   background: var(--color-scrim);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
-  transition: opacity 200ms var(--ease-out);
+  transition: opacity var(--motion-base) var(--ease-out);
 }
 
 .ui-dialog-backdrop:is([data-starting-style], [data-ending-style]) {
@@ -1379,7 +1379,7 @@ body:has(.lg-home:not(.dy)) {
 
 /* Exit faster than entry, in step with the urgent modal's 150ms close. */
 .ui-dialog-backdrop[data-ending-style] {
-  transition-duration: 150ms;
+  transition-duration: var(--motion-fast);
 }
 
 .mobile-capture-sheet {
@@ -1439,8 +1439,8 @@ body:has(.lg-home:not(.dy)) {
   opacity: 1;
   transform: translateY(0);
   transition:
-    opacity 400ms ease,
-    transform 400ms ease;
+    opacity var(--motion-toast) var(--ease-out),
+    transform var(--motion-toast) var(--ease-out);
 }
 
 .toast:is([data-starting-style], [data-ending-style]) {
@@ -1595,7 +1595,7 @@ body:has(.lg-home:not(.dy)) {
       0 calc(100% - var(--segmented-control-indicator-left) - var(--segmented-control-indicator-width)) 0
         var(--segmented-control-indicator-left) round 5px
     );
-    transition: clip-path 200ms var(--ease-in-out);
+    transition: clip-path var(--motion-base) var(--ease-in-out);
   }
 
   .lg-mobile-label-ind:not([data-visible]) {
@@ -1607,7 +1607,7 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-mobile-label-item {
-    height: 27px;
+    height: var(--control-sm);
     padding: 0 var(--space-8);
     max-width: 180px;
     border: 1px solid var(--color-hairline-strong);
@@ -1620,7 +1620,7 @@ body:has(.lg-home:not(.dy)) {
     display: inline-flex;
     align-items: center;
     position: relative;
-    transition: transform var(--motion-press, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+    transition: transform var(--motion-press) var(--ease-out);
   }
 
   .lg-mobile-label-item:active,
@@ -1675,7 +1675,7 @@ body:has(.lg-home:not(.dy)) {
     border-radius: 0;
     background: var(--color-text);
     box-shadow: none;
-    transition: transform 200ms var(--ease-out);
+    transition: transform var(--motion-base) var(--ease-out);
   }
 
   .lg-mobile-switch-ind:not([data-visible]) {
@@ -1687,7 +1687,7 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-mobile-switch-item {
-    height: 40px;
+    height: var(--control-lg);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -1698,7 +1698,7 @@ body:has(.lg-home:not(.dy)) {
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform var(--motion-press, 160ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+    transition: transform var(--motion-press) var(--ease-out);
   }
 
   .lg-mobile-switch-item[data-checked] {
@@ -1756,7 +1756,7 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-action-btn {
-    min-height: 36px;
+    min-height: var(--control-lg);
     padding: 0 var(--space-12);
     font-size: var(--type-footnote-size);
   }
@@ -1820,8 +1820,8 @@ body:has(.lg-home:not(.dy)) {
   .lg-check-ind,
   .lg-task-slot {
     transition-property: opacity;
-    transition-duration: 150ms;
-    transition-timing-function: ease;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
   }
 
   /* Fade the ticked task in place; the list closes the gap without a slide. */
@@ -1837,7 +1837,7 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .lg-status-pill[data-arrive] {
-    transition: opacity 150ms ease;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
 
   @starting-style {
@@ -1849,8 +1849,8 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-task-due-btn {
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   flex-shrink: 0;
   color: var(--color-text-tertiary);
   opacity: 0;

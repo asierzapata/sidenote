@@ -78,7 +78,7 @@
   text-decoration-color: var(--color-hairline-strong);
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  transition: text-decoration-color var(--motion-fast) ease;
+  transition: text-decoration-color var(--motion-fast) var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -358,7 +358,7 @@
 /* The change the navigator just moved to. */
 .prose [data-current] {
   scroll-margin: var(--space-96);
-  animation: df-flash 900ms var(--ease-out);
+  animation: df-flash var(--motion-flash) var(--ease-out);
 }
 
 @keyframes df-flash {

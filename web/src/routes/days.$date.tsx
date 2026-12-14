@@ -25,6 +25,7 @@ import {
   revertable,
   time,
 } from '../lib/format'
+import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useDay, useEntryAction, useMonth } from '../lib/queries'
 
@@ -115,7 +116,7 @@ function DayScreen() {
 function MonthPane({ date, today, label, go }: { date: string; today: string; label?: string; go: (d: string) => void }) {
   const [month, setMonth] = useState(date.slice(0, 7))
   const [shownFor, setShownFor] = useState(date)
-  const phone = useMedia('(max-width: 820px)')
+  const phone = useMedia(PHONE)
   const [expanded, setExpanded] = useState(false)
   // Only a tap on the month name animates the swap between week and month.
   const [reveal, setReveal] = useState(false)

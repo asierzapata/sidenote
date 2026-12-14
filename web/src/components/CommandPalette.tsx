@@ -15,6 +15,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Agent, Entry, Label } from '../lib/api'
+import { PHONE } from '../lib/breakpoints'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
@@ -260,7 +261,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
               aria-label="Search entries, labels, correspondents, and actions"
               placeholder={
                 // A phone-width field truncates the long hint mid-word.
-                window.matchMedia('(max-width: 820px)').matches
+                window.matchMedia(PHONE).matches
                   ? 'Search or jump…'
                   : 'Search entries, #labels, @agents, or jump anywhere…'
               }

@@ -89,7 +89,7 @@ body:has(.ag-root) {
   border-radius: calc(var(--radius-sm) - 2px);
   background: var(--color-surface);
   box-shadow: var(--shadow-slip);
-  transition: transform 180ms var(--ease-in-out);
+  transition: transform var(--motion-base) var(--ease-in-out);
 }
 
 .ag-seg-ind:not([data-visible]) {
@@ -101,7 +101,7 @@ body:has(.ag-root) {
 }
 
 .ag-seg-item {
-  height: 24px;
+  height: var(--control-xs);
   padding: 0 var(--space-12);
   border: 0;
   border-radius: calc(var(--radius-sm) - 2px);
@@ -366,9 +366,9 @@ body:has(.ag-root) {
   font-weight: 500;
   flex-shrink: 0;
   transition:
-    background-color 140ms ease,
-    color 140ms ease,
-    transform 160ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .ag-text-btn:active {
@@ -451,20 +451,20 @@ body:has(.ag-root) {
 
 .ag-input {
   width: 100%;
-  height: 34px;
+  height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: var(--type-footnote-size);
-  transition: border-color 140ms ease;
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 .ag-input:focus {
   outline: 0;
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted);
+  box-shadow: var(--focus-halo);
 }
 
 .ag-swatches {
@@ -475,12 +475,12 @@ body:has(.ag-root) {
 }
 
 .ag-swatch {
-  width: 24px;
-  height: 24px;
+  width: var(--control-xs);
+  height: var(--control-xs);
   padding: 0;
   border: 0;
   border-radius: 999px;
-  transition: transform 160ms var(--ease-out);
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 
 .ag-swatch:active {
@@ -495,7 +495,7 @@ body:has(.ag-root) {
 
 .ag-select-trigger {
   width: 100%;
-  height: 34px;
+  height: var(--control-md);
   padding: 0 var(--space-12);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-sm);
@@ -508,8 +508,8 @@ body:has(.ag-root) {
   gap: var(--space-8);
   text-align: left;
   transition:
-    border-color 150ms ease,
-    transform 160ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1));
+    border-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .ag-select-trigger:active {
@@ -531,8 +531,8 @@ body:has(.ag-root) {
 .ag-select-content:not([data-presentation='sheet']) {
   transform-origin: var(--transform-origin);
   transition:
-    opacity 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .ag-select-content:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
@@ -549,7 +549,7 @@ body:has(.ag-root) {
 }
 
 .ag-select-item {
-  min-height: 32px;
+  min-height: var(--control-md);
   padding: 0 var(--space-8);
   border-radius: var(--radius-sm);
   font-size: var(--type-footnote-size);
@@ -644,8 +644,8 @@ body:has(.ag-root) {
   gap: var(--space-12);
   transform-origin: center;
   transition:
-    opacity 220ms var(--ease-out),
-    transform 220ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 }
 
 .ag-alert-dialog:is([data-starting-style], [data-ending-style]) {
@@ -655,7 +655,7 @@ body:has(.ag-root) {
 
 /* Exits snap: leaving should never feel slower than arriving. */
 .ag-alert-dialog[data-ending-style] {
-  transition-duration: 150ms;
+  transition-duration: var(--motion-fast);
 }
 
 .ag-dialog-title {
@@ -830,8 +830,8 @@ body:has(.ag-root) {
   .ag-select-content:not([data-presentation='sheet']),
   .ag-alert-dialog {
     transition-property: opacity;
-    transition-duration: 150ms;
-    transition-timing-function: ease;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-out);
   }
 
   .ag-select-content:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),

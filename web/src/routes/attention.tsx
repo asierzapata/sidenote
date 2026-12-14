@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Fingerprint, ScoreChart, ScoreLegend, ScoreReadout, clampView, useMedia, useView, windowOf, zoomAround } from '../components/attention/Score'
 import { Prose, write, type Line } from '../components/attention/Notes'
 import { clock, dayLabel, dur, measures, median, threadName, toDays, type Day, type MeasureKey } from '../lib/activity'
+import { PHONE, WALL } from '../lib/breakpoints'
 import { useAttention } from '../lib/queries'
 
 // Attention: where my time went, read from the Mac's activity events. The score is the
@@ -71,8 +72,8 @@ function AttentionPage() {
 }
 
 function Attention({ days, names }: { days: Day[]; names: Map<string, string> }) {
-  const narrow = useMedia('(max-width: 820px)')
-  const wall = useMedia('(min-width: 1800px)')
+  const narrow = useMedia(PHONE)
+  const wall = useMedia(WALL)
   const navigate = useNavigate({ from: '/attention' })
   const { day } = Route.useSearch()
   const found = days.findIndex((x) => x.date === day)

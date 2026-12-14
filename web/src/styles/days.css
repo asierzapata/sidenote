@@ -63,7 +63,7 @@
 }
 
 .dy-today {
-  height: 30px;
+  height: var(--control-md);
   padding: 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-sm);
@@ -94,8 +94,8 @@
  * row it replaces. Only when tapped; stepping days and months swaps instantly. */
 .dy-grid[data-reveal] {
   transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out);
 
   @starting-style {
     opacity: 0;
@@ -125,8 +125,8 @@
   text-decoration: none;
   /* The selected ring follows ← → and t, so it switches instantly; only hover and press ease. */
   transition:
-    background-color 140ms ease,
-    transform 100ms var(--ease-out);
+    background-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-press) var(--ease-out);
 }
 
 .dy-day:active {
@@ -296,7 +296,7 @@
 @media (hover: hover) and (pointer: fine) {
   .dy-revert {
     opacity: 0;
-    transition: opacity 140ms ease;
+    transition: opacity var(--motion-fast) var(--ease-out);
   }
 
   .dy-row:hover .dy-revert,
@@ -309,8 +309,8 @@
   height: var(--collapsible-panel-height);
   overflow: hidden;
   transition:
-    height 200ms var(--ease-out),
-    opacity 200ms var(--ease-out);
+    height var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
 }
 
 .dy-burst-panel:is([data-starting-style], [data-ending-style]) {
@@ -388,12 +388,12 @@
 
   .dy-cal-head .icon-btn,
   .dy-today {
-    height: 36px;
-    min-height: 36px;
+    height: var(--control-lg);
+    min-height: var(--control-lg);
   }
 
   .dy-cal-head .icon-btn {
-    width: 36px;
+    width: var(--control-lg);
   }
 
   .dy-page .lg-task {
@@ -405,7 +405,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
-    height: 32px;
+    height: var(--control-md);
     padding: 0;
     border: 0;
     background: transparent;
@@ -498,7 +498,7 @@
 /* Reduced motion keeps the fades that explain what changed and drops the movement. */
 @media (prefers-reduced-motion: reduce) {
   .dy-day {
-    transition: background-color 140ms ease;
+    transition: background-color var(--motion-fast) var(--ease-out);
   }
 
   .dy-day:active {
@@ -506,7 +506,7 @@
   }
 
   .dy-grid[data-reveal] {
-    transition: opacity 200ms ease;
+    transition: opacity var(--motion-base) var(--ease-out);
 
     @starting-style {
       transform: none;
@@ -514,6 +514,6 @@
   }
 
   .dy-burst-panel {
-    transition: opacity 200ms ease;
+    transition: opacity var(--motion-base) var(--ease-out);
   }
 }

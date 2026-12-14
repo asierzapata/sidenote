@@ -40,6 +40,7 @@ import type {
   Verdict,
 } from '../lib/api'
 import { ago, dayDate, due, formatCount, relativeDay, shortDate, when } from '../lib/format'
+import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import {
   useAgents,
@@ -228,11 +229,11 @@ function ContextScreen() {
   const [sel, setSel] = useState<Sel | null>(null)
   const [creating, setCreating] = useState<ContextSection | null>(null)
   const [showArchived, setShowArchived] = useState(false)
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 820px)').matches)
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(PHONE).matches)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 820px)')
+    const mq = window.matchMedia(PHONE)
     const onChange = () => {
       setIsMobile(mq.matches)
       if (!mq.matches) setDrawerOpen(false)

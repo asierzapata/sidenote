@@ -1,0 +1,71 @@
+{/* Generated from web/src/styles/tokens.css by scripts/token-docs.mjs. Edit tokens.css, then run: node scripts/token-docs.mjs */}
+
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Tokens/Spacing" />
+
+# Spacing
+
+Spacing: a 4px grid. Padding, margin, gap and inset use these steps; 0, 1px and 2px are allowed as optical nudges. scripts/design-tokens.mjs --check enforces it.
+
+<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24, display: 'grid', gap: 8 }}>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-4</code>
+    <span style={{ width: 48 }}>4px</span>
+    <div style={{ width: 'var(--space-4)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-8</code>
+    <span style={{ width: 48 }}>8px</span>
+    <div style={{ width: 'var(--space-8)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-12</code>
+    <span style={{ width: 48 }}>12px</span>
+    <div style={{ width: 'var(--space-12)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-16</code>
+    <span style={{ width: 48 }}>16px</span>
+    <div style={{ width: 'var(--space-16)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-20</code>
+    <span style={{ width: 48 }}>20px</span>
+    <div style={{ width: 'var(--space-20)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-24</code>
+    <span style={{ width: 48 }}>24px</span>
+    <div style={{ width: 'var(--space-24)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-32</code>
+    <span style={{ width: 48 }}>32px</span>
+    <div style={{ width: 'var(--space-32)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-48</code>
+    <span style={{ width: 48 }}>48px</span>
+    <div style={{ width: 'var(--space-48)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-64</code>
+    <span style={{ width: 48 }}>64px</span>
+    <div style={{ width: 'var(--space-64)', height: 12, background: 'currentColor' }} />
+  </div>
+  <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+    <code style={{ width: 96 }}>--space-96</code>
+    <span style={{ width: 48 }}>96px</span>
+    <div style={{ width: 'var(--space-96)', height: 12, background: 'currentColor' }} />
+  </div>
+</div>
+
+## Layout constants
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--measure-prose` | `680px` | Reading scale: entry prose, margin notes and the Attention notes. The reader's text size setting overrides --prose-size/--prose-line. |
+| `--tabbar-clearance` | `calc(104px + env(safe-area-inset-bottom))` | Room under scrolling content for the phone's floating tab bar (≤ 820px). |
+| `--gutter-time` | `64px` | The tabular time/date gutter on every list screen (DESIGN.md). |
+| `--max-content-width` | `800px` |  |

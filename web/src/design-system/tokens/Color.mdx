@@ -1,0 +1,37 @@
+{/* Generated from web/src/styles/tokens.css by scripts/token-docs.mjs. Edit tokens.css, then run: node scripts/token-docs.mjs */}
+
+import { Meta, ColorPalette, ColorItem } from '@storybook/addon-docs/blocks'
+
+<Meta title="Tokens/Color" />
+
+# Color
+
+Sidenote is achromatic: ink on paper, with red kept for danger and urgency. Components use the role tokens below (`--color-*`); the `--l-*` (light) and `--d-*` (dark) palette only feeds them, and the theme switches between the two with `light-dark()`. Never write a raw color in a component.
+
+<ColorPalette>
+  <ColorItem title="--color-background" subtitle="--l-desk / --d-desk" colors={{ Light: "#f4f4f4", Dark: "#000000" }} />
+  <ColorItem title="--color-surface" subtitle="--l-sheet / --d-sheet" colors={{ Light: "#ffffff", Dark: "#080808" }} />
+  <ColorItem title="--color-surface-raised" subtitle="--l-inset / --d-inset" colors={{ Light: "#efefef", Dark: "#111111" }} />
+  <ColorItem title="--color-surface-active" subtitle="--l-active / --d-active" colors={{ Light: "#e5e5e5", Dark: "#1a1a1a" }} />
+  <ColorItem title="--color-surface-slip" subtitle="--l-slip / --d-slip" colors={{ Light: "#fafafa", Dark: "#0c0c0c" }} />
+  <ColorItem title="--color-chrome" subtitle="--l-chrome / --d-chrome" colors={{ Light: "rgba(255, 255, 255, 0.84)", Dark: "rgba(20, 20, 20, 0.84)" }} />
+  <ColorItem title="--color-hairline" subtitle="--l-hairline / --d-hairline" colors={{ Light: "rgba(0, 0, 0, 0.12)", Dark: "rgba(255, 255, 255, 0.14)" }} />
+  <ColorItem title="--color-hairline-strong" subtitle="--l-hairline-strong / --d-hairline-strong" colors={{ Light: "rgba(0, 0, 0, 0.26)", Dark: "rgba(255, 255, 255, 0.28)" }} />
+  <ColorItem title="--color-text" subtitle="--l-ink / --d-ink" colors={{ Light: "#000000", Dark: "#ffffff" }} />
+  <ColorItem title="--color-text-secondary" subtitle="--l-ink-secondary / --d-ink-secondary" colors={{ Light: "rgba(0, 0, 0, 0.62)", Dark: "rgba(255, 255, 255, 0.62)" }} />
+  <ColorItem title="--color-text-tertiary" subtitle="--l-ink-tertiary / --d-ink-tertiary" colors={{ Light: "rgba(0, 0, 0, 0.46)", Dark: "rgba(255, 255, 255, 0.46)" }} />
+  <ColorItem title="--color-accent" subtitle="--l-accent / --d-accent" colors={{ Light: "#000000", Dark: "#ffffff" }} />
+  <ColorItem title="--color-accent-muted" subtitle="--l-accent-muted / --d-accent-muted" colors={{ Light: "rgba(0, 0, 0, 0.08)", Dark: "rgba(255, 255, 255, 0.1)" }} />
+  <ColorItem title="--color-on-accent" subtitle="--l-on-accent / --d-on-accent" colors={{ Light: "#ffffff", Dark: "#000000" }} />
+  <ColorItem title="--color-danger" subtitle="--l-danger / --d-danger" colors={{ Light: "#c92a2a", Dark: "#ff5a52" }} />
+  <ColorItem title="--color-danger-muted" subtitle="--l-danger-muted / --d-danger-muted" colors={{ Light: "rgba(201, 42, 42, 0.08)", Dark: "rgba(255, 90, 82, 0.12)" }} />
+  <ColorItem title="--color-positive" subtitle="--l-positive / --d-positive" colors={{ Light: "#000000", Dark: "#ffffff" }} />
+  <ColorItem title="--color-needs" subtitle="--l-needs / --d-needs" colors={{ Light: "#000000", Dark: "#ffffff" }} />
+  <ColorItem title="--color-needs-mark" subtitle="--l-needs-mark / --d-needs-mark" colors={{ Light: "#000000", Dark: "#ffffff" }} />
+  <ColorItem title="--color-needs-muted" subtitle="--l-needs-muted / --d-needs-muted" colors={{ Light: "rgba(0, 0, 0, 0.05)", Dark: "rgba(255, 255, 255, 0.06)" }} />
+  <ColorItem title="--color-needs-line" subtitle="--l-needs-line / --d-needs-line" colors={{ Light: "rgba(0, 0, 0, 0.28)", Dark: "rgba(255, 255, 255, 0.32)" }} />
+  <ColorItem title="--color-urgent-line" subtitle="--l-urgent-line / --d-urgent-line" colors={{ Light: "rgba(201, 42, 42, 0.42)", Dark: "rgba(255, 90, 82, 0.46)" }} />
+  <ColorItem title="--color-scrim" subtitle="--l-scrim / --d-scrim" colors={{ Light: "rgba(0, 0, 0, 0.36)", Dark: "rgba(0, 0, 0, 0.72)" }} />
+  <ColorItem title="--color-due-bg" subtitle="--l-due-bg / --d-due-bg" colors={{ Light: "rgba(0, 0, 0, 0.07)", Dark: "rgba(255, 255, 255, 0.1)" }} />
+  <ColorItem title="--color-due-fg" subtitle="--l-due-fg / --d-due-fg" colors={{ Light: "rgba(0, 0, 0, 0.78)", Dark: "rgba(255, 255, 255, 0.82)" }} />
+</ColorPalette>
