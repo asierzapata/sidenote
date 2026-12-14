@@ -200,6 +200,7 @@ function SignedIn() {
                 <PopoverTrigger
                   className="lg-mast-tool"
                   data-on={label ? '' : undefined}
+                  aria-label={label ? `Label filter: #${label}` : 'Label filter: all labels'}
                   title={label ? `#${label}` : undefined}
                 >
                   <Hash size={13} />
@@ -255,7 +256,7 @@ function SignedIn() {
                       <span key={a.id} className="dot" style={{ background: a.color }} />
                     ))}
                   </span>
-                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span>Correspondents</span>}
+                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span className="lg-mast-tool-word">Correspondents</span>}
                 </PopoverTrigger>
                 <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
                   <PopoverTitle className="lg-mast-pop-title">
@@ -289,8 +290,8 @@ function SignedIn() {
 
             <Button className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
               <Search size={13} />
-              <span>Archive</span>
-              <kbd className="lg-kbd">⌘K</kbd>
+              <span className="lg-mast-tool-word">Archive</span>
+              <kbd className="lg-kbd lg-mast-tool-word">⌘K</kbd>
             </Button>
             <Button className="icon-btn" aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
               <Sliders size={15} />

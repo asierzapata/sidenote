@@ -228,6 +228,32 @@ body::before {
   background: var(--color-surface);
 }
 
+/* The full masthead needs about 1040px (wordmark and tabs 571px, tools 428px). Between
+ * that and the phone layout (iPad portrait, a narrow window) the tools drop their words
+ * and keep their icons, so they never squash into each other. An active label and a
+ * missed-run count still show: they are state, not a caption. */
+@media (max-width: 1040px) {
+  .lg-mast-tool-word,
+  .lg-mast-tool:not([data-on]) .lg-mast-tool-text {
+    display: none;
+  }
+
+  /* The active label is the only one that may give way, by truncating its name. */
+  .lg-mast-tool:not([data-on]) {
+    flex-shrink: 0;
+  }
+
+  .lg-mast-tool-text {
+    max-width: 72px;
+  }
+
+  .lg-mast-search {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
 .lg-mast-stack {
   display: inline-flex;
 }
