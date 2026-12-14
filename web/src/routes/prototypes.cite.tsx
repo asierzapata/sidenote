@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 
-import { Bubble } from '../prototypes/cite/Bubble'
-import { Clippings } from '../prototypes/cite/Clippings'
-import { Gutter } from '../prototypes/cite/Gutter'
+import { Ink } from '../prototypes/cite/Ink'
+import { Preview } from '../prototypes/cite/Preview'
+import { Tab } from '../prototypes/cite/Tab'
 import { Picker } from '../prototypes/Picker'
 import '../prototypes/cite/cite.css'
 
@@ -12,9 +12,9 @@ function CitePrototype() {
   return (
     <Picker
       variants={[
-        { name: 'Bubble', render: () => <Bubble /> },
-        { name: 'Gutter', render: () => <Gutter /> },
-        { name: 'Clippings', render: () => <Clippings /> },
+        { name: 'Ink', render: () => <Ink /> },
+        { name: 'Tab', render: () => <Tab /> },
+        { name: 'Preview', render: () => <Preview /> },
       ]}
     />
   )
