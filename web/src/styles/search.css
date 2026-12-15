@@ -38,32 +38,9 @@ body:has(.sr-root) {
 
 /* ---- Top Bar ----------------------------------------------------------------- */
 
-.sr-bar {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: var(--space-8) var(--space-20);
-  flex-wrap: nowrap;
-}
 
-.sr-bar-left {
-  gap: var(--space-8);
-  min-width: 0;
-  overflow: hidden;
-}
 
-.sr-bar-meta {
-  font: var(--type-data);
-  color: var(--color-text-tertiary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
-.sr-bar-right {
-  gap: var(--space-8);
-  flex-shrink: 0;
-}
 
 .sr-scope-mobile-wrap,
 .sr-manage-mobile {
@@ -627,42 +604,17 @@ body:has(.sr-root) {
 
 /* ---- Empty / Error States ---------------------------------------------------- */
 
-.sr-empty {
-  padding: var(--space-32) var(--space-24);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-8);
-  color: var(--color-text-secondary);
-}
-
-.sr-empty-title {
-  margin: 0;
-  font: var(--type-callout);
-  font-style: italic;
-  font-family: var(--font-serif);
-  color: var(--color-text-secondary);
-}
-
 /* The toolbar's Reset chip is in view on desktop; on phones it can sit past the edge of the
    scrolling filter strip, so the empty state keeps its own. */
 @media (min-width: 821px) {
-  .sr-empty .sr-reset-btn {
+  .empty-state .sr-reset-btn {
     display: none;
   }
 }
 
 /* No rows: the column header has nothing to label. */
-.sr-table-wrap:has(> .sr-empty) .sr-head {
+.sr-table-wrap:has(> .empty-state) .sr-head {
   display: none;
-}
-
-.sr-empty-sub {
-  margin: 0;
-  font-size: var(--type-footnote-size);
-  color: var(--color-text-tertiary);
-  max-width: 340px;
 }
 
 /* ---- Tablet / Narrow Desktop (≤ 1040px) -------------------------------------- */
@@ -705,9 +657,6 @@ body:has(.sr-root) {
     overflow: visible;
   }
 
-  .sr-bar {
-    padding: var(--space-12) var(--space-16);
-  }
 
   .sr-scope-desktop,
   .sr-tokens-right {

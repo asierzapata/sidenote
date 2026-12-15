@@ -19,6 +19,7 @@ import { PHONE } from '../lib/breakpoints'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 type Props = {
   open: boolean
@@ -283,7 +284,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
             <CommandList className="cp-list">
               {entries.length > 0 && (
                 <CommandGroup>
-                  <CommandGroupLabel className="cp-group-label">
+                  <CommandGroupLabel className="cp-group-label" render={<Eyebrow render={<div />} />}>
                     {debounced ? 'Matching entries' : 'Recent entries'}
                   </CommandGroupLabel>
                   {entries.map((entry) => (
@@ -300,7 +301,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
 
               {actions.length > 0 && (
                 <CommandGroup>
-                  <CommandGroupLabel className="cp-group-label">Go to</CommandGroupLabel>
+                  <CommandGroupLabel className="cp-group-label" render={<Eyebrow render={<div />} />}>Go to</CommandGroupLabel>
                   {actions.map((action) => (
                     <CommandItem key={action.id} value={action.id} label={action.title} className="cp-row">
                       <CommandItemIcon className="cp-row-icon">{action.icon}</CommandItemIcon>
@@ -315,7 +316,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
 
               {labels.length > 0 && (
                 <CommandGroup>
-                  <CommandGroupLabel className="cp-group-label">Labels</CommandGroupLabel>
+                  <CommandGroupLabel className="cp-group-label" render={<Eyebrow render={<div />} />}>Labels</CommandGroupLabel>
                   {labels.map((label) => (
                     <CommandItem key={label.id} value={`label:${label.name}`} label={`#${label.name}`} className="cp-row">
                       <CommandItemIcon className="cp-row-icon">
@@ -332,7 +333,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
 
               {agents.length > 0 && (
                 <CommandGroup>
-                  <CommandGroupLabel className="cp-group-label">Correspondents</CommandGroupLabel>
+                  <CommandGroupLabel className="cp-group-label" render={<Eyebrow render={<div />} />}>Correspondents</CommandGroupLabel>
                   {agents.map((agent) => (
                     <CommandItem key={agent.id} value={`agent:${agent.name}`} label={agent.name} className="cp-row">
                       <span className="cp-dot" style={{ background: agent.color }} aria-hidden="true" />
@@ -406,10 +407,10 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
       const tag = statusTag(entry)
       return (
         <div className="cp-pane">
-          <div className="cp-eyebrow">
+          <Eyebrow render={<div />} className="cp-eyebrow">
             <span data-tone={tag.tone}>{tag.label}</span>
             <span>{when(entry.surfaced_at)}</span>
-          </div>
+          </Eyebrow>
           <h3 className="cp-heading">{entry.title}</h3>
           <div className="cp-byline">
             <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
@@ -428,12 +429,12 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
     case 'label':
       return (
         <div className="cp-pane">
-          <div className="cp-eyebrow">
+          <Eyebrow render={<div />} className="cp-eyebrow">
             <span>Label</span>
             <span>
               {preview.label.count} {preview.label.count === 1 ? 'entry' : 'entries'}
             </span>
-          </div>
+          </Eyebrow>
           <h3 className="cp-heading">#{preview.label.name}</h3>
           {preview.entries.length > 0 ? (
             <MiniList entries={preview.entries} />
@@ -446,10 +447,10 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
     case 'agent':
       return (
         <div className="cp-pane">
-          <div className="cp-eyebrow">
+          <Eyebrow render={<div />} className="cp-eyebrow">
             <span>Correspondent</span>
             <span data-tone={preview.agent.quiet ? 'asking' : undefined}>{preview.agent.quiet ? 'Missed' : 'Active'}</span>
-          </div>
+          </Eyebrow>
           <div className="cp-agent-head">
             <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
             <h3 className="cp-heading">{preview.agent.name}</h3>
@@ -462,10 +463,10 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
     case 'action':
       return (
         <div className="cp-pane">
-          <div className="cp-eyebrow">
+          <Eyebrow render={<div />} className="cp-eyebrow">
             <span>Command</span>
             <span>{preview.action.destination}</span>
-          </div>
+          </Eyebrow>
           <h3 className="cp-heading">{preview.action.title}</h3>
           <p className="cp-excerpt">{preview.action.description}</p>
           <PaneFoot left={preview.action.shortcut ? `Shortcut ${preview.action.shortcut}` : ''} right="Run" />
@@ -474,10 +475,10 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
     case 'search':
       return (
         <div className="cp-pane">
-          <div className="cp-eyebrow">
+          <Eyebrow render={<div />} className="cp-eyebrow">
             <span>Full archive</span>
             <span>/search</span>
-          </div>
+          </Eyebrow>
           <h3 className="cp-heading">“{preview.query}”</h3>
           <p className="cp-excerpt">
             Open the archive with this query to filter by kind, label, or correspondent and act on tasks inline.

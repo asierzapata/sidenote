@@ -53,6 +53,9 @@ import {
   useLabels,
   useVerdict,
 } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
 
 export const Route = createFileRoute('/context')({ component: ContextScreen })
 
@@ -397,7 +400,7 @@ function ContextScreen() {
     />
   ) : (
     <div className="ag-pane-empty">
-      <span className="ag-eyebrow">Context</span>
+      <Eyebrow>Context</Eyebrow>
       <p className="ag-pane-lede">
         Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
         to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
@@ -425,12 +428,12 @@ function ContextScreen() {
 
   return (
     <main className="ag-root cx-root">
-      <header className="lg-bar ag-bar">
-        <div className="lg-bar-left ag-bar-left">
-          <h1 className="lg-title">Context</h1>
-          <span className="ag-bar-meta">{meta.join(' · ')}</span>
-        </div>
-        <div className="lg-bar-right ag-bar-actions">
+      <PageHeader className="ag-bar">
+        <PageHeaderLeading>
+          <PageHeaderTitle>Context</PageHeaderTitle>
+          <PageHeaderMeta>{meta.join(' · ')}</PageHeaderMeta>
+        </PageHeaderLeading>
+        <PageHeaderActions>
           {view === 'sheet' && (
             <SegmentedControl
               aria-label="Show"
@@ -465,8 +468,8 @@ function ContextScreen() {
             <Plus size={13} />
             <span>New</span>
           </Button>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <div className="lg-mobile-switch-wrap">
         <BaseSegmentedControl aria-label="View" className="lg-mobile-switch" value={view} onValueChange={pickView}>
@@ -491,9 +494,9 @@ function ContextScreen() {
               return (
                 <section key={s.id} className="cx-section" aria-labelledby={`cx-${s.id}`}>
                   <header className="cx-sec-head">
-                    <h2 id={`cx-${s.id}`} className="cx-sec-title">
+                    <Eyebrow render={<h2 />} tone="primary" id={`cx-${s.id}`} className="cx-sec-title">
                       {s.title}
-                    </h2>
+                    </Eyebrow>
                     <span className="cx-sec-hint">{s.hint}</span>
                     <Button variant="quiet" className="cx-sec-add" aria-label={`Add to ${s.title}`} onClick={() => openCreate(s.id)}>
                       <Plus size={12} />
@@ -505,7 +508,7 @@ function ContextScreen() {
                       <span className="cx-blank-eg">e.g.</span> {s.example}
                     </BaseButton>
                   ) : (
-                    <ul className="ag-rows">
+                    <List>
                       {items.map((item) => (
                         <Row
                           key={`i${item.id}`}
@@ -522,7 +525,7 @@ function ContextScreen() {
                           onSelect={() => select({ kind: 'obs', id: o.id })}
                         />
                       ))}
-                    </ul>
+                    </List>
                   )}
                 </section>
               )
@@ -531,14 +534,14 @@ function ContextScreen() {
             {(archived.length > 0 || retired.length > 0) && show !== 'noticed' && (
               <section className="cx-section cx-archived" aria-label="Archived">
                 <header className="cx-sec-head">
-                  <h2 className="cx-sec-title">Archived</h2>
+                  <Eyebrow render={<h2 />} tone="primary" className="cx-sec-title">Archived</Eyebrow>
                   <span className="cx-sec-hint">Done, dismissed or adopted. Agents don’t read these as context</span>
                   <Button variant="quiet" className="cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
                     {showArchived ? 'Hide' : `Show ${formatCount(archived.length + retired.length)}`}
                   </Button>
                 </header>
                 {showArchived && (
-                  <ul className="ag-rows">
+                  <List>
                     {archived.map((item) => (
                       <Row
                         key={`i${item.id}`}
@@ -555,7 +558,7 @@ function ContextScreen() {
                         onSelect={() => select({ kind: 'obs', id: o.id })}
                       />
                     ))}
-                  </ul>
+                  </List>
                 )}
               </section>
             )}
@@ -623,10 +626,10 @@ function ObservationRow({
   const g = observationGutter(o)
   const sub = o.verdict === 'corrected' && o.verdict_note ? `You: ${o.verdict_note}` : excerpt(o.body)
   return (
-    <li className="ag-row-wrap">
-      <BaseButton
-        className="ag-row cx-row cx-obs-row"
-        data-selected={selected || undefined}
+    <ListItem>
+      <ListRow
+        className="cx-row cx-obs-row"
+        selected={selected || undefined}
         data-verdict={o.verdict ?? 'open'}
         data-dim={o.faded || o.verdict === 'dismissed' || o.verdict === 'adopted' ? '' : undefined}
         onClick={onSelect}
@@ -634,25 +637,25 @@ function ObservationRow({
         <span className="ag-gutter-time cx-gutter" data-tone={g.tone}>
           {g.text}
         </span>
-        <span className="ag-row-body">
-          <span className="ag-row-top">
+        <ListRowBody>
+          <ListRowTop>
             <span className="cx-row-title cx-obs-title" dir="auto">
               {o.title}
             </span>
             <span className="ag-inline-seen cx-inline-gutter" data-tone={g.tone}>
               {g.text}
             </span>
-          </span>
-          <span className="ag-row-sub cx-row-sub">
+          </ListRowTop>
+          <ListRowDescription className="cx-row-sub">
             <span className="cx-agent">
               <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
               {o.agent.name} noticed
             </span>
             {sub && <span className="cx-row-excerpt">{sub}</span>}
-          </span>
-        </span>
-      </BaseButton>
-    </li>
+          </ListRowDescription>
+        </ListRowBody>
+      </ListRow>
+    </ListItem>
   )
 }
 
@@ -682,7 +685,7 @@ function ObservationInspector({
   return (
     <div className="ag-pane-section">
       <div className="cx-pane-meta">
-        <span className="ag-eyebrow">Noticed · {spec(o.section).title}</span>
+        <Eyebrow>Noticed · {spec(o.section).title}</Eyebrow>
         <span className="cx-pane-when">
           seen {o.seen_count}× · last {ago(o.last_seen_at)}
         </span>
@@ -703,7 +706,7 @@ function ObservationInspector({
 
       {about && (
         <BaseButton className="cx-about" onClick={() => onSelectItem(about.id)}>
-          <span className="ag-eyebrow">About your line</span>
+          <Eyebrow>About your line</Eyebrow>
           <span className="cx-about-title" dir="auto">
             {about.title}
           </span>
@@ -780,7 +783,7 @@ function ObservationInspector({
         </form>
       ) : (
         <div className="cx-verdict">
-          <span className="ag-eyebrow">Is this right?</span>
+          <Eyebrow>Is this right?</Eyebrow>
           <div className="cx-actions">
             <Button
               variant="primary" size="sm"
@@ -822,27 +825,27 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
   ].filter(Boolean)
   const flagged = item.stale && !item.lapsed && !item.archived_at
   return (
-    <li className="ag-row-wrap">
-      <BaseButton
-        className="ag-row cx-row"
-        data-selected={selected || undefined}
+    <ListItem>
+      <ListRow
+        className="cx-row"
+        selected={selected || undefined}
         data-dim={item.lapsed || item.archived_at ? '' : undefined}
         onClick={onSelect}
       >
         <span className="ag-gutter-time cx-gutter" data-tone={g.tone}>
           {g.text}
         </span>
-        <span className="ag-row-body">
-          <span className="ag-row-top">
+        <ListRowBody>
+          <ListRowTop>
             <span className="cx-row-title" dir="auto">
               {item.title}
             </span>
             <span className="ag-inline-seen cx-inline-gutter" data-tone={g.tone}>
               {g.text}
             </span>
-          </span>
+          </ListRowTop>
           {(sub.length > 0 || item.agent || flagged) && (
-            <span className="ag-row-sub cx-row-sub">
+            <ListRowDescription className="cx-row-sub">
               {flagged && <span className="cx-stale">Stale</span>}
               {item.agent && (
                 <span className="cx-agent">
@@ -851,11 +854,11 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
                 </span>
               )}
               {sub.length > 0 && <span className="cx-row-excerpt">{sub.join(' · ')}</span>}
-            </span>
+            </ListRowDescription>
           )}
-        </span>
-      </BaseButton>
-    </li>
+        </ListRowBody>
+      </ListRow>
+    </ListItem>
   )
 }
 
@@ -886,7 +889,7 @@ function ItemInspector({
   return (
     <div className="ag-pane-section">
       <div className="cx-pane-meta">
-        <span className="ag-eyebrow">{s.title}</span>
+        <Eyebrow>{s.title}</Eyebrow>
         <span className="cx-pane-when">
           {item.archived_at ? `Archived ${ago(item.archived_at)}` : `Changed ${ago(item.updated_at)}`}
         </span>
@@ -954,7 +957,7 @@ function ItemInspector({
         <>
           <Separator className="lg-sep" />
           <section className="cx-history" aria-label="What agents noticed about this">
-            <span className="ag-eyebrow">What agents noticed about this</span>
+            <Eyebrow>What agents noticed about this</Eyebrow>
             <ul className="cx-noticed-list">
               {noticed.map((o) => (
                 <li key={o.id}>
@@ -997,7 +1000,7 @@ function History({ item, onRestore, busy }: { item: ContextItem; onRestore: (id:
   if (revisions.length === 0) return null
   return (
     <section className="cx-history" aria-label="History">
-      <span className="ag-eyebrow">History</span>
+      <Eyebrow>History</Eyebrow>
       <ol className="cx-history-list">
         {shown.map((r) => {
           const restorable =
@@ -1093,7 +1096,7 @@ function ItemForm({
       {mode === 'create' && (
         <div className="ag-pane-head">
           <div className="ag-pane-heading">
-            <span className="ag-eyebrow">New line</span>
+            <Eyebrow>New line</Eyebrow>
             <h2 className="ag-pane-title">{s.title}</h2>
           </div>
           {onCancel && (
@@ -1255,7 +1258,7 @@ function AgentsPreview({ agents }: { agents: Agent[] }) {
   return (
     <div className="cx-preview">
       <div className="cx-preview-bar">
-        <span className="ag-eyebrow">Reading as</span>
+        <Eyebrow>Reading as</Eyebrow>
         <div className="cx-preview-picker">
           <Picker
             items={items}

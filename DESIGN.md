@@ -22,6 +22,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 
 - **Anything that doesn't know what Sidenote does lives in `web/src/design-system/`: primitives (one job, like Button) and patterns (shapes that repeat, like a list row). It imports only itself, React, ui-sdk and Storybook. Its styles sit in the `design-system` cascade layer, so a page stylesheet adjusts a component without fighting specificity. Use the design-system component instead of a page class (`<Button variant="quiet" size="sm">`, not `.pill.pill-quiet`); a ui-sdk part that should look like one takes `render={<Button … />}`.**
   Why: the same button, segmented control and eyebrow were restyled page by page under different prefixes. Keeping the domain out makes the system something a new app could take whole. Check: `node scripts/design-tokens.mjs --check` (imports).
+  Today it holds primitives `Button`, `SegmentedControl` and `Eyebrow`, and patterns `PageHeader` (one per page, with `PageHeaderLeading`, `PageHeaderTitle`, `PageHeaderMeta`, `PageHeaderActions`), `ListRow` (selectable rows in a `List`) and `EmptyState` (what an empty pane says). Browse them in Storybook under Design System. A component used as the `render` of a ui-sdk part keeps that part's element: `<PopoverTitle render={<Eyebrow render={<h2 />} />}>`.
   <!-- 2026-12-14: "The key is adding to the design system everything that does not know what the app does." -->
 
 ## Surfaces

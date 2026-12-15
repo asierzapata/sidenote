@@ -29,6 +29,8 @@ import {
 import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useDay, useEntryAction, useMonth } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -71,11 +73,11 @@ function DayScreen() {
 
   return (
     <main className="lg-home dy">
-      <header className="lg-bar">
-        <div className="lg-bar-left">
+      <PageHeader>
+        <PageHeaderLeading>
           <div className="dy-heading">
-            <span className="dy-eyebrow">{date < today ? 'What happened' : date > today ? 'What’s ahead' : 'Today so far'}</span>
-            <h1 className="lg-title">{longDate(date)}</h1>
+            <Eyebrow>{date < today ? 'What happened' : date > today ? 'What’s ahead' : 'Today so far'}</Eyebrow>
+            <PageHeaderTitle>{longDate(date)}</PageHeaderTitle>
           </div>
           {label && (
             <BaseButton
@@ -87,8 +89,8 @@ function DayScreen() {
               <span aria-hidden="true">×</span>
             </BaseButton>
           )}
-        </div>
-        <div className="lg-bar-right">
+        </PageHeaderLeading>
+        <PageHeaderActions>
           <span className="lg-keys-hint" aria-hidden="true">
             <kbd>←</kbd>
             <kbd>→</kbd> day · <kbd>T</kbd> today
@@ -97,8 +99,8 @@ function DayScreen() {
             <Button variant="quiet" iconOnly aria-label="Previous day" onClick={() => go(addDays(date, -1))}>‹</Button>
             <Button variant="quiet" iconOnly aria-label="Next day" onClick={() => go(addDays(date, 1))}>›</Button>
           </div>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <MobileLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
 
@@ -239,7 +241,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
       {day.due.length > 0 && (
         <section className="lg-side-block" aria-labelledby="due-title">
           <div className="lg-side-head">
-            <h2 id="due-title" className="lg-side-title">{past ? 'Was due' : 'Due'}</h2>
+            <Eyebrow render={<h2 />} tone="secondary" id="due-title">{past ? 'Was due' : 'Due'}</Eyebrow>
             {open > 0 && <span className="lg-side-sub">{open} open</span>}
           </div>
           <DueList tasks={day.due} />
@@ -249,7 +251,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
       {day.returning.length > 0 && (
         <section className="lg-side-block" aria-labelledby="back-title">
           <div className="lg-side-head">
-            <h2 id="back-title" className="lg-side-title">Coming back</h2>
+            <Eyebrow render={<h2 />} tone="secondary" id="back-title">Coming back</Eyebrow>
           </div>
           <ul className="lg-up-list">
             {day.returning.map((r) => (
@@ -270,7 +272,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
       ) : (
         <section className="dy-happened" aria-labelledby="happened-title">
           <div className="lg-side-head">
-            <h2 id="happened-title" className="lg-side-title">Happened</h2>
+            <Eyebrow render={<h2 />} tone="secondary" id="happened-title">Happened</Eyebrow>
             {day.happened.length > 0 && <span className="lg-side-sub">{day.happened.length}</span>}
           </div>
           {day.happened.length === 0 ? (

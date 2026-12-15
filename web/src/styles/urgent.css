@@ -52,10 +52,6 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-12);
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 

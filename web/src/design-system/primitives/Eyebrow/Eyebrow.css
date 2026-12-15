@@ -1,0 +1,18 @@
+@layer design-system {
+  .eyebrow {
+    margin: 0;
+    font: var(--type-label);
+    letter-spacing: var(--type-label-tracking);
+    text-transform: uppercase;
+    text-wrap: balance;
+    color: var(--color-text-tertiary);
+  }
+
+  .eyebrow[data-tone='secondary'] {
+    color: var(--color-text-secondary);
+  }
+
+  .eyebrow[data-tone='primary'] {
+    color: var(--color-text);
+  }
+}

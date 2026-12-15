@@ -41,6 +41,8 @@ import {
   when,
 } from '../lib/format'
 import { useCapture, useContextItems, useHome } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -182,12 +184,12 @@ function HomeScreen() {
 
   return (
     <main className="lg-home" data-mobile-view={mobileView}>
-      <header className="lg-bar">
-        <div className="lg-bar-left">
-          <h1 className="lg-title">
+      <PageHeader>
+        <PageHeaderLeading>
+          <PageHeaderTitle>
             <span className="lg-title-long">{longDate(home.date)}</span>
             <span className="lg-title-short">{shortDate(home.date)}</span>
-          </h1>
+          </PageHeaderTitle>
           {label && (
             <BaseButton
               className="lg-active-filter"
@@ -199,8 +201,8 @@ function HomeScreen() {
               <span aria-hidden="true">×</span>
             </BaseButton>
           )}
-        </div>
-        <div className="lg-bar-right">
+        </PageHeaderLeading>
+        <PageHeaderActions>
           {feed.length > 0 && (
             <span className="lg-keys-hint" aria-hidden="true">
               <kbd>J</kbd>
@@ -228,8 +230,8 @@ function HomeScreen() {
           <Button iconOnly className="lg-phone-tool" aria-label="Preferences" onClick={shell.openPrefs}>
             <Sliders size={16} />
           </Button>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <MobileLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
 
@@ -291,9 +293,9 @@ function HomeScreen() {
           <Separator className="lg-sep" />
           <section className="lg-side-block" aria-labelledby="tasks-title">
             <div className="lg-side-head">
-              <h2 id="tasks-title" className="lg-side-title">
+              <Eyebrow render={<h2 />} tone="secondary" id="tasks-title">
                 Your tasks
-              </h2>
+              </Eyebrow>
               <span className="lg-side-sub">{formatCount(openTasks.length)} open</span>
             </div>
             <QuickTask label={label} />
@@ -319,9 +321,9 @@ function HomeScreen() {
               <Separator className="lg-sep" />
               <section className="lg-side-block" aria-labelledby="upcoming-title">
                 <div className="lg-side-head">
-                  <h2 id="upcoming-title" className="lg-side-title">
+                  <Eyebrow render={<h2 />} tone="secondary" id="upcoming-title">
                     Coming up
-                  </h2>
+                  </Eyebrow>
                 </div>
                 <ul className="lg-up-list">
                   {upcoming.map((e) => {
@@ -362,9 +364,9 @@ function NowBlock({ label }: { label?: string }) {
     return (
       <section className="lg-side-block" aria-labelledby="now-title" aria-busy="true">
         <div className="lg-side-head">
-          <h2 id="now-title" className="lg-side-title">
+          <Eyebrow render={<h2 />} tone="secondary" id="now-title">
             Now
-          </h2>
+          </Eyebrow>
         </div>
       </section>
     )
@@ -373,9 +375,9 @@ function NowBlock({ label }: { label?: string }) {
   return (
     <section className="lg-side-block" aria-labelledby="now-title">
       <div className="lg-side-head">
-        <h2 id="now-title" className="lg-side-title">
+        <Eyebrow render={<h2 />} tone="secondary" id="now-title">
           Now
-        </h2>
+        </Eyebrow>
         <Link to="/context" className="lg-side-sub lg-side-link">
           Context
         </Link>

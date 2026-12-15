@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { clock, dur, median, type Day, type Visit } from '../../lib/activity'
+import { Eyebrow } from '../../design-system/primitives/Eyebrow/Eyebrow'
 
 // The day read back as a few short paragraphs. Every sentence is computed from the
 // derivation, never written by an agent, and carries the moments it talks about, so the
@@ -262,7 +263,7 @@ export function Prose({
     <>
       {paras.map((p) => (
         <section key={p.heading} className="px-section">
-          <h2 className="px-h">{p.heading}</h2>
+          <Eyebrow render={<h2 />} className="px-h">{p.heading}</Eyebrow>
           <p className="px-p">
             {p.lines.map((l) => (
               <span

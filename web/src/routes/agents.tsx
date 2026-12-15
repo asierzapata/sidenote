@@ -43,6 +43,10 @@ import { ago, formatCount, when } from '../lib/format'
 import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, useScorecard, type NewToken } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
+import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
 
 type Lives = 'machine' | 'chat'
 
@@ -251,7 +255,7 @@ function AgentsScreen() {
     <div className="ag-pane-section">
       <div className="ag-pane-head">
         <div className="ag-pane-heading">
-          <span className="ag-eyebrow">New correspondent</span>
+          <Eyebrow>New correspondent</Eyebrow>
           <h2 className="ag-pane-title">Create agent</h2>
         </div>
         {agents.length > 0 && (
@@ -326,16 +330,16 @@ function AgentsScreen() {
 
   return (
     <main className="ag-root">
-      <header className="lg-bar ag-bar">
-        <div className="lg-bar-left ag-bar-left">
-          <h1 className="lg-title">Agents</h1>
-          <span className="ag-bar-meta">
+      <PageHeader className="ag-bar">
+        <PageHeaderLeading>
+          <PageHeaderTitle>Agents</PageHeaderTitle>
+          <PageHeaderMeta>
             {formatCount(agents.length)} total
             {quietCount > 0 ? ` · ${formatCount(quietCount)} quiet` : ''}
-          </span>
-        </div>
+          </PageHeaderMeta>
+        </PageHeaderLeading>
 
-        <div className="lg-bar-right ag-bar-actions">
+        <PageHeaderActions>
           <SegmentedControl
             aria-label="Filter agents"
             className="ag-desktop-filter"
@@ -356,8 +360,8 @@ function AgentsScreen() {
             <Plus size={13} />
             <span>New agent</span>
           </Button>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <div className="lg-mobile-switch-wrap">
         <BaseSegmentedControl
@@ -381,28 +385,29 @@ function AgentsScreen() {
       <div className="ag-split">
         <section className="ag-list-pane" aria-label="Correspondents">
           {visible.length === 0 ? (
-            <div className="ag-empty">
-              <p>
-                {filter === 'quiet'
-                  ? 'Every scheduled agent is checking in on time.'
-                  : 'No agents yet. An agent lives in a machine, with its own token, or in a chat app like Gemini. Everything it writes carries its name.'}
-              </p>
-              {filter === 'all' && isMobile && (
-                <Button variant="primary" size="sm" onClick={() => openCreate()}>
-                  <Plus size={13} />
-                  <span>New agent</span>
-                </Button>
-              )}
-            </div>
+            <EmptyState
+              action={
+                filter === 'all' &&
+                isMobile && (
+                  <Button variant="primary" size="sm" onClick={() => openCreate()}>
+                    <Plus size={13} />
+                    <span>New agent</span>
+                  </Button>
+                )
+              }
+            >
+              {filter === 'quiet'
+                ? 'Every scheduled agent is checking in on time.'
+                : 'No agents yet. An agent lives in a machine, with its own token, or in a chat app like Gemini. Everything it writes carries its name.'}
+            </EmptyState>
           ) : (
-            <ul className="ag-rows">
+            <List>
               {visible.map((a) => {
                 const isSelected = !creating && selected?.id === a.id
                 return (
-                  <li key={a.id} className="ag-row-wrap">
-                    <BaseButton
-                      className="ag-row"
-                      data-selected={isSelected || undefined}
+                  <ListItem key={a.id}>
+                    <ListRow
+                      selected={isSelected || undefined}
                       data-quiet={a.quiet || undefined}
                       onClick={() => {
                         setCreating(false)
@@ -414,27 +419,27 @@ function AgentsScreen() {
                       <span className="ag-gutter-time" data-quiet={a.quiet || undefined}>
                         {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
                       </span>
-                      <span className="ag-row-body">
-                        <span className="ag-row-top">
+                      <ListRowBody>
+                        <ListRowTop>
                           <span className="dot" style={{ background: a.color }} aria-hidden="true" />
-                          <span className="ag-row-name" title={a.name} dir="auto">
+                          <ListRowTitle title={a.name} dir="auto">
                             {a.name}
-                          </span>
+                          </ListRowTitle>
                           {a.quiet && <span className="ag-status-tag" data-quiet>Missed run</span>}
                           <span className="ag-inline-seen" data-quiet={a.quiet || undefined}>
                             {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
                           </span>
-                        </span>
-                        <span className="ag-row-sub">
+                        </ListRowTop>
+                        <ListRowDescription>
                           {a.connected_app ?? cadenceLabel(a.expected_interval_minutes)} ·{' '}
                           {a.last_seen_at ? `last seen ${ago(a.last_seen_at)}` : 'never checked in'}
-                        </span>
-                      </span>
-                    </BaseButton>
-                  </li>
+                        </ListRowDescription>
+                      </ListRowBody>
+                    </ListRow>
+                  </ListItem>
                 )
               })}
-            </ul>
+            </List>
           )}
         </section>
 
@@ -615,7 +620,7 @@ function AgentInspector({
       <Separator className="lg-sep" />
 
       <div className="ag-danger-zone">
-        <span className="ag-eyebrow">Credentials</span>
+        <Eyebrow>Credentials</Eyebrow>
         <div className="ag-cred-actions">
           {!agent.connected_app && (
             <Button size="sm" onClick={onAskRotate}>
@@ -643,9 +648,9 @@ function AgentScorecard({ agentId }: { agentId: number }) {
     <>
       <Separator className="lg-sep" />
       <section className="ag-score" aria-labelledby={`score-${agentId}`} aria-busy={!card || undefined}>
-        <h3 id={`score-${agentId}`} className="ag-eyebrow">
+        <Eyebrow render={<h3 />} id={`score-${agentId}`}>
           Last 30 days
-        </h3>
+        </Eyebrow>
         {card && card.filed === 0 && card.edits === 0 ? (
           <p className="ag-score-empty">Nothing filed or edited.</p>
         ) : (
@@ -861,7 +866,7 @@ function TokenRevealBlock({
   return (
     <section className="ag-token-strip" aria-live="polite">
       <div className="ag-token-head">
-        <span className="ag-eyebrow">One-time token · {name}</span>
+        <Eyebrow>One-time token · {name}</Eyebrow>
         <Button variant="quiet" onClick={onDone}>
           Done
         </Button>

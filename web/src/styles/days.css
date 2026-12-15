@@ -8,13 +8,6 @@
   min-width: 0;
 }
 
-.dy-eyebrow {
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
-}
-
 .dy-step {
   display: flex;
   align-items: center;
@@ -365,10 +358,6 @@
 /* ---- Phone: the month folds to a week -------------------------------------------- */
 
 @media (max-width: 820px) {
-  .dy .lg-bar {
-    border-bottom: 0;
-  }
-
   .dy-cal-col {
     border-top: 1px solid var(--color-hairline);
   }

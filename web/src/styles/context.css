@@ -21,12 +21,7 @@
 }
 
 .cx-sec-title {
-  margin: 0;
   flex-shrink: 0;
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text);
 }
 
 .cx-sec-hint {
@@ -79,10 +74,6 @@
 }
 
 /* ---- Rows -------------------------------------------------------------------- */
-
-.cx-row {
-  grid-template-columns: var(--gutter-time) minmax(0, 1fr);
-}
 
 .cx-row[data-dim] .cx-row-title,
 .cx-row[data-dim] .cx-row-sub {
@@ -478,7 +469,7 @@
 }
 
 /* The drawer's title already names the section. */
-.ag-mobile-drawer .cx-pane-meta .ag-eyebrow {
+.ag-mobile-drawer .cx-pane-meta .eyebrow {
   display: none;
 }
 
@@ -497,11 +488,7 @@
     padding: var(--space-12) var(--space-16);
   }
 
-  .cx-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cx-row .ag-row-top {
+  .cx-row .list-row-top {
     align-items: flex-start;
   }
 

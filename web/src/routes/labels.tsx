@@ -3,7 +3,6 @@
 // opens in a bottom Drawer when a row is tapped.
 
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import {
   Drawer,
@@ -33,6 +32,9 @@ import { formatCount } from '../lib/format'
 import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useLabelAction, useLabels } from '../lib/queries'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
+import { PageHeader, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { List, ListItem, ListRow, ListRowBody, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
@@ -100,46 +102,44 @@ function LabelsScreen() {
 
   return (
     <main className="ag-root">
-      <header className="lg-bar ag-bar">
-        <div className="lg-bar-left ag-bar-left">
-          <h1 className="lg-title">Labels</h1>
-          <span className="ag-bar-meta lb-bar-meta">
+      <PageHeader className="ag-bar">
+        <PageHeaderLeading>
+          <PageHeaderTitle>Labels</PageHeaderTitle>
+          <PageHeaderMeta className="lb-bar-meta">
             {formatCount(labels.length)} {labels.length === 1 ? 'label' : 'labels'}
-          </span>
-        </div>
-      </header>
+          </PageHeaderMeta>
+        </PageHeaderLeading>
+      </PageHeader>
 
       <div className="ag-split">
         <section className="ag-list-pane" aria-label="Labels">
           {labels.length === 0 ? (
-            <div className="ag-empty">
-              <p>No labels yet. Labels appear here once an entry carries one.</p>
-            </div>
+            <EmptyState>No labels yet. Labels appear here once an entry carries one.</EmptyState>
           ) : (
-            <ul className="ag-rows">
+            <List>
               {labels.map((l) => (
-                <li key={l.id} className="ag-row-wrap">
-                  <BaseButton
-                    className="ag-row lb-row"
-                    data-selected={((!isMobile || drawerOpen) && selected?.id === l.id) || undefined}
+                <ListItem key={l.id}>
+                  <ListRow
+                    className="lb-row"
+                    selected={((!isMobile || drawerOpen) && selected?.id === l.id) || undefined}
                     onClick={() => {
                       setSelectedId(l.id)
                       if (isMobile) setDrawerOpen(true)
                     }}
                   >
                     <span className="ag-gutter-time lb-gutter">{formatCount(l.count)}</span>
-                    <span className="ag-row-body">
-                      <span className="ag-row-top">
-                        <span className="ag-row-name" title={`#${l.name}`} dir="auto">
+                    <ListRowBody>
+                      <ListRowTop>
+                        <ListRowTitle title={`#${l.name}`} dir="auto">
                           #{l.name}
-                        </span>
+                        </ListRowTitle>
                         <span className="ag-inline-seen lb-inline-count">{formatCount(l.count)}</span>
-                      </span>
-                    </span>
-                  </BaseButton>
-                </li>
+                      </ListRowTop>
+                    </ListRowBody>
+                  </ListRow>
+                </ListItem>
               ))}
-            </ul>
+            </List>
           )}
         </section>
 

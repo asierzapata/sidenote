@@ -121,10 +121,6 @@
 
 .cp-group-label {
   padding: var(--space-8) var(--space-16) var(--space-4);
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
 }
 
 .cp-row {
@@ -217,7 +213,6 @@
   line-height: 1;
 }
 
-
 /* ---- Preview ------------------------------------------------------------- */
 
 .cp-preview {
@@ -246,10 +241,6 @@
   gap: var(--space-12);
   padding-bottom: var(--space-12);
   border-bottom: 1px solid var(--color-hairline);
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
 }
 
 .cp-eyebrow [data-tone='urgent'] {

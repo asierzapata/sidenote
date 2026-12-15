@@ -1,0 +1,82 @@
+@layer design-system {
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .list-item {
+    border-bottom: 1px solid var(--color-hairline);
+  }
+
+  .list-row {
+    display: grid;
+    grid-template-columns: var(--gutter-time) minmax(0, 1fr);
+    align-items: start;
+    justify-content: flex-start;
+    gap: var(--space-12);
+    width: 100%;
+    height: auto;
+    padding: var(--space-12) var(--space-20);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    white-space: normal;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .list-row:not([data-selected]):hover {
+      background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+    }
+  }
+
+  .list-row[data-selected] {
+    /* The inspector's slip tone, nudged toward the text colour so the row still
+     * reads as selected in dark themes, where slip and canvas are almost equal. */
+    background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip));
+  }
+
+  .list-row-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .list-row-top {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-width: 0;
+  }
+
+  .list-row-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--type-callout-size);
+    font-weight: 600;
+    line-height: var(--type-callout-line);
+    color: var(--color-text);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .list-row-description {
+    overflow: hidden;
+    font-size: var(--type-footnote-size);
+    line-height: var(--type-footnote-line);
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* --bp-phone */
+  @media (max-width: 820px) {
+    .list-row {
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--space-12) var(--space-16);
+    }
+  }
+}

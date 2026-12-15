@@ -2,14 +2,6 @@
 
 /* ---- Shared parts ------------------------------------------------------- */
 
-.pf-eyebrow {
-  margin: 0;
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-tertiary);
-}
-
 .pf-desc {
   margin: 0;
   font: var(--type-footnote);

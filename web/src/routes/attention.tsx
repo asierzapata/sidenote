@@ -9,6 +9,7 @@ import { Prose, write, type Line } from '../components/attention/Notes'
 import { clock, dayLabel, dur, measures, median, threadName, toDays, type Day, type MeasureKey } from '../lib/activity'
 import { PHONE, WALL } from '../lib/breakpoints'
 import { useAttention } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 // Attention: where my time went, read from the Mac's activity events. The score is the
 // page and the day's notes are written onto it: each sentence about a moment gets a
@@ -280,7 +281,7 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
                     ?
                   </PopoverTrigger>
                   <PopoverContent side="bottom" align="end" sideOffset={6} className="an-keys">
-                    <PopoverTitle className="an-keys-title">Keyboard</PopoverTitle>
+                    <PopoverTitle className="an-keys-title" render={<Eyebrow render={<h2 />} />}>Keyboard</PopoverTitle>
                     <dl className="an-keys-list">
                       {KEYS.map(([k, what]) => (
                         <div key={what}>

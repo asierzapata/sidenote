@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react'
 import { Check } from '../components/Icons'
 import { api, ApiError } from '../lib/api'
 import { useAgents } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 // A chat app (Gemini, ChatGPT, claude.ai) sends me here to approve its connection to /mcp.
 // Approving picks the agent it will act as. See docs/mcp.md.
@@ -102,7 +103,7 @@ function Consent() {
           approve.mutate()
         }}
       >
-        <span className="ag-eyebrow">Connect a chat app</span>
+        <Eyebrow>Connect a chat app</Eyebrow>
         <h1 className="key-title" dir="auto">
           {req.client_name}
         </h1>

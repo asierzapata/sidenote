@@ -298,13 +298,6 @@ body::before {
   color: var(--color-text-tertiary);
 }
 
-.lg-rail-label {
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
-}
-
 .lg-rail-seg {
   position: relative;
   display: flex;
@@ -492,7 +485,7 @@ body:has(.lg-home:not(.dy)) {
   overflow: hidden;
 }
 
-.lg-home:not(.dy) > .lg-bar,
+.lg-home:not(.dy) > .page-header,
 .lg-home:not(.dy) > .lg-capture-wrap,
 .lg-home:not(.dy) > .lg-mobile-labels,
 .lg-home:not(.dy) > .lg-mobile-switch-wrap {
@@ -504,31 +497,8 @@ body:has(.lg-home:not(.dy)) {
   min-height: 60dvh;
 }
 
-.lg-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--space-20);
-  border-bottom: 1px solid var(--color-hairline);
-  flex-wrap: wrap;
-}
 
-.lg-bar-left,
-.lg-bar-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  min-width: 0;
-}
 
-.lg-title {
-  margin: 0;
-  font: var(--type-headline);
-  font-weight: 400;
-  letter-spacing: var(--type-headline-tracking);
-  white-space: nowrap;
-}
 
 .lg-title-short,
 .lg-status-short,
@@ -995,15 +965,6 @@ body:has(.lg-home:not(.dy)) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.lg-side-title {
-  margin: 0;
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-text-secondary);
-  text-wrap: balance;
 }
 
 .lg-side-sub {
@@ -1500,17 +1461,7 @@ body:has(.lg-home:not(.dy)) {
     min-height: 0;
   }
 
-  .lg-bar {
-    padding: var(--space-12) var(--space-16) var(--space-12);
-    border-bottom: 0;
-    flex-wrap: nowrap;
-    gap: var(--space-8);
-  }
 
-  .lg-title {
-    font: var(--type-title);
-    letter-spacing: var(--type-title-tracking);
-  }
 
   .lg-title-long,
   .lg-status-long {
@@ -1529,7 +1480,7 @@ body:has(.lg-home:not(.dy)) {
   /* Today's header is the phone top bar: the date takes the wordmark's place, with the
    * Urgent pill, search and Preferences beside it. One bar instead of two saves a row
    * above the feed. Same height, padding and material as the shell's .mobile-bar. */
-  .lg-home:not(.dy) > .lg-bar {
+  .lg-home:not(.dy) > .page-header {
     padding: calc(var(--space-12) + env(safe-area-inset-top)) var(--space-16) var(--space-12);
     background: var(--color-chrome);
     backdrop-filter: blur(20px);
@@ -1538,7 +1489,7 @@ body:has(.lg-home:not(.dy)) {
     margin-bottom: var(--space-8);
   }
 
-  .lg-home:not(.dy) .lg-bar-right {
+  .lg-home:not(.dy) .page-header-actions {
     gap: var(--space-8);
   }
 

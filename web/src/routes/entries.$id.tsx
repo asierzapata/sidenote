@@ -77,6 +77,8 @@ import {
   useHistory,
   useNoteAction,
 } from '../lib/queries'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { PageHeader, PageHeaderActions, PageHeaderLeading } from '../design-system/patterns/PageHeader/PageHeader'
 
 export const Route = createFileRoute('/entries/$id')({ component: EntryScreen })
 
@@ -507,8 +509,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     <main className="en-root" data-mobile-view={mobileView}>
       {/* On phones the top bars float over the reading pane, so hiding them moves only them. */}
       <div className="en-chrome" ref={chromeRef}>
-      <header className="lg-bar en-bar">
-        <div className="lg-bar-left en-bar-left">
+      <PageHeader className="en-bar">
+        <PageHeaderLeading>
           <BaseButton className="en-back-btn" onClick={onBack}>
             <Back />
             <span>Back</span>
@@ -518,9 +520,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             #{entry.id}
             {entry.key ? ` · ${entry.key}` : ''}
           </span>
-        </div>
+        </PageHeaderLeading>
 
-        <div className="lg-bar-right en-bar-actions">
+        <PageHeaderActions className="en-bar-actions">
           <ReaderPrefsPopover prefs={prefs} onChange={updatePrefs} />
 
           {entry.kind === 'task' && (
@@ -614,8 +616,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               </MenuItem>
             </MenuContent>
           </Menu>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <section className="en-prop-strip" aria-label="Entry properties">
         <div className="en-prop">
@@ -813,7 +815,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                       <span>Contents</span>
                     </PopoverTrigger>
                     <PopoverContent side="bottom" align="start" sideOffset={6} className="en-toc-popover">
-                      <PopoverTitle className="en-popover-title">On this page</PopoverTitle>
+                      <PopoverTitle render={<Eyebrow render={<h2 />} />}>On this page</PopoverTitle>
                       <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
                     </PopoverContent>
                   </Popover>
@@ -1003,7 +1005,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
             {hasToc && (
               <TabsPanel value="outline" className="en-tab-panel">
-                <span className="en-toc-label">On this page</span>
+                <Eyebrow>On this page</Eyebrow>
                 <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
               </TabsPanel>
             )}
@@ -1195,7 +1197,7 @@ function ReaderPrefsPopover({
         Aa
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" sideOffset={6} className="en-reader-popover">
-        <PopoverTitle className="en-popover-title">Reading view</PopoverTitle>
+        <PopoverTitle render={<Eyebrow render={<h2 />} />}>Reading view</PopoverTitle>
 
         <div className="en-pref-group">
           <span className="en-pref-label">Width</span>

@@ -1,0 +1,60 @@
+@layer design-system {
+  .page-header {
+    display: flex;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-12);
+    min-height: 48px; /* raw: --control-md + --space-16, the bar's height with one row of controls */
+    padding: var(--space-8) var(--space-20);
+    border-bottom: 1px solid var(--color-hairline);
+  }
+
+  .page-header-leading,
+  .page-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+  }
+
+  .page-header-leading {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .page-header-actions {
+    flex-shrink: 0;
+  }
+
+  .page-header-title {
+    margin: 0;
+    font: var(--type-headline);
+    font-weight: 400;
+    letter-spacing: var(--type-headline-tracking);
+    white-space: nowrap;
+  }
+
+  .page-header-meta {
+    overflow: hidden;
+    font: var(--type-data);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* --bp-phone */
+  @media (max-width: 820px) {
+    .page-header {
+      gap: var(--space-8);
+      padding: var(--space-12) var(--space-16);
+      border-bottom: 0;
+    }
+
+    .page-header-title {
+      font: var(--type-title);
+      letter-spacing: var(--type-title-tracking);
+    }
+  }
+}

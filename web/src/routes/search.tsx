@@ -36,6 +36,8 @@ import {
 } from '../lib/format'
 import { useToast } from '../components/Toast'
 import { useAgents, useEntryAction, useLabels, useSearch, type SearchParams } from '../lib/queries'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
+import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 
 type QuickScope = 'all' | 'asking' | 'open-tasks' | 'deleted'
 
@@ -250,13 +252,13 @@ function SearchScreen() {
 
   return (
     <main className="sr-root">
-      <header className="lg-bar sr-bar">
-        <div className="lg-bar-left sr-bar-left">
-          <h1 className="lg-title">Archive</h1>
-          <span className="sr-bar-meta">{countText}</span>
-        </div>
+      <PageHeader>
+        <PageHeaderLeading>
+          <PageHeaderTitle>Archive</PageHeaderTitle>
+          <PageHeaderMeta>{countText}</PageHeaderMeta>
+        </PageHeaderLeading>
 
-        <div className="lg-bar-right sr-bar-right">
+        <PageHeaderActions>
           <Link to="/labels" className="sr-manage-link sr-manage-mobile">
             Labels
           </Link>
@@ -281,8 +283,8 @@ function SearchScreen() {
               Deleted
             </SegmentedControlItem>
           </SegmentedControl>
-        </div>
-      </header>
+        </PageHeaderActions>
+      </PageHeader>
 
       <div className="sr-scope-mobile-wrap">
         <SegmentedControl
@@ -460,30 +462,26 @@ function SearchScreen() {
         </div>
 
         {error ? (
-          <div className="sr-empty">
-            <p className="sr-empty-title">Could not load archive</p>
-            <p className="sr-empty-sub">{error.message}</p>
-          </div>
+          <EmptyState title="Could not load archive">{error.message}</EmptyState>
         ) : isPending && !results ? (
           <div className="lg-loading" aria-busy="true" />
         ) : entries.length === 0 ? (
-          <div className="sr-empty">
-            <p className="sr-empty-title">
-              {scope === 'deleted' ? 'Nothing deleted' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
-            </p>
-            <p className="sr-empty-sub">
-              {scope === 'deleted'
-                ? 'Deleted entries are kept here for good, so you can always bring one back.'
-                : filtered
-                ? 'Broaden your query or reset active filters.'
-                : 'Notes, tasks, and agent reports will accumulate here.'}
-            </p>
-            {filtered && (
-              <BaseButton className="sr-reset-btn" onClick={resetAll}>
-                Reset filters
-              </BaseButton>
-            )}
-          </div>
+          <EmptyState
+            title={scope === 'deleted' ? 'Nothing deleted' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
+            action={
+              filtered && (
+                <BaseButton className="sr-reset-btn" onClick={resetAll}>
+                  Reset filters
+                </BaseButton>
+              )
+            }
+          >
+            {scope === 'deleted'
+              ? 'Deleted entries are kept here for good, so you can always bring one back.'
+              : filtered
+              ? 'Broaden your query or reset active filters.'
+              : 'Notes, tasks, and agent reports will accumulate here.'}
+          </EmptyState>
         ) : (
           entries.map((entry, idx) => {
             const urgent = entry.asking && entry.attention === 'urgent'

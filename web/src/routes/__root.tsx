@@ -34,6 +34,7 @@ import { useUpdateWatcher } from '../lib/update'
 import { keys, useHome, useLabels } from '../lib/queries'
 import { MOD, useSectionKeys } from '../lib/keyboard'
 import { ShellContext } from '../lib/shell'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -209,7 +210,7 @@ function SignedIn() {
                 </PopoverTrigger>
                 <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
                   <PopoverTitle className="lg-mast-pop-title">
-                    <span className="lg-rail-label">Labels</span>
+                    <Eyebrow tone="secondary">Labels</Eyebrow>
                     <Link to="/labels" className="lg-mast-pop-link" onClick={() => setLabelsOpen(false)}>
                       Manage
                     </Link>
@@ -260,7 +261,7 @@ function SignedIn() {
                 </PopoverTrigger>
                 <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
                   <PopoverTitle className="lg-mast-pop-title">
-                    <span className="lg-rail-label">Correspondents</span>
+                    <Eyebrow tone="secondary">Correspondents</Eyebrow>
                     <Link to="/agents" className="lg-mast-pop-link" onClick={() => setPeopleOpen(false)}>
                       All
                     </Link>

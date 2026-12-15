@@ -35,6 +35,7 @@ import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
 import { Check, Close } from './Icons'
 import { useToast } from './Toast'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 type Props = {
   open: boolean
@@ -156,7 +157,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
 
           <div className="pf-margin-body">
             <section className="pf-margin-section">
-              <h3 className="pf-eyebrow">Appearance</h3>
+              <Eyebrow render={<h3 />}>Appearance</Eyebrow>
               <RadioGroup
                 aria-label="Appearance"
                 className="pf-swatches"
@@ -175,7 +176,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             </section>
 
             <section className="pf-margin-section">
-              <h3 className="pf-eyebrow">Notifications</h3>
+              <Eyebrow render={<h3 />}>Notifications</Eyebrow>
               {support.kind === 'ready' && (
                 <div className="pf-level">
                   <div className="pf-switch-row">
@@ -225,7 +226,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             <MyDay />
 
             <section className="pf-margin-section">
-              <h3 className="pf-eyebrow">Timezone</h3>
+              <Eyebrow render={<h3 />}>Timezone</Eyebrow>
               <p className="pf-desc">
                 <code className="pf-mono">{tz}</code>, synced from this device.
               </p>
@@ -302,7 +303,7 @@ function Version({ open }: { open: boolean }) {
 
   return (
     <section className="pf-margin-section">
-      <h3 className="pf-eyebrow">Version</h3>
+      <Eyebrow render={<h3 />}>Version</Eyebrow>
       <div className="pf-switch-row">
         <span className="pf-switch-title">
           Built <code className="pf-mono pf-build">{dev ? 'dev' : built(currentBuild)}</code>
@@ -337,7 +338,7 @@ function MyDay() {
 
   return (
     <section className="pf-margin-section">
-      <h3 className="pf-eyebrow">My day</h3>
+      <Eyebrow render={<h3 />}>My day</Eyebrow>
       <div className="pf-hours">
         <HourSelect
           label="Morning"

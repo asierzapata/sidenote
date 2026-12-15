@@ -18,6 +18,7 @@ import { authorColor, authorName, snippet, when } from "../lib/format";
 import { useEntry, useEntryAction, useHome } from "../lib/queries";
 import { Prose } from "./Prose";
 import { SnoozePopover } from "./SnoozePopover";
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 const STORAGE_KEY = "sidenote.seen-urgent";
 
@@ -80,12 +81,12 @@ export function UrgentModal() {
       <AlertDialogContent className="urgent" initialFocus="[data-urgent-first]">
         <div key={shown.id} className="urgent-scroll">
           <header className="urgent-head">
-            <div className="urgent-eyebrow">
+            <Eyebrow render={<div />} className="urgent-eyebrow">
               <span className="urgent-tag">
                 Urgent · {when(shown.surfaced_at)}
               </span>
               {more > 0 && <span>{more} more waiting</span>}
-            </div>
+            </Eyebrow>
             <AlertDialogTitle className="urgent-title">
               {shown.title}
             </AlertDialogTitle>
