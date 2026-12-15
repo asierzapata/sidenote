@@ -234,13 +234,10 @@
   padding: var(--space-16) 0 var(--space-64);
 }
 
-.dy-page > .lg-side-block,
-.dy-happened > .lg-side-head {
+/* Side sections take the page gutter; Happened runs its rows edge to edge, so only its title does. */
+.dy-page > .section:not(.dy-happened),
+.dy-happened > .section-head {
   padding: 0 var(--space-20);
-}
-
-.dy-happened > .lg-side-head {
-  margin-bottom: var(--space-8);
 }
 
 .dy-rows {
@@ -474,8 +471,8 @@
     padding-bottom: var(--tabbar-clearance);
   }
 
-  .dy-page > .lg-side-block,
-  .dy-happened > .lg-side-head {
+  .dy-page > .section:not(.dy-happened),
+  .dy-happened > .section-head {
     padding: 0 var(--space-16);
   }
 

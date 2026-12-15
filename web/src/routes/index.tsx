@@ -40,11 +40,11 @@ import {
   when,
 } from '../lib/format'
 import { useCapture, useContextItems, useHome } from '../lib/queries'
-import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Separator } from '../design-system/primitives/Separator/Separator'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
+import { Section, SectionMeta } from '../design-system/patterns/Section/Section'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -298,13 +298,7 @@ function HomeScreen() {
         <aside className="lg-side-pane" aria-label="Your tasks and upcoming">
           <NowBlock label={label} />
           <Separator />
-          <section className="lg-side-block" aria-labelledby="tasks-title">
-            <div className="lg-side-head">
-              <Eyebrow render={<h2 />} tone="secondary" id="tasks-title">
-                Your tasks
-              </Eyebrow>
-              <span className="lg-side-sub">{formatCount(openTasks.length)} open</span>
-            </div>
+          <Section title="Your tasks" meta={<SectionMeta>{formatCount(openTasks.length)} open</SectionMeta>}>
             <QuickTask label={label} />
             {openTasks.length === 0 ? (
               <p className="rail-empty">All clear. Add one above or start capture with [].</p>
@@ -321,17 +315,12 @@ function HomeScreen() {
                 </CollapsiblePanel>
               </Collapsible>
             )}
-          </section>
+          </Section>
 
           {upcoming.length > 0 && (
             <>
               <Separator />
-              <section className="lg-side-block" aria-labelledby="upcoming-title">
-                <div className="lg-side-head">
-                  <Eyebrow render={<h2 />} tone="secondary" id="upcoming-title">
-                    Coming up
-                  </Eyebrow>
-                </div>
+              <Section title="Coming up">
                 <ul className="lg-up-list">
                   {upcoming.map((e) => {
                     const isSnooze = !!e.snoozed_until
@@ -355,7 +344,7 @@ function HomeScreen() {
                     )
                   })}
                 </ul>
-              </section>
+              </Section>
             </>
           )}
         </aside>
@@ -375,26 +364,15 @@ function NowBlock({ label }: { label?: string }) {
   if (!data) {
     // Hold the block's place while it loads so Your tasks doesn't jump down after.
     return (
-      <section className="lg-side-block" aria-labelledby="now-title" aria-busy="true">
-        <div className="lg-side-head">
-          <Eyebrow render={<h2 />} tone="secondary" id="now-title">
-            Now
-          </Eyebrow>
-        </div>
-      </section>
+      <Section aria-busy="true" title="Now">
+      </Section>
     )
   }
 
   return (
-    <section className="lg-side-block" aria-labelledby="now-title">
-      <div className="lg-side-head">
-        <Eyebrow render={<h2 />} tone="secondary" id="now-title">
-          Now
-        </Eyebrow>
-        <Link to="/context" className="lg-side-sub lg-side-link">
+    <Section title="Now" meta={<Link to="/context" className="section-meta lg-side-link">
           Context
-        </Link>
-      </div>
+        </Link>}>
       {project && (
         <ul className="lg-up-list">
           <NowRow item={project} gutter={project.status ? HEALTH[project.status] ?? project.status : 'project'} />
@@ -411,7 +389,7 @@ function NowBlock({ label }: { label?: string }) {
           ))}
         </ul>
       )}
-    </section>
+    </Section>
   )
 }
 

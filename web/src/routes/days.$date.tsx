@@ -36,6 +36,7 @@ import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
+import { Section, SectionMeta } from '../design-system/patterns/Section/Section'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -261,20 +262,13 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
   return (
     <section className="dy-page" aria-label={longDate(date)}>
       {day.due.length > 0 && (
-        <section className="lg-side-block" aria-labelledby="due-title">
-          <div className="lg-side-head">
-            <Eyebrow render={<h2 />} tone="secondary" id="due-title">{past ? 'Was due' : 'Due'}</Eyebrow>
-            {open > 0 && <span className="lg-side-sub">{open} open</span>}
-          </div>
+        <Section title={past ? 'Was due' : 'Due'} meta={open > 0 && <SectionMeta>{open} open</SectionMeta>}>
           <DueList tasks={day.due} onOpen={recordNav} />
-        </section>
+        </Section>
       )}
 
       {day.returning.length > 0 && (
-        <section className="lg-side-block" aria-labelledby="back-title">
-          <div className="lg-side-head">
-            <Eyebrow render={<h2 />} tone="secondary" id="back-title">Coming back</Eyebrow>
-          </div>
+        <Section title="Coming back">
           <ul className="lg-up-list">
             {day.returning.map((r) => (
               <li key={r.entry.id}>
@@ -286,17 +280,13 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
 
       {future ? (
         day.due.length + day.returning.length === 0 && <p className="lg-empty">Nothing due, and nothing coming back.</p>
       ) : (
-        <section className="dy-happened" aria-labelledby="happened-title">
-          <div className="lg-side-head">
-            <Eyebrow render={<h2 />} tone="secondary" id="happened-title">Happened</Eyebrow>
-            {day.happened.length > 0 && <span className="lg-side-sub">{day.happened.length}</span>}
-          </div>
+        <Section className="dy-happened" title="Happened" meta={day.happened.length > 0 && <SectionMeta>{day.happened.length}</SectionMeta>}>
           {day.happened.length === 0 ? (
             <p className="lg-empty">{past ? 'A quiet day. Nothing happened.' : 'Nothing has happened yet today.'}</p>
           ) : (
@@ -305,7 +295,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
               {reversedHappened.map((row) => <HappenedRow key={row.events[0]!.id} row={row} onOpen={recordNav} />)}
             </ol>
           )}
-        </section>
+        </Section>
       )}
     </section>
   )

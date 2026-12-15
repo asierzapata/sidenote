@@ -21,6 +21,9 @@ import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-syst
 import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
 import { Separator } from '../design-system/primitives/Separator/Separator'
+import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from '../design-system/patterns/SplitPane/SplitPane'
+import { Property, PropertyList } from '../design-system/patterns/PropertyList/PropertyList'
+import { Form, FormActions } from '../design-system/patterns/Form/Form'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
@@ -85,7 +88,7 @@ function LabelsScreen() {
     />
   ) : (
     <div className="ag-pane-empty">
-      <p className="ag-pane-lede">No labels yet. Labels appear here once an entry carries one.</p>
+      <PaneLede>No labels yet. Labels appear here once an entry carries one.</PaneLede>
     </div>
   )
 
@@ -100,8 +103,8 @@ function LabelsScreen() {
         </PageHeaderLeading>
       </PageHeader>
 
-      <div className="ag-split">
-        <section className="ag-list-pane" aria-label="Labels">
+      <SplitPane>
+        <SplitPaneList aria-label="Labels">
           {labels.length === 0 ? (
             <EmptyState>No labels yet. Labels appear here once an entry carries one.</EmptyState>
           ) : (
@@ -130,12 +133,12 @@ function LabelsScreen() {
               ))}
             </List>
           )}
-        </section>
+        </SplitPaneList>
 
-        <aside className="ag-inspector" aria-label="Label details">
+        <SplitPaneInspector aria-label="Label details">
           {inspector}
-        </aside>
-      </div>
+        </SplitPaneInspector>
+      </SplitPane>
 
       {isMobile && (
         <Drawer side="bottom" open={drawerOpen} onOpenChange={setDrawerOpen}>
@@ -172,34 +175,29 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
   const renameDirty = !!clean && clean !== label.name
 
   return (
-    <div className="ag-pane-section">
-      <div className="ag-pane-head">
-        <div className="ag-pane-ident">
-          <h2 className="ag-pane-title" title={`#${label.name}`} dir="auto">
-            #{label.name}
-          </h2>
-        </div>
-        <Link to="/search" search={{ label: label.name }} className="ag-link">
+    <PaneSection>
+      <PaneHeader
+        fullTitle={`#${label.name}`}
+        title={`#${label.name}`}
+        actions={
+          <Link to="/search" search={{ label: label.name }} className="ag-link">
           View entries →
         </Link>
-      </div>
+        }
+      />
 
-      <dl className="ag-kv-list">
-        <div className="ag-kv">
-          <dt>Carried by</dt>
-          <dd className="ag-num">{entries(label.count)}</dd>
-        </div>
-      </dl>
+      <PropertyList>
+        <Property label="Carried by"><span className="ag-num">{entries(label.count)}</span></Property>
+      </PropertyList>
 
-      <p className="ag-pane-lede">
+      <PaneLede>
         Renaming or merging changes every entry that carries the label. An agent that keeps using the old name
         brings it back.
-      </p>
+      </PaneLede>
 
       <Separator />
 
-      <form
-        className="ag-form-stack"
+      <Form
         onSubmit={(e) => {
           e.preventDefault()
           if (!renameDirty || rename.isPending) return
@@ -222,22 +220,21 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
           {rename.error && <FieldError match>{rename.error.message}</FieldError>}
         </Field>
         {renameDirty && (
-          <div className="ag-pane-actions reveal">
+          <FormActions className="reveal">
             <Button variant="quiet" size="sm" onClick={() => setName(label.name)}>
               Reset
             </Button>
             <Button type="submit" variant="primary" size="sm" disabled={rename.isPending}>
               {rename.isPending ? 'Renaming…' : 'Rename'}
             </Button>
-          </div>
+          </FormActions>
         )}
-      </form>
+      </Form>
 
       {others.length > 0 && (
         <>
           <Separator />
-          <form
-            className="ag-form-stack"
+          <Form
             onSubmit={(e) => {
               e.preventDefault()
               if (!target || merge.isPending) return
@@ -272,13 +269,13 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
               {merge.error && <FieldError match>{merge.error.message}</FieldError>}
             </Field>
             {target && (
-              <div className="ag-pane-actions reveal">
+              <FormActions className="reveal">
                 <Button type="submit" variant="primary" size="sm" disabled={merge.isPending}>
                   {merge.isPending ? 'Merging…' : `Merge and remove #${label.name}`}
                 </Button>
-              </div>
+              </FormActions>
             )}
-          </form>
+          </Form>
         </>
       )}
 
@@ -310,6 +307,6 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
           </div>
         </>
       )}
-    </div>
+    </PaneSection>
   )
 }

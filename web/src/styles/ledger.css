@@ -962,29 +962,6 @@ body:has(.lg-home:not(.dy)) {
   overscroll-behavior: contain;
 }
 
-.lg-side-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-
-/* Hold the block's height while it loads so the lists below don't jump. */
-.lg-side-block[aria-busy='true'] {
-  min-height: 98px;
-}
-
-.lg-side-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.lg-side-sub {
-  font: var(--type-data-small);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
 .lg-side-add input {
   width: 100%;
   height: var(--control-md);

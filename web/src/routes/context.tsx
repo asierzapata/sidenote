@@ -42,6 +42,8 @@ import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-syst
 import { Field, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input, Textarea } from '../design-system/primitives/Input/Input'
 import { Separator } from '../design-system/primitives/Separator/Separator'
+import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from '../design-system/patterns/SplitPane/SplitPane'
+import { Form, FormActions } from '../design-system/patterns/Form/Form'
 
 export const Route = createFileRoute('/context')({
   validateSearch: (search: Record<string, unknown>): { item?: number } => {
@@ -419,10 +421,10 @@ function ContextScreen() {
   ) : (
     <div className="ag-pane-empty">
       <Eyebrow>Context</Eyebrow>
-      <p className="ag-pane-lede">
+      <PaneLede>
         Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
         to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
-      </p>
+      </PaneLede>
       <Button variant="primary" size="sm" onClick={() => openCreate('now')}>
         <Plus size={13} />
         <span>Start with Now</span>
@@ -503,8 +505,8 @@ function ContextScreen() {
       {view === 'agents' ? (
         <AgentsPreview agents={agents} />
       ) : (
-        <div className="ag-split">
-          <section className="ag-list-pane" aria-label="Context">
+        <SplitPane>
+          <SplitPaneList aria-label="Context">
             {SECTIONS.map((s) => {
               const items = mineIn(s.id)
               const noticed = noticedIn(s.id)
@@ -580,12 +582,12 @@ function ContextScreen() {
                 )}
               </section>
             )}
-          </section>
+          </SplitPaneList>
 
-          <aside className="ag-inspector" aria-label="Context item">
+          <SplitPaneInspector aria-label="Context item">
             {pane}
-          </aside>
-        </div>
+          </SplitPaneInspector>
+        </SplitPane>
       )}
 
       {isMobile && (
@@ -699,7 +701,7 @@ function ObservationInspector({
   const [note, setNote] = useState('')
 
   return (
-    <div className="ag-pane-section">
+    <PaneSection>
       <div className="cx-pane-meta">
         <Eyebrow>Noticed · {spec(o.section).title}</Eyebrow>
         <span className="cx-pane-when">
@@ -767,8 +769,7 @@ function ObservationInspector({
           </div>
         </div>
       ) : correcting ? (
-        <form
-          className="ag-form-stack"
+        <Form
           onSubmit={(e) => {
             e.preventDefault()
             if (!note.trim() || busy) return
@@ -788,15 +789,15 @@ function ObservationInspector({
               submitShortcut="mod+enter"
             />
           </Field>
-          <div className="ag-pane-actions">
+          <FormActions>
             <Button variant="quiet" size="sm" onClick={() => setCorrecting(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" size="sm" disabled={!note.trim() || busy}>
               Save correction
             </Button>
-          </div>
-        </form>
+          </FormActions>
+        </Form>
       ) : (
         <div className="cx-verdict">
           <Eyebrow>Is this right?</Eyebrow>
@@ -829,7 +830,7 @@ function ObservationInspector({
           </div>
         </div>
       )}
-    </div>
+    </PaneSection>
   )
 }
 
@@ -903,7 +904,7 @@ function ItemInspector({
 }) {
   const s = spec(item.section)
   return (
-    <div className="ag-pane-section">
+    <PaneSection>
       <div className="cx-pane-meta">
         <Eyebrow>{s.title}</Eyebrow>
         <span className="cx-pane-when">
@@ -995,7 +996,7 @@ function ItemInspector({
       <Separator />
 
       <History item={item} onRestore={onRestore} busy={busy} />
-    </div>
+    </PaneSection>
   )
 }
 
@@ -1112,8 +1113,8 @@ function ItemForm({
   )
 
   return (
-    <form
-      className="ag-form-stack cx-form"
+    <Form
+      className="cx-form"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
@@ -1126,19 +1127,13 @@ function ItemForm({
       }}
     >
       {mode === 'create' && (
-        <div className="ag-pane-head">
-          <div className="ag-pane-heading">
-            <Eyebrow>New line</Eyebrow>
-            <h2 className="ag-pane-title">{s.title}</h2>
-          </div>
-          {onCancel && (
+        <PaneHeader overline={<Eyebrow>New line</Eyebrow>} title={s.title} actions={onCancel && (
             <Button variant="quiet" onClick={onCancel}>
               Cancel
             </Button>
-          )}
-        </div>
+          )} />
       )}
-      {mode === 'create' && <p className="ag-pane-lede">{s.hint}.</p>}
+      {mode === 'create' && <PaneLede>{s.hint}.</PaneLede>}
 
       <Field>
         <FieldLabel>In a line</FieldLabel>
@@ -1236,7 +1231,7 @@ function ItemForm({
       )}
 
       {(mode === 'create' || dirty) && (
-        <div className={mode === 'edit' ? 'ag-pane-actions reveal' : 'ag-pane-actions'}>
+        <FormActions className={mode === 'edit' ? 'reveal' : undefined}>
           {mode === 'edit' && (
             <Button variant="quiet" size="sm" onClick={() => setDraft(initial)}>
               Reset
@@ -1245,9 +1240,9 @@ function ItemForm({
           <Button type="submit" variant="primary" size="sm" disabled={!valid || busy}>
             {busy ? 'Saving…' : mode === 'create' ? 'Add' : 'Save'}
           </Button>
-        </div>
+        </FormActions>
       )}
-    </form>
+    </Form>
   )
 }
 

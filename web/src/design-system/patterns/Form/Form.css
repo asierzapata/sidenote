@@ -1,0 +1,13 @@
+@layer design-system {
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+  }
+
+  .form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
+  }
+}

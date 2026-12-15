@@ -424,6 +424,11 @@ const RETIRED = {
   "Switch": ["pf-switch", "pf-switch-thumb"],
   "Checkbox": ["lg-check", "lg-check-ind"],
   "Separator": ["lg-sep"],
+  "Section": ["lg-side-block", "lg-side-head", "lg-side-sub"],
+  "SplitPane": ["ag-split", "ag-list-pane", "ag-inspector", "ag-pane-section", "ag-pane-head", "ag-pane-heading",
+    "ag-pane-ident", "ag-pane-title", "ag-pane-lede"],
+  "PropertyList": ["ag-kv-list", "ag-kv"],
+  "Form": ["ag-form-stack", "ag-pane-actions"],
   "Drawer": ["ag-drawer-backdrop", "ag-drawer-head", "ag-drawer-title", "ag-drawer-body", "pf-margin-backdrop"],
 };
 // ui-sdk entries the design system wraps: the app imports the wrapper. Field, Input and

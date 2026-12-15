@@ -27,6 +27,9 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '../design-system/prim
 import { Input } from '../design-system/primitives/Input/Input'
 import { Separator } from '../design-system/primitives/Separator/Separator'
 import { Badge } from '../design-system/primitives/Badge/Badge'
+import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from '../design-system/patterns/SplitPane/SplitPane'
+import { Property, PropertyList } from '../design-system/patterns/PropertyList/PropertyList'
+import { Form, FormActions } from '../design-system/patterns/Form/Form'
 
 type Lives = 'machine' | 'chat'
 
@@ -241,18 +244,12 @@ function AgentsScreen() {
   const paneContent = mintedToken ? (
     <TokenRevealBlock {...mintedToken} onDone={() => setMintedToken(null)} />
   ) : creating || agents.length === 0 ? (
-    <div className="ag-pane-section">
-      <div className="ag-pane-head">
-        <div className="ag-pane-heading">
-          <Eyebrow>New correspondent</Eyebrow>
-          <h2 className="ag-pane-title">Create agent</h2>
-        </div>
-        {agents.length > 0 && (
+    <PaneSection>
+      <PaneHeader overline={<Eyebrow>New correspondent</Eyebrow>} title="Create agent" actions={agents.length > 0 && (
           <Button variant="quiet" onClick={() => setCreating(false)}>
             Cancel
           </Button>
-        )}
-      </div>
+        )} />
       <SegmentedControl
         aria-label="Where the agent lives"
         className="ag-lives"
@@ -271,11 +268,11 @@ function AgentsScreen() {
       {lives === 'chat' ? (
         <ChatConnect />
       ) : (
-        <form className="ag-form-stack" onSubmit={handleCreate}>
-          <p className="ag-pane-lede">
+        <Form onSubmit={handleCreate}>
+          <PaneLede>
             A job you run somewhere, on a schedule or when something happens. It gets its own token, reads
             everything here and writes when it has something for you. Nothing here talks back.
-          </p>
+          </PaneLede>
           <AgentFormFields
             autoFocus={!isMobile && creating}
             name={newName}
@@ -290,14 +287,14 @@ function AgentsScreen() {
             setInterval={setNewInterval}
             error={formError}
           />
-          <div className="ag-pane-actions">
+          <FormActions>
             <Button type="submit" variant="primary" size="sm" disabled={!newName.trim() || action.isPending}>
               {action.isPending ? 'Creating…' : 'Create & issue token'}
             </Button>
-          </div>
-        </form>
+          </FormActions>
+        </Form>
       )}
-    </div>
+    </PaneSection>
   ) : selected ? (
     <AgentInspector
       key={selected.id}
@@ -317,7 +314,7 @@ function AgentsScreen() {
     />
   ) : (
     <div className="ag-pane-empty">
-      <p className="ag-pane-lede">Every scheduled agent is checking in on time.</p>
+      <PaneLede>Every scheduled agent is checking in on time.</PaneLede>
     </div>
   )
 
@@ -375,8 +372,8 @@ function AgentsScreen() {
         </BaseSegmentedControl>
       </div>
 
-      <div className="ag-split">
-        <section className="ag-list-pane" aria-label="Correspondents">
+      <SplitPane>
+        <SplitPaneList aria-label="Correspondents">
           {visible.length === 0 ? (
             <EmptyState
               action={
@@ -440,12 +437,12 @@ function AgentsScreen() {
               })}
             </List>
           )}
-        </section>
+        </SplitPaneList>
 
-        <aside className="ag-inspector" aria-label="Agent details">
+        <SplitPaneInspector aria-label="Agent details">
           {paneContent}
-        </aside>
-      </div>
+        </SplitPaneInspector>
+      </SplitPane>
 
       {isMobile && (
         <Drawer
@@ -554,48 +551,25 @@ function AgentInspector({
     interval !== agent.expected_interval_minutes
 
   return (
-    <div className="ag-pane-section">
-      <div className="ag-pane-head">
-        <div className="ag-pane-ident">
-          <span className="dot" style={{ background: agent.color }} aria-hidden="true" />
-          <h2 className="ag-pane-title" title={agent.name} dir="auto">
-            {agent.name}
-          </h2>
-        </div>
-        <Link to="/search" search={{ author: agent.name }} className="ag-link">
+    <PaneSection>
+      <PaneHeader leading={<span className="dot" style={{ background: agent.color }} aria-hidden="true" />} fullTitle={agent.name} title={agent.name} actions={<Link to="/search" search={{ author: agent.name }} className="ag-link">
           View entries →
-        </Link>
-      </div>
+        </Link>} />
 
-      <dl className="ag-kv-list">
-        <div className="ag-kv">
-          <dt>State</dt>
-          <dd data-quiet={agent.quiet || undefined}>
-            {agent.quiet ? 'Missed a run' : agent.last_seen_at ? 'Checking in' : 'Awaiting first post'}
-          </dd>
-        </div>
-        <div className="ag-kv">
-          <dt>Last seen</dt>
-          <dd className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</dd>
-        </div>
+      <PropertyList>
+        <Property label="State" tone={agent.quiet ? 'needs' : 'neutral'}>{agent.quiet ? 'Missed a run' : agent.last_seen_at ? 'Checking in' : 'Awaiting first post'}</Property>
+        <Property label="Last seen"><span className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</span></Property>
         {agent.connected_app && (
-          <div className="ag-kv">
-            <dt>Lives in</dt>
-            <dd dir="auto">{agent.connected_app}</dd>
-          </div>
+          <Property label="Lives in"><bdi>{agent.connected_app}</bdi></Property>
         )}
-        <div className="ag-kv">
-          <dt>Created</dt>
-          <dd className="ag-mono">{when(agent.created_at)}</dd>
-        </div>
-      </dl>
+        <Property label="Created"><span className="ag-mono">{when(agent.created_at)}</span></Property>
+      </PropertyList>
 
       <AgentScorecard agentId={agent.id} />
 
       <AgentPreferences agentId={agent.id} />
 
-      <form
-        className="ag-form-stack"
+      <Form
         onSubmit={(e) => {
           e.preventDefault()
           if (!dirty || !name.trim() || busy) return
@@ -622,7 +596,7 @@ function AgentInspector({
           cadence={!agent.connected_app}
         />
         {dirty && (
-          <div className="ag-pane-actions reveal">
+          <FormActions className="reveal">
             <Button
               variant="quiet" size="sm"
               onClick={() => {
@@ -638,9 +612,9 @@ function AgentInspector({
             <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || busy}>
               {busy ? 'Saving…' : 'Save changes'}
             </Button>
-          </div>
+          </FormActions>
         )}
-      </form>
+      </Form>
 
       <Separator />
 
@@ -657,7 +631,7 @@ function AgentInspector({
           </Button>
         </div>
       </div>
-    </div>
+    </PaneSection>
   )
 }
 
@@ -679,39 +653,18 @@ function AgentScorecard({ agentId }: { agentId: number }) {
         {card && card.filed === 0 && card.edits === 0 ? (
           <p className="ag-score-empty">Nothing filed or edited.</p>
         ) : (
-          <dl className="ag-kv-list">
-            <div className="ag-kv">
-              <dt>Filed</dt>
-              <dd className="ag-mono">{v(card?.filed)}</dd>
-            </div>
-            <div className="ag-kv">
-              <dt>You opened</dt>
-              <dd className="ag-mono">
-                {v(card?.opened)}
-                {card && pct(card.opened, card.filed)}
-              </dd>
-            </div>
-            <div className="ag-kv">
-              <dt>Dismissed unopened</dt>
-              <dd className="ag-mono">{v(card?.dismissed_unopened)}</dd>
-            </div>
-            <div className="ag-kv">
-              <dt>Urgent</dt>
-              <dd className="ag-mono">
-                {v(card?.urgent)}
+          <PropertyList>
+            <Property label="Filed"><span className="ag-mono">{v(card?.filed)}</span></Property>
+            <Property label="You opened"><span className="ag-mono">{v(card?.opened)}
+                {card && pct(card.opened, card.filed)}</span></Property>
+            <Property label="Dismissed unopened"><span className="ag-mono">{v(card?.dismissed_unopened)}</span></Property>
+            <Property label="Urgent"><span className="ag-mono">{v(card?.urgent)}
                 {card &&
                   card.urgent_dismissed_unopened > 0 &&
-                  ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}
-              </dd>
-            </div>
-            <div className="ag-kv">
-              <dt>Edits</dt>
-              <dd className="ag-mono">
-                {v(card?.edits)}
-                {card && card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}
-              </dd>
-            </div>
-          </dl>
+                  ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}</span></Property>
+            <Property label="Edits"><span className="ag-mono">{v(card?.edits)}
+                {card && card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}</span></Property>
+          </PropertyList>
         )}
       </section>
     </>
@@ -804,7 +757,7 @@ function AgentFormFields({
   const selectedCadenceValue = interval === null ? 'none' : String(interval)
 
   return (
-    <div className="ag-form-stack">
+    <>
       <Field invalid={!!error}>
         <FieldLabel>Name</FieldLabel>
         <Input
@@ -882,7 +835,7 @@ function AgentFormFields({
           </Select>
         </Field>
       )}
-    </div>
+    </>
   )
 }
 
@@ -898,11 +851,11 @@ function ChatConnect() {
   const toast = useToast()
 
   return (
-    <div className="ag-form-stack ag-chat">
-      <p className="ag-pane-lede">
+    <div className="ag-chat">
+      <PaneLede>
         A chat app like Gemini connects itself over MCP. You approve it in Sidenote, it becomes an agent here, and it
         files what you ask it to in the chat.
-      </p>
+      </PaneLede>
       <FieldGroup label="Connector URL">
         <div className="ag-chat-url">
           <code className="ag-token-code">{url}</code>
@@ -924,14 +877,11 @@ function ChatConnect() {
         <li>It opens Sidenote to ask which agent it connects as. Keep the suggested name or pick an agent.</li>
         <li>It shows up in this list. Revoking it disconnects the app.</li>
       </ol>
-      <dl className="ag-kv-list ag-chat-apps">
+      <PropertyList className="ag-chat-apps">
         {CHAT_APPS.map((app) => (
-          <div key={app.name} className="ag-kv">
-            <dt>{app.name}</dt>
-            <dd>{app.where}</dd>
-          </div>
+          <Property key={app.name} label={app.name}>{app.where}</Property>
         ))}
-      </dl>
+      </PropertyList>
     </div>
   )
 }
