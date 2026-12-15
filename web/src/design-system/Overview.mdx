@@ -1,0 +1,46 @@
+import { Meta } from '@storybook/addon-docs/blocks'
+
+<Meta title="Design system/Overview" />
+
+# Design system
+
+Everything here works without knowing what Sidenote does. **Primitives** do one job. **Patterns** are shapes the app repeats. Import them from `web/src/design-system/`, never style a page class to look like one, and never import the ui-sdk entry a component wraps (`scripts/design-tokens.mjs --check` rejects both).
+
+Each component's page has its props, its stories and a screenshot test in light and dark.
+
+## Primitives
+
+| Component | Use it for | Not for |
+| --- | --- | --- |
+| `Button` | Any action: `variant` primary, secondary or quiet, `tone="danger"`, `iconOnly` with an `aria-label`. A ui-sdk trigger that should look like one takes `render={<Button … />}`. | Navigation: use a link. |
+| `SegmentedControl` | Picking one of a few views or filters that apply at once (`SegmentedControlItem` for each). | Long lists of options: use `Select`. |
+| `Eyebrow` | A small uppercase label over a group of content. Give it `render={<h2 />}` when it heads a section. | Page or pane titles: use `PageHeader` or `PaneHeader`. |
+| `Field`, `FieldLabel`, `FieldDescription`, `FieldError` | Labelling a form control and showing its hint and error. `FieldGroup` labels a set of controls that isn't one input. | Text that isn't attached to a control. |
+| `Input`, `Textarea` | Text a person types into a form. `size="lg"` for a field that is the whole page, like sign-in. | Text surfaces with their own look (the capture line, the title editor): those use ui-sdk's input directly. |
+| `Select` | Choosing one of a list that doesn't fit in a segmented control. `SelectTrigger size="sm"` for a filter in a toolbar. | Actions: use `Menu`. |
+| `Menu` | A list of actions behind a button, like an entry's ⋯ menu. `destructive` on an item draws it in danger red. | Choosing a value: use `Select`. |
+| `Popover` | A small panel anchored to its trigger, like reading options. | Anything that blocks the page: use `Dialog`. |
+| `Dialog` | A centred panel over the page. `unstyled` for a surface of its own, such as the command palette. | Asking to confirm: use `AlertDialog`. |
+| `AlertDialog` | Confirming something that can't be undone, with `AlertDialogActions`. | Forms or content: use `Dialog`. |
+| `Drawer` | A panel from an edge: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`. | Short choices on phones: `Menu` and `Select` turn into sheets by themselves. |
+| `Switch` | One setting that takes effect the moment it changes. | A choice saved with a button: use a checkbox in a form. |
+| `Checkbox` | Ticking something off, like a task. | Settings: use `Switch`. |
+| `Kbd` | A key in a shortcut hint (`sm`) or a list of shortcuts (`md`). | Code: use `<code>`. |
+| `Badge` | A short status (`tone` needs, danger, positive, accent) or a count beside a tab (`size="sm"`). | Plain counts in running text: use the `--type-data-small` preset. |
+| `Separator` | A hairline between two groups of content. | Borders that belong to a component's own box. |
+
+## Patterns
+
+| Component | Use it for |
+| --- | --- |
+| `PageHeader` | The one bar at the top of a page: `PageHeaderLeading` (title and meta) and `PageHeaderActions`. |
+| `ListRow` | Selectable rows in a `List` (`ListItem`), with `ListRowBody`, `ListRowTop`, `ListRowTitle` and `ListRowDescription`. |
+| `EmptyState` | What an empty pane says: what is missing, why, and the way out. |
+| `Section` | A titled group in a side column or a pane: an eyebrow row with optional `meta`, then content. |
+| `SplitPane` | A list beside an inspector (`SplitPaneList`, `SplitPaneInspector`). On phones the inspector hides; show the chosen item in a `Drawer`. Inside, `PaneSection`, `PaneHeader` and `PaneLede`. |
+| `PropertyList` | Facts about one thing, label left and value right (`Property`, `tone="needs"` for a value waiting on the owner). |
+| `Form` | A form that stacks its fields with one rhythm, ending in `FormActions`. |
+
+## When something new becomes a component
+
+A shape becomes a pattern the **third** time a page copies it; a control becomes a primitive the **second** time a page restyles it. When one moves here it gets stories, and its old page classes go into the `RETIRED` list in `scripts/design-tokens.mjs` so they can't come back.
