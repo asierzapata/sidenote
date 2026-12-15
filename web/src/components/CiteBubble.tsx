@@ -63,7 +63,10 @@ export function useCitation(container: RefObject<HTMLElement | null>, entry: Ref
   return { selected: sel, open: !!sel && !dragging, copied, copy }
 }
 
-export function CiteBubble({ citation: c }: { citation: ReturnType<typeof useCitation> }) {
+type Citation = Pick<ReturnType<typeof useCitation>, 'selected' | 'open' | 'copied' | 'copy'>
+
+/** The actions on a selected passage: quote it into a margin note (with `onQuote`) and cite it for an agent. One bubble, so they never stack on top of each other. */
+export function CiteBubble({ citation: c, onQuote }: { citation: Citation; onQuote?: (text: string) => void }) {
   // On touch the system's own selection menu sits above the text, so ours goes below it.
   const coarse = window.matchMedia('(pointer: coarse)').matches
   return (
@@ -76,7 +79,21 @@ export function CiteBubble({ citation: c }: { citation: ReturnType<typeof useCit
         finalFocus="none"
         className="en-cite"
       >
-        <PopoverTitle className="visually-hidden">Cite the selection</PopoverTitle>
+        <PopoverTitle className="visually-hidden">Quote or cite the selection</PopoverTitle>
+        {onQuote && (
+          <>
+            <BaseButton
+              className="en-cite-btn"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => c.selected && onQuote(c.selected.text)}
+            >
+              Quote
+            </BaseButton>
+            <span className="en-cite-sep" aria-hidden="true" />
+            <kbd className="en-cite-kbd">N</kbd>
+            <span className="en-cite-divider" aria-hidden="true" />
+          </>
+        )}
         <BaseButton className="en-cite-btn" onMouseDown={(e) => e.preventDefault()} onClick={c.copy}>
           <span className="en-cite-label" key={c.copied ? 'done' : 'cite'}>
             {c.copied && <Check size={11} />}

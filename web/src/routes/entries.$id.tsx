@@ -276,7 +276,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   )
   const [progress, setProgress] = useState(0)
   const [showProgress, setShowProgress] = useState(false)
-  const [selectionQuote, setSelectionQuote] = useState<{ text: string; top: number; left: number } | null>(null)
   const [matchedQuoteIds, setMatchedQuoteIds] = useState<Set<number>>(() => new Set())
 
   const navList = useMemo(() => getNavList(), [entry.id])
@@ -498,7 +497,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const block = `${lines.join('\n')}\n\n`
     const nextDraft = draft.trim() ? `${draft.trimEnd()}\n\n${block}` : block
     setDraft(nextDraft)
-    setSelectionQuote(null)
     window.getSelection()?.removeAllRanges()
     window.requestAnimationFrame(() => {
       const ta = noteRef.current
@@ -616,48 +614,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       saveScroll(entry.id, el.scrollTop)
     }
   }, [entry.id, preparedHtml, editing])
-
-  // Track text selections inside the reader prose to show the floating Quote button.
-  useEffect(() => {
-    if (editing) {
-      setSelectionQuote(null)
-      return
-    }
-    const updateSelection = () => {
-      const proseEl = bodyWrapRef.current?.querySelector('.prose')
-      const sel = window.getSelection()
-      if (!proseEl || !sel || sel.isCollapsed || sel.rangeCount === 0) {
-        setSelectionQuote(null)
-        return
-      }
-      const text = sel.toString().trim()
-      if (!text) {
-        setSelectionQuote(null)
-        return
-      }
-      const range = sel.getRangeAt(0)
-      if (!proseEl.contains(range.startContainer) || !proseEl.contains(range.endContainer)) {
-        setSelectionQuote(null)
-        return
-      }
-      const rect = range.getBoundingClientRect()
-      if (rect.width === 0 && rect.height === 0) {
-        setSelectionQuote(null)
-        return
-      }
-      const top = rect.top > 56 ? rect.top - 36 : rect.bottom + 8
-      const left = Math.min(window.innerWidth - 52, Math.max(52, rect.left + rect.width / 2))
-      setSelectionQuote({ text, top, left })
-    }
-
-    const el = mainRef.current
-    document.addEventListener('selectionchange', updateSelection)
-    el?.addEventListener('scroll', updateSelection, { passive: true })
-    return () => {
-      document.removeEventListener('selectionchange', updateSelection)
-      el?.removeEventListener('scroll', updateSelection)
-    }
-  }, [editing, preparedHtml])
 
   // Phones: the floating top bars' height (shell bar + entry bar), which
   // the reading pane pads by so its first lines start below them.
@@ -809,8 +765,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     },
     n: () => {
       if (hasOpenOverlay()) return
-      if (selectionQuote?.text) {
-        quoteSelection(selectionQuote.text)
+      if (cite.selected) {
+        quoteSelection(cite.selected.text)
         return
       }
       noteRef.current?.focus({ preventScroll: true })
@@ -1339,7 +1295,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   quotes={viewing === null ? proseQuotes : undefined}
                   onMatchedQuotes={setMatchedQuoteIds}
                 />
-                <CiteBubble citation={cite} />
+                <CiteBubble citation={cite} onQuote={quoteSelection} />
               </div>
             ) : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>
@@ -1552,16 +1508,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         </article>
       </div>
 
-      {selectionQuote && (
-        <BaseButton
-          className="en-quote-float"
-          style={{ top: `${selectionQuote.top}px`, left: `${selectionQuote.left}px` }}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => quoteSelection(selectionQuote.text)}
-        >
-          Quote
-        </BaseButton>
-      )}
     </main>
   )
 }

@@ -1619,36 +1619,7 @@ body:has(.en-root) {
   will-change: transform;
 }
 
-/* ---- Floating quote action & quoted margin notes ---------------------------- */
-
-.en-quote-float {
-  position: fixed;
-  z-index: var(--layer-status);
-  transform: translateX(-50%);
-  height: 28px;
-  padding: 0 var(--space-12);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: var(--type-caption);
-  font-weight: 500;
-  line-height: 1;
-  box-shadow: var(--shadow-raised);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .en-quote-float:hover {
-    background: var(--color-surface-raised);
-  }
-}
+/* ---- Quoted margin notes ---------------------------- */
 
 .en-margin-quoted {
   display: flex;
@@ -1806,6 +1777,13 @@ body:has(.en-root) {
   width: 1px;
   height: 14px;
   background: color-mix(in srgb, var(--color-surface) 25%, transparent);
+}
+
+.en-cite-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 0 var(--space-4);
+  background: color-mix(in srgb, var(--color-surface) 40%, transparent);
 }
 
 .en-cite-kbd {
