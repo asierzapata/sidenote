@@ -8,12 +8,7 @@ import {
 } from '@ui-sdk/react/command'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from '@ui-sdk/react/popover'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { useMemo, useState } from 'react'
 
 import { localDay } from '../lib/format'

@@ -14,6 +14,8 @@ export const Typing = meta.story({
     const input = canvas.getByRole('textbox', { name: 'Name' })
     await userEvent.type(input, 'prod-monitor')
     await expect(input).toHaveValue('prod-monitor')
+    // Focus depends on whether the test browser's window is focused; blur so the screenshot doesn't.
+    input.blur()
   },
 })
 

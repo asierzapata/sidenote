@@ -38,8 +38,6 @@ body:has(.en-root) {
 
 /* ---- Top Bar ----------------------------------------------------------------- */
 
-
-
 .en-bar-actions {
   flex-shrink: 0;
   gap: var(--space-4);
@@ -151,72 +149,6 @@ body:has(.en-root) {
 
 /* ---- Popovers & Menus -------------------------------------------------------- */
 
-.en-menu,
-.en-reader-popover,
-.en-toc-popover {
-  margin: 0;
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-raised);
-  --sheet-backdrop: var(--color-scrim);
-}
-
-.en-menu:not([data-presentation='sheet']),
-.en-reader-popover:not([data-presentation='sheet']),
-.en-toc-popover:not([data-presentation='sheet']) {
-  transform-origin: var(--transform-origin);
-  transition:
-    opacity var(--motion-base) var(--ease-out),
-    transform var(--motion-base) var(--ease-out);
-}
-
-.en-menu:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
-.en-reader-popover:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
-.en-toc-popover:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: scale(0.96);
-}
-
-.en-menu {
-  min-width: 176px;
-  padding: var(--space-4);
-}
-
-.en-menu-item {
-  width: 100%;
-  min-height: var(--control-md);
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text);
-  font-size: var(--type-footnote-size);
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  cursor: pointer;
-}
-
-.en-menu:has([data-slot='menu-item-icon']) .en-menu-item:not(:has([data-slot='menu-item-icon'])) {
-  padding-left: var(--space-32);
-}
-
-.en-menu-item[data-highlighted] {
-  background: var(--color-surface-raised);
-}
-
-.en-menu-danger {
-  color: var(--color-danger);
-}
-
-.en-menu-sep {
-  height: 1px;
-  margin: var(--space-4) 0;
-  background: var(--color-hairline);
-}
-
 .en-reader-popover {
   width: 268px;
   max-width: calc(100vw - 24px);
@@ -237,13 +169,10 @@ body:has(.en-root) {
   gap: var(--space-8);
 }
 
+/* As sheets on phones they keep the home indicator clear: their own padding replaces the
+   popup's. */
 .en-reader-popover[data-presentation='sheet'],
-.en-toc-popover[data-presentation='sheet'],
-.en-menu[data-presentation='sheet'] {
-  width: 100%;
-  max-width: none;
-  border-radius: 18px 18px 0 0;
-  border-bottom: 0;
+.en-toc-popover[data-presentation='sheet'] {
   padding-bottom: calc(var(--space-20) + env(safe-area-inset-bottom));
 }
 
@@ -713,22 +642,6 @@ body:has(.en-root) {
   font-style: italic;
   font-family: var(--font-serif);
   color: var(--color-text-tertiary);
-}
-
-/* Sheets are thumb-driven: 44px rows, phone-sized text, room above the screen edge. */
-.en-menu[data-presentation='sheet'] {
-  padding: var(--space-8) var(--space-8) calc(var(--space-12) + env(safe-area-inset-bottom));
-}
-
-.en-menu[data-presentation='sheet'] .en-menu-item {
-  min-height: var(--control-touch);
-  padding: 0 var(--space-12);
-  font-size: var(--type-body-size);
-}
-
-.en-menu[data-presentation='sheet']:has([data-slot='menu-item-icon'])
-  .en-menu-item:not(:has([data-slot='menu-item-icon'])) {
-  padding-left: var(--space-32);
 }
 
 .en-toc-popover[data-presentation='sheet'] .en-toc-link {
@@ -1412,22 +1325,6 @@ body:has(.en-root) {
   .en-toc-link:active,
   .en-revert-btn:active,
   .en-mobile-tool-btn:active {
-    transform: none;
-  }
-
-  .en-menu:not([data-presentation='sheet']),
-  .en-reader-popover:not([data-presentation='sheet']),
-  .en-toc-popover:not([data-presentation='sheet']),
-  .en-mobile-details-panel {
-    transition-property: opacity;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--ease-out);
-  }
-
-  .en-menu:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
-  .en-reader-popover:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]),
-  .en-toc-popover:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
-    opacity: 0;
     transform: none;
   }
 

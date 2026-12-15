@@ -416,12 +416,16 @@ const RETIRED = {
   "Input": ["ag-input"],
   "Select": ["ag-select-trigger", "ag-select-content", "ag-select-item", "ag-select-check", "sr-select-trigger",
     "sr-select-content", "sr-select-item", "sr-select-item-text", "sr-select-count"],
+  "Menu": ["en-menu", "en-menu-item", "en-menu-danger", "en-menu-sep"],
+  "Dialog": ["ag-alert-dialog", "ag-dialog-title", "ag-dialog-desc", "ag-dialog-actions", "ui-dialog-backdrop",
+    "cp-backdrop", "cp-close"],
+  "Drawer": ["ag-drawer-backdrop", "ag-drawer-head", "ag-drawer-title", "ag-drawer-body", "pf-margin-backdrop"],
 };
 // ui-sdk entries the design system wraps: the app imports the wrapper. Field, Input and
 // Textarea stay importable for text surfaces with their own look (the capture line, the
 // title editor); the form look is ours. Button may be imported for an unstyled button, but
 // only as BaseButton, so `Button` always means ours.
-const WRAPPED = { select: "Select" };
+const WRAPPED = { select: "Select", menu: "Menu", popover: "Popover", dialog: "Dialog", "alert-dialog": "AlertDialog", drawer: "Drawer" };
 {
   const src = path.join(root, "web/src");
   const retired = new Map(Object.entries(RETIRED).flatMap(([by, list]) => list.map((c) => [c, by])));

@@ -4,18 +4,10 @@
 
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Button } from '../design-system/primitives/Button/Button'
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from '@ui-sdk/react/drawer'
+import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useState } from 'react'
 
-import { Close } from '../design-system/icons/Icons'
 import { useToast } from '../components/Toast'
 import type { Label } from '../lib/api'
 import { formatCount } from '../lib/format'
@@ -147,18 +139,16 @@ function LabelsScreen() {
 
       {isMobile && (
         <Drawer side="bottom" open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerBackdrop />
           <DrawerContent initialFocus="content" className="ag-mobile-drawer">
-            <div className="ag-drawer-head">
-              <DrawerTitle className="ag-drawer-title" title={selected ? `#${selected.name}` : undefined}>
+            <DrawerHeader>
+              <DrawerTitle title={selected ? `#${selected.name}` : undefined}>
                 {selected ? `#${selected.name}` : 'Label'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">Rename or merge this label</DrawerDescription>
-              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
-                <Close size={15} />
-              </DrawerClose>
-            </div>
-            <div className="ag-drawer-body">{inspector}</div>
+              <DrawerCloseButton />
+            </DrawerHeader>
+            <DrawerBody>{inspector}</DrawerBody>
           </DrawerContent>
         </Drawer>
       )}

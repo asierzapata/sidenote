@@ -1,23 +1,9 @@
 // Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
 // notification levels per device, my day's hours, the timezone, the app version, and sign out.
 
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '@ui-sdk/react/alert-dialog'
+import { AlertDialog, AlertDialogActions, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '../design-system/primitives/Dialog/AlertDialog'
 import { Button } from '../design-system/primitives/Button/Button'
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from '@ui-sdk/react/drawer'
+import { Drawer, DrawerBackdrop, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
@@ -32,7 +18,6 @@ import { useDayHours, useDeviceKeyAction, useDeviceKeys, useMe, useSetDayHours, 
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
-import { Close } from '../design-system/icons/Icons'
 import { useToast } from './Toast'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
@@ -156,15 +141,13 @@ export function PreferencesDrawer({ open, onClose }: Props) {
   return (
     <>
       <Drawer side={phone ? 'bottom' : 'right'} open={open} onOpenChange={(next) => !next && onClose()}>
-        <DrawerBackdrop className="pf-margin-backdrop" />
+        <DrawerBackdrop />
         <DrawerContent className="pf-margin" initialFocus="content">
-          <header className="pf-margin-head">
+          <DrawerHeader className="pf-margin-head">
             <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
             <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, version, and session</DrawerDescription>
-            <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close preferences">
-              <Close size={15} />
-            </DrawerClose>
-          </header>
+            <DrawerCloseButton aria-label="Close preferences" />
+          </DrawerHeader>
 
           <div className="pf-margin-body">
             <section className="pf-margin-section">
@@ -270,13 +253,13 @@ export function PreferencesDrawer({ open, onClose }: Props) {
       </Drawer>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogBackdrop className="ui-dialog-backdrop" />
-        <AlertDialogContent className="ag-alert-dialog">
-          <AlertDialogTitle className="ag-dialog-title">Sign out of Sidenote here?</AlertDialogTitle>
-          <AlertDialogDescription className="ag-dialog-desc">
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Sign out of Sidenote here?</AlertDialogTitle>
+          <AlertDialogDescription>
             This browser forgets your owner key. You'll need it to sign back in; your agents keep posting.
           </AlertDialogDescription>
-          <div className="ag-dialog-actions">
+          <AlertDialogActions>
             <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
             <AlertDialogClose
               value="confirm"
@@ -288,7 +271,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             >
               Sign out
             </AlertDialogClose>
-          </div>
+          </AlertDialogActions>
         </AlertDialogContent>
       </AlertDialog>
     </>

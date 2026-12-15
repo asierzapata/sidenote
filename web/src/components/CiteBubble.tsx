@@ -1,5 +1,5 @@
 import { Button as BaseButton } from '@ui-sdk/react/button'
-import { Popover, PopoverContent, PopoverTitle } from '@ui-sdk/react/popover'
+import { Popover, PopoverContent, PopoverTitle } from '../design-system/primitives/Popover/Popover'
 import { useEffect, useState, type RefObject } from 'react'
 
 import { citation } from '../lib/reference'

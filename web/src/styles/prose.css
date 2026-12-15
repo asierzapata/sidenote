@@ -545,10 +545,7 @@
 /* ---- Image lightbox dialog ---- */
 
 .prose-lightbox-backdrop {
-  position: fixed;
-  inset: 0;
   z-index: var(--layer-toast);
-  background: var(--color-scrim);
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 

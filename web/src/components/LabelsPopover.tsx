@@ -1,5 +1,5 @@
 import { Command, CommandInput, CommandItem, CommandItemIcon, CommandList } from '@ui-sdk/react/command'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { useLabels } from '../lib/queries'

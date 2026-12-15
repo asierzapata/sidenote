@@ -71,9 +71,13 @@ body {
   }
 }
 
-:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+/* The default ring sits in the reset layer so a design-system control that draws its own
+   focus (an input's border, a drawer that takes focus on open) can replace it. */
+@layer reset {
+  :focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
 }
 
 ::selection {

@@ -77,7 +77,7 @@ export function UrgentModal() {
       open={!!entry}
       onOpenChange={(open) => !open && entry && close()}
     >
-      <AlertDialogBackdrop className="ui-dialog-backdrop" />
+      <AlertDialogBackdrop />
       <AlertDialogContent className="urgent" initialFocus="[data-urgent-first]">
         <div key={shown.id} className="urgent-scroll">
           <header className="urgent-head">

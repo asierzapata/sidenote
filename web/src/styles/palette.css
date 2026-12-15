@@ -1,16 +1,9 @@
 /* Command palette (⌘K). It opens many times a day from the keyboard, so it, its backdrop and the highlight stay instant. */
 
-.cp-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--color-scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-}
-
 /* ---- Keyboard shortcuts dialog (?) ----------------------------------------- */
 
 .sc-dialog {
+  gap: var(--space-16);
   position: fixed;
   top: 50%;
   left: 50%;
@@ -212,14 +205,12 @@
   color: var(--color-text-tertiary);
 }
 
-.cp-clear,
-.cp-close {
+.cp-clear {
   color: var(--color-text-tertiary);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .cp-clear:hover,
-  .cp-close:hover {
+  .cp-clear:hover {
     color: var(--color-text);
   }
 }

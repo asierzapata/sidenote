@@ -1,0 +1,29 @@
+@layer design-system {
+  /* Dims the page behind a dialog or a drawer. */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--color-scrim);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    transition: opacity var(--motion-base) var(--ease-out);
+  }
+
+  .backdrop:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+
+  /* Exits snap: leaving should never feel slower than arriving. */
+  .backdrop[data-ending-style] {
+    transition-duration: var(--motion-fast);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .backdrop {
+      transition-duration: var(--motion-fast);
+    }
+  }
+}

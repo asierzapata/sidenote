@@ -1,0 +1,68 @@
+@layer design-system {
+  .dialog {
+    width: min(440px, calc(100vw - 24px));
+    padding: var(--space-20);
+    border: 1px solid var(--color-hairline-strong);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-raised);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-12);
+    transform-origin: center;
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-out);
+  }
+
+  .dialog:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .dialog[data-ending-style] {
+    transition-duration: var(--motion-fast);
+  }
+
+  .dialog-title {
+    margin: 0;
+    font: var(--type-headline);
+    font-weight: 600;
+    letter-spacing: var(--type-headline-tracking);
+    overflow-wrap: anywhere;
+  }
+
+  .dialog-description {
+    margin: 0;
+    font-size: var(--type-footnote-size);
+    line-height: var(--type-footnote-line);
+    color: var(--color-text-secondary);
+  }
+
+  .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-8);
+    margin-top: var(--space-4);
+  }
+
+  .dialog-close {
+    color: var(--color-text-tertiary);
+  }
+
+  .dialog-close:hover {
+    color: var(--color-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dialog {
+      transition-property: opacity;
+      transition-duration: var(--motion-fast);
+    }
+
+    .dialog:is([data-starting-style], [data-ending-style]) {
+      transform: none;
+    }
+  }
+}

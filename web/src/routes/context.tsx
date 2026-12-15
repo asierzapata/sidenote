@@ -1,14 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from '@ui-sdk/react/drawer'
+import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import {
   SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
@@ -18,7 +11,7 @@ import { SegmentedControl, SegmentedControlItem } from '../design-system/primiti
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { Check, Close, Plus } from '../design-system/icons/Icons'
+import { Check, Plus } from '../design-system/icons/Icons'
 import { Prose } from '../components/Prose'
 import { useToast } from '../components/Toast'
 import type {
@@ -604,10 +597,10 @@ function ContextScreen() {
             if (!open) setCreating(null)
           }}
         >
-          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerBackdrop />
           <DrawerContent initialFocus="content" className="ag-mobile-drawer">
-            <div className="ag-drawer-head">
-              <DrawerTitle className="ag-drawer-title">
+            <DrawerHeader>
+              <DrawerTitle>
                 {creating
                   ? `Add to ${spec(creating).title}`
                   : selectedObs
@@ -617,11 +610,9 @@ function ContextScreen() {
                       : 'Context'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">Edit what your agents know about your work</DrawerDescription>
-              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
-                <Close size={15} />
-              </DrawerClose>
-            </div>
-            <div className="ag-drawer-body">{pane}</div>
+              <DrawerCloseButton />
+            </DrawerHeader>
+            <DrawerBody>{pane}</DrawerBody>
           </DrawerContent>
         </Drawer>
       )}

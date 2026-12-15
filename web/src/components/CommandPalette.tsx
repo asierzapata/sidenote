@@ -11,7 +11,7 @@ import {
   CommandItemIcon,
   CommandList,
 } from '@ui-sdk/react/command'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Agent, Entry, Label } from '../lib/api'
@@ -21,7 +21,7 @@ import { MOD } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { useCopyReference } from '../lib/reference'
-import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
+import { AgentsIcon, Calendar, CompassIcon, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 type Props = {
@@ -249,8 +249,8 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogBackdrop className="cp-backdrop" />
-      <DialogContent className="cp-shell" initialFocus=".cp-input">
+      <DialogBackdrop />
+      <DialogContent unstyled className="cp-shell" initialFocus=".cp-input">
         <DialogTitle className="visually-hidden">Command palette</DialogTitle>
         <Command
           filter={false}
@@ -293,9 +293,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
                 Clear
               </Button>
             )}
-            <DialogClose className="cp-close" render={<Button variant="quiet" size="sm" iconOnly />} aria-label="Close palette">
-              <Close size={14} />
-            </DialogClose>
+            <DialogCloseButton aria-label="Close palette" />
           </div>
 
           <div className="cp-split">

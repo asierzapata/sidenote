@@ -2,26 +2,20 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../design-system/icons/Icons'
+import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Desk, Hash, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ShortcutsDialog } from '../components/ShortcutsDialog'
 import { ToastProvider } from '../components/Toast'
@@ -379,14 +373,12 @@ function SignedIn() {
         </div>
 
         <Dialog open={capturing} onOpenChange={setCapturing} presentation="sheet">
-          <DialogBackdrop className="ui-dialog-backdrop" />
-          <DialogContent className="mobile-capture-sheet" initialFocus=".mobile-capture-sheet textarea">
+          <DialogBackdrop />
+          <DialogContent unstyled className="mobile-capture-sheet" initialFocus=".mobile-capture-sheet textarea">
             <div className="sheet-handle" aria-hidden="true" />
             <div className="mobile-capture-head">
               <DialogTitle className="mobile-capture-title">Write something down</DialogTitle>
-              <DialogClose render={<Button variant="quiet" iconOnly />} aria-label="Close capture">
-                <Close size={15} />
-              </DialogClose>
+              <DialogCloseButton aria-label="Close capture" size="md" />
             </div>
             <CaptureLine autoFocus label={label} variant="sheet" onSaved={() => setCapturing(false)} />
           </DialogContent>

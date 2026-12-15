@@ -1,7 +1,5 @@
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 
-import { Close } from '../design-system/icons/Icons'
-import { Button } from '../design-system/primitives/Button/Button'
 
 interface ShortcutRow {
   keys: string[]
@@ -60,13 +58,11 @@ const GROUPS: ShortcutGroup[] = [
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} presentation="auto">
-      <DialogBackdrop className="cp-backdrop" />
+      <DialogBackdrop />
       <DialogContent className="sc-dialog">
         <div className="sc-head">
           <DialogTitle className="sc-title">Keyboard shortcuts</DialogTitle>
-          <DialogClose className="cp-close" render={<Button variant="quiet" size="sm" iconOnly />} aria-label="Close shortcuts">
-            <Close size={14} />
-          </DialogClose>
+          <DialogCloseButton aria-label="Close shortcuts" />
         </div>
 
         <div className="sc-body">

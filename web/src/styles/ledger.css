@@ -527,9 +527,6 @@ body:has(.lg-home:not(.dy)) {
   min-height: 60dvh;
 }
 
-
-
-
 .lg-title-short,
 .lg-status-short,
 .lg-phone-tool {
@@ -1360,27 +1357,6 @@ body:has(.lg-home:not(.dy)) {
   min-width: 0;
 }
 
-.ui-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: var(--color-scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
-  transition: opacity var(--motion-base) var(--ease-out);
-}
-
-.ui-dialog-backdrop:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-}
-
-/* Exit faster than entry, in step with the urgent modal's 150ms close. */
-.ui-dialog-backdrop[data-ending-style] {
-  transition-duration: var(--motion-fast);
-}
-
 .mobile-capture-sheet {
   position: fixed;
   inset: auto 0 0 0;
@@ -1502,8 +1478,6 @@ body:has(.lg-home:not(.dy)) {
     height: 100%;
     min-height: 0;
   }
-
-
 
   .lg-title-long,
   .lg-status-long {
@@ -1820,7 +1794,6 @@ body:has(.lg-home:not(.dy)) {
 
   .lg-mast-pop,
   .snooze-popover,
-  .ui-dialog-backdrop,
   .toast,
   .lg-check-ind,
   .lg-task-slot {

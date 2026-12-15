@@ -1,12 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { Close } from '../design-system/icons/Icons'
 import { applyQuoteMarks, clearQuoteMarks, type ProseQuote } from '../lib/quote-match'
-import { Button } from '../design-system/primitives/Button/Button'
 
 export interface TocHeading {
   id: string
@@ -345,7 +343,7 @@ export function Prose({
       )}
       <Dialog open={lightbox !== null} onOpenChange={(open) => !open && setLightbox(null)}>
         <DialogBackdrop className="prose-lightbox-backdrop" />
-        <DialogContent className="prose-lightbox-content">
+        <DialogContent unstyled className="prose-lightbox-content">
           {lightbox && (
             <>
               <div className="prose-lightbox-head">
@@ -359,9 +357,7 @@ export function Prose({
                   >
                     Open original
                   </a>
-                  <DialogClose className="prose-lightbox-close" render={<Button variant="quiet" iconOnly />} aria-label="Close image preview">
-                    <Close size={16} />
-                  </DialogClose>
+                  <DialogCloseButton className="prose-lightbox-close" aria-label="Close image preview" size="md" />
                 </div>
               </div>
               <div className="prose-lightbox-body">

@@ -1,22 +1,8 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import {
-  AlertDialog,
-  AlertDialogBackdrop,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '@ui-sdk/react/alert-dialog'
+import { AlertDialog, AlertDialogActions, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '../design-system/primitives/Dialog/AlertDialog'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import {
-  Drawer,
-  DrawerBackdrop,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-} from '@ui-sdk/react/drawer'
+import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import {
   SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
@@ -26,7 +12,7 @@ import { SegmentedControl, SegmentedControlItem } from '../design-system/primiti
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { Close, Plus } from '../design-system/icons/Icons'
+import { Plus } from '../design-system/icons/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent, AgentScope } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
@@ -469,40 +455,38 @@ function AgentsScreen() {
             if (!open) setCreating(false)
           }}
         >
-          <DrawerBackdrop className="ag-drawer-backdrop" />
+          <DrawerBackdrop />
           <DrawerContent initialFocus="content" className="ag-mobile-drawer">
-            <div className="ag-drawer-head">
-              <DrawerTitle className="ag-drawer-title" title={selected?.name}>
+            <DrawerHeader>
+              <DrawerTitle title={selected?.name}>
                 {mintedToken ? 'One-time token' : creating ? 'New agent' : selected?.name ?? 'Agent'}
               </DrawerTitle>
               <DrawerDescription className="visually-hidden">
                 Configure correspondent settings and credentials
               </DrawerDescription>
-              <DrawerClose render={<Button variant="quiet" iconOnly />} aria-label="Close">
-                <Close size={15} />
-              </DrawerClose>
-            </div>
-            <div className="ag-drawer-body">{paneContent}</div>
+              <DrawerCloseButton />
+            </DrawerHeader>
+            <DrawerBody>{paneContent}</DrawerBody>
           </DrawerContent>
         </Drawer>
       )}
 
       <AlertDialog open={!!confirmState} onOpenChange={(open) => !open && setConfirmState(null)}>
-        <AlertDialogBackdrop className="ui-dialog-backdrop" />
-        <AlertDialogContent className="ag-alert-dialog">
-          <AlertDialogTitle className="ag-dialog-title">
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>
             {confirmState?.kind === 'revoke'
               ? `Revoke ${confirmState.agent.name}?`
               : `Rotate token for ${confirmState?.agent.name ?? ''}?`}
           </AlertDialogTitle>
-          <AlertDialogDescription className="ag-dialog-desc">
+          <AlertDialogDescription>
             {confirmState?.kind === 'revoke' && confirmState.agent.connected_app
               ? `${confirmState.agent.connected_app} is disconnected immediately. Entries it already wrote stay in Sidenote.`
               : confirmState?.kind === 'revoke'
               ? 'Its token stops working immediately. Entries it already wrote stay in Sidenote.'
               : 'A new token is generated once and the current token stops working immediately.'}
           </AlertDialogDescription>
-          <div className="ag-dialog-actions">
+          <AlertDialogActions>
             <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
             <AlertDialogClose
               value="confirm"
@@ -521,7 +505,7 @@ function AgentsScreen() {
                   : 'Revoke agent'
                 : 'Generate new token'}
             </AlertDialogClose>
-          </div>
+          </AlertDialogActions>
         </AlertDialogContent>
       </AlertDialog>
     </main>

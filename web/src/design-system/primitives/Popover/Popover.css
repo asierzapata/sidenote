@@ -1,0 +1,6 @@
+@layer design-system {
+  .popover {
+    max-width: calc(100vw - 24px);
+    padding: var(--space-16);
+  }
+}

@@ -41,6 +41,8 @@ export const Invalid = meta.story({
     await userEvent.clear(input)
     await userEvent.type(input, 'daily-brief')
     await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+    // Focus depends on whether the test browser's window is focused; blur so the screenshot doesn't.
+    input.blur()
   },
 })
 

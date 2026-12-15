@@ -5,20 +5,8 @@ import { Button } from '../design-system/primitives/Button/Button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
-import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuItemIcon,
-  MenuSeparator,
-  MenuTrigger,
-} from '@ui-sdk/react/menu'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from '@ui-sdk/react/popover'
+import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '../design-system/primitives/Menu/Menu'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -969,9 +957,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             <MenuTrigger render={<Button variant="quiet" iconOnly />} aria-label="More entry actions">
               <MoreIcon size={16} />
             </MenuTrigger>
-            <MenuContent side="bottom" align="end" sideOffset={6} className="en-menu">
+            <MenuContent side="bottom" align="end" sideOffset={6}>
               {editable && (
-                <MenuItem value="edit" className="en-menu-item">
+                <MenuItem value="edit">
                   <MenuItemIcon>
                     <Pencil size={14} />
                   </MenuItemIcon>
@@ -979,7 +967,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </MenuItem>
               )}
               {!entry.done_at && (
-                <MenuItem value="flag" className="en-menu-item">
+                <MenuItem value="flag">
                   <span>{flagged ? 'Remove my flag' : 'Flag: needs you'}</span>
                 </MenuItem>
               )}
@@ -987,35 +975,35 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 kindsFor(entry)
                   .filter((k) => k !== entry.kind)
                   .map((k) => (
-                    <MenuItem key={k} value={k} className="en-menu-item">
+                    <MenuItem key={k} value={k}>
                       <span>Make it a {k}</span>
                     </MenuItem>
                   ))}
-              <MenuSeparator className="en-menu-sep" />
+              <MenuSeparator />
               {entry.asking && (
-                <MenuItem value="dismiss" className="en-menu-item en-only-mobile-item">
+                <MenuItem value="dismiss" className="en-only-mobile-item">
                   <span>Dismiss</span>
                 </MenuItem>
               )}
-              <MenuItem value={entry.read_at ? 'unread' : 'read'} className="en-menu-item">
+              <MenuItem value={entry.read_at ? 'unread' : 'read'}>
                 <MenuItemIcon>
                   <MailUnreadIcon size={14} />
                 </MenuItemIcon>
                 <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
               </MenuItem>
-              <MenuItem value="copy-reference" className="en-menu-item">
+              <MenuItem value="copy-reference">
                 <MenuItemIcon>
                   <LinkIcon size={14} />
                 </MenuItemIcon>
                 <span>Copy reference for an agent</span>
               </MenuItem>
-              <MenuItem value="copy-link" className="en-menu-item">
+              <MenuItem value="copy-link">
                 <MenuItemIcon>
                   <LinkIcon size={14} />
                 </MenuItemIcon>
                 <span>Copy link</span>
               </MenuItem>
-              <MenuItem value="copy-md" className="en-menu-item">
+              <MenuItem value="copy-md">
                 <MenuItemIcon>
                   <CopyIcon size={14} />
                 </MenuItemIcon>
@@ -1023,8 +1011,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               </MenuItem>
               {!entry.deleted_at && (
                 <>
-                  <MenuSeparator className="en-menu-sep" />
-                  <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
+                  <MenuSeparator />
+                  <MenuItem value="delete" destructive>
                     <MenuItemIcon>
                       <TrashIcon size={14} />
                     </MenuItemIcon>
@@ -1061,9 +1049,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
                 {KIND_LABEL[entry.kind]}
               </MenuTrigger>
-              <MenuContent side="bottom" align="start" sideOffset={6} className="en-menu">
+              <MenuContent side="bottom" align="start" sideOffset={6}>
                 {kindsFor(entry).map((k) => (
-                  <MenuItem key={k} value={k} className="en-menu-item">
+                  <MenuItem key={k} value={k}>
                     {k === entry.kind && (
                       <MenuItemIcon>
                         <Check size={13} />
@@ -1289,9 +1277,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                             <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
                               {KIND_LABEL[entry.kind]}
                             </MenuTrigger>
-                            <MenuContent side="bottom" align="start" sideOffset={6} className="en-menu">
+                            <MenuContent side="bottom" align="start" sideOffset={6}>
                               {kindsFor(entry).map((k) => (
-                                <MenuItem key={k} value={k} className="en-menu-item">
+                                <MenuItem key={k} value={k}>
                                   {k === entry.kind && (
                                     <MenuItemIcon>
                                       <Check size={13} />
@@ -1824,14 +1812,14 @@ function MarginNote({
             <MenuTrigger render={<Button variant="quiet" iconOnly />} className="en-margin-more" aria-label="Margin note actions">
               <MoreIcon size={14} />
             </MenuTrigger>
-            <MenuContent side="bottom" align="end" sideOffset={4} className="en-menu">
-              <MenuItem value="edit" className="en-menu-item">
+            <MenuContent side="bottom" align="end" sideOffset={4}>
+              <MenuItem value="edit">
                 <MenuItemIcon>
                   <Pencil size={14} />
                 </MenuItemIcon>
                 <span>Edit note</span>
               </MenuItem>
-              <MenuItem value="delete" destructive className="en-menu-item en-menu-danger">
+              <MenuItem value="delete" destructive>
                 <MenuItemIcon>
                   <TrashIcon size={14} />
                 </MenuItemIcon>
