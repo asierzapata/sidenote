@@ -264,7 +264,7 @@ async function apiRequest<T>(method: string, path: string, body?: unknown): Prom
 
 export const api = Object.assign(apiRequest, {
   deviceKeys: {
-    list: async () => (await apiRequest<{ keys: DeviceKey[] }>('GET', '/device-keys')).keys,
+    list: async () => (await apiRequest<{ device_keys: DeviceKey[] }>('GET', '/device-keys')).device_keys,
     create: (name: string) => apiRequest<{ key: DeviceKey; token: string }>('POST', '/device-keys', { name }),
     revoke: (id: number) => apiRequest<void>('DELETE', `/device-keys/${id}`),
   },
