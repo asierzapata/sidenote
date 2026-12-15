@@ -30,8 +30,9 @@ pub const LOOKBACK: Duration = Duration::days(7);
 /// ended, at its last event plus this. Claude Code doesn't always get to send `SessionEnd`.
 pub const STALE_AFTER: Duration = Duration::hours(12);
 
-/// The bundle id or site the Claude notification goes to when it isn't a thread.
-const CLAUDE_APP: &str = "claude.ai";
+/// The bundle ids or sites a Claude notification goes to when it isn't a thread: the web app and
+/// the desktop app (whose sessions the Mac collector reports as `claude_session` when it can).
+const CLAUDE_APPS: [&str; 2] = ["claude.ai", "com.anthropic.claudefordesktop"];
 
 #[derive(Clone, Copy, Debug)]
 pub struct Range {
@@ -360,7 +361,7 @@ fn leads_to(n: Notification, visit: &Raw) -> bool {
     match (&visit.identity, n) {
         (Identity::Thread(_), Notification::Claude) => true,
         (Identity::Thread(_), _) => false,
-        (_, Notification::Claude) => app == CLAUDE_APP || claude_session,
+        (_, Notification::Claude) => CLAUDE_APPS.contains(&app.as_str()) || claude_session,
         (_, Notification::Slack) => app.contains("slack") || visit.surface.category == Category::Comms,
         (_, Notification::Mail) => app.contains("mail") || visit.surface.category == Category::Comms,
         (_, Notification::Calendar) => app.contains("calendar") || app.contains("ical"),

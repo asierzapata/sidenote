@@ -296,6 +296,31 @@ fn the_most_recent_matching_trigger_wins_and_a_claude_notification_leads_to_a_th
 }
 
 #[test]
+fn a_claude_notification_leads_to_the_claude_desktop_app_with_or_without_a_known_session() {
+    let desktop = "com.anthropic.claudefordesktop";
+    let on_session = Surface {
+        app: desktop.into(),
+        category: Category::Other,
+        r: Some(Ref { ty: RefType::ClaudeSession, id: "3f2b8c1e-1111-4222-8333-444455556666".into() }),
+    };
+    let d = morning(
+        Stream::default()
+            .focus("09:00:00", API)
+            .trigger("09:10:00", Notification::Claude)
+            .app("09:10:05", desktop, Category::Other)
+            .focus("09:20:00", API)
+            .trigger("09:30:00", Notification::Claude)
+            .push("09:30:05", None, Signal::Focus(on_session))
+            .focus("09:40:00", API)
+            .trigger("09:50:00", Notification::Claude)
+            .slack("09:50:05"),
+    );
+    assert_eq!(d.visits[1].triggered_by, Some(Notification::Claude), "the app, session unknown");
+    assert_eq!(d.visits[3].triggered_by, Some(Notification::Claude), "a session on screen");
+    assert_eq!(d.visits[5].triggered_by, None, "Claude's ping doesn't explain Slack");
+}
+
+#[test]
 fn a_triggered_switch_away_from_a_thread_is_an_interruption_of_that_thread() {
     let d = morning(
         Stream::default()
