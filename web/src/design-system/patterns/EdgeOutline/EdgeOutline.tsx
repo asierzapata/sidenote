@@ -1,5 +1,5 @@
 import { Button as BaseButton } from '@ui-sdk/react/button'
-import type { ComponentProps } from 'react'
+import { useEffect, useRef, type ComponentProps } from 'react'
 import { cx } from '../../lib/cx'
 import './EdgeOutline.css'
 
@@ -23,10 +23,24 @@ export type EdgeOutlineProps = Omit<ComponentProps<'nav'>, 'onSelect'> & {
  * focusing it opens the labels on a panel over the text. It sits absolutely in the nearest
  * positioned ancestor, which must not be the scroller, so it stays put while the text scrolls;
  * that pane keeps `--edge-outline-gutter` clear on its left so the marks never cover text.
+ * An outline taller than the pane scrolls itself to keep the active mark in view.
  */
 export function EdgeOutline({ items, activeId, onSelect, className, ...props }: EdgeOutlineProps) {
+  const navRef = useRef<HTMLElement>(null)
+
+  // Scrolls only the outline: scrollIntoView would also scroll the reading pane under it.
+  useEffect(() => {
+    const nav = navRef.current
+    const mark = nav?.querySelector<HTMLElement>('[data-active]')
+    if (!nav || !mark || nav.scrollHeight <= nav.clientHeight) return
+    const top = mark.offsetTop - nav.scrollTop
+    if (top < 0 || top + mark.offsetHeight > nav.clientHeight) {
+      nav.scrollTop = mark.offsetTop - (nav.clientHeight - mark.offsetHeight) / 2
+    }
+  }, [activeId])
+
   return (
-    <nav {...props} className={cx('edge-outline', className)}>
+    <nav {...props} ref={navRef} className={cx('edge-outline', className)}>
       {items.map((item) => (
         <BaseButton
           key={item.id}

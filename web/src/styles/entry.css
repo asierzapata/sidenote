@@ -912,6 +912,8 @@ body:has(.en-root) {
   font-style: italic;
   font-family: var(--font-serif);
   resize: none;
+  /* Text wraps, so there is never anything to scroll to sideways. */
+  overflow-x: hidden;
   transition: border-color var(--motion-fast) var(--ease-out);
 }
 

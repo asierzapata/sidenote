@@ -14,13 +14,20 @@
     flex-direction: column;
     gap: var(--space-4);
     max-height: 80%;
+    /* A long outline scrolls, without a bar: the marks are the scrollbar. */
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     padding: var(--space-4);
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     transition:
       background-color var(--motion-fast) var(--ease-out),
       border-color var(--motion-fast) var(--ease-out);
+  }
+
+  .edge-outline::-webkit-scrollbar {
+    display: none;
   }
 
   /* Open, the labels lie over the text, so the panel is solid. */
