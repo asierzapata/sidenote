@@ -635,6 +635,17 @@ body:has(.lg-home:not(.dy)) {
   box-shadow: inset 0 -1.5px 0 var(--color-accent);
 }
 
+/* The attach button and the N key or Save button, centred on the input's first line whatever
+ * their own heights: the row aligns to the top so the input can grow, and these stay put. */
+.lg-capture-trail {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-shrink: 0;
+  height: 1lh;
+  font: var(--type-callout);
+}
+
 .lg-capture-attach {
   width: 26px;
   height: 26px;
@@ -1286,7 +1297,6 @@ body:has(.lg-home:not(.dy)) {
   inset: auto;
   bottom: 24px;
   inset-inline-end: var(--space-24);
-  right: auto;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1642,7 +1652,10 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .toast-region {
-    inset-inline: var(--space-16);
+    /* Centred at ui-sdk's width, never closer than 16px to either edge. */
+    inset-inline: 0;
+    margin-inline: auto;
+    max-width: calc(100vw - 2 * var(--space-16));
     bottom: calc(88px + env(safe-area-inset-bottom));
     display: flex;
     justify-content: center;

@@ -145,6 +145,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
         multiple
         className="visually-hidden"
         tabIndex={-1}
+        aria-label="Attach image"
         onChange={(e) => {
           const files = e.target.files
           if (files?.length) void upload(files, appendImage)
@@ -223,29 +224,31 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
             </div>
           )}
 
-          <Button
-            variant="quiet" iconOnly className="lg-capture-attach"
-            aria-label={uploading ? 'Uploading image…' : 'Attach image'}
-            title={uploading ? 'Uploading image…' : 'Attach image'}
-            disabled={uploading}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <ImageIcon size={15} />
-          </Button>
-
-          {draft.trim() ? (
+          <div className="lg-capture-trail">
             <Button
-              variant="primary" size="sm"
-              disabled={capture.isPending || uploading}
+              variant="quiet" iconOnly className="lg-capture-attach"
+              aria-label={uploading ? 'Uploading image…' : 'Attach image'}
+              title={uploading ? 'Uploading image…' : 'Attach image'}
+              disabled={uploading}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={save}
+              onClick={() => fileInputRef.current?.click()}
             >
-              Save ↵
+              <ImageIcon size={15} />
             </Button>
-          ) : (
-            !focused && <Kbd >N</Kbd>
-          )}
+
+            {draft.trim() ? (
+              <Button
+                variant="primary" size="sm"
+                disabled={capture.isPending || uploading}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={save}
+              >
+                Save ↵
+              </Button>
+            ) : (
+              !focused && <Kbd>N</Kbd>
+            )}
+          </div>
         </div>
       )
     }
