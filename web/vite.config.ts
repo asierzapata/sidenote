@@ -1,9 +1,12 @@
+/// <reference types="vitest/config" />
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import type { Plugin } from 'vite'
+import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
+import { playwright } from '@vitest/browser-playwright'
 
 // Each build gets an id, compiled into the app and written to /version.json, so an open
 // window can tell that the server now serves a newer build (see src/lib/update.ts).
@@ -52,5 +55,37 @@ export default defineConfig({
     // Keep every script external, so the server's CSP needs no exceptions.
     modulePreload: { polyfill: false },
     assetsInlineLimit: 0,
+  },
+  test: {
+    projects: [
+      {
+        extends: true,
+        plugins: [
+          // Every story is a test: it renders, runs its play function and the a11y checks.
+          storybookTest({ configDir: join(import.meta.dirname, '.storybook') }),
+        ],
+        test: {
+          name: 'storybook',
+          // server.host exposes the dev server to phones, which turns off Vitest's file
+          // writes; the test browser stays on this machine, so it may write screenshots.
+          api: { host: '127.0.0.1', allowWrite: true },
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright({}),
+            expect: {
+              toMatchScreenshot: {
+                resolveScreenshotPath: ({ arg, ext, root }) => join(root, '.storybook/screenshots', `${arg}${ext}`),
+              },
+            },
+            // Contrast is checked in both themes: tokens.css follows prefers-color-scheme.
+            instances: [
+              { browser: 'chromium', name: 'light' },
+              { browser: 'chromium', name: 'dark', provider: playwright({ contextOptions: { colorScheme: 'dark' } }) },
+            ],
+          },
+        },
+      },
+    ],
   },
 })

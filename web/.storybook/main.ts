@@ -10,5 +10,7 @@ export default defineMain({
       // GitHub-flavored markdown, for the tables on the token pages.
       options: { mdxPluginOptions: { mdxCompileOptions: { remarkPlugins: [remarkGfm] } } },
     },
+    '@storybook/addon-vitest',
+    '@storybook/addon-a11y',
   ],
 })

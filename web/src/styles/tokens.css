@@ -30,7 +30,7 @@
   --l-hairline-strong: rgba(0, 0, 0, 0.26);
   --l-ink: #000000;
   --l-ink-secondary: rgba(0, 0, 0, 0.62);
-  --l-ink-tertiary: rgba(0, 0, 0, 0.46);
+  --l-ink-tertiary: rgba(0, 0, 0, 0.55); /* 4.5:1 on --l-active, the darkest surface text sits on */
   --l-accent: #000000;
   --l-accent-muted: rgba(0, 0, 0, 0.08);
   --l-on-accent: #ffffff;

@@ -1,4 +1,4 @@
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Popover, PopoverContent, PopoverTitle } from '@ui-sdk/react/popover'
 import { useEffect, useState, type RefObject } from 'react'
 
@@ -77,12 +77,12 @@ export function CiteBubble({ citation: c }: { citation: ReturnType<typeof useCit
         className="en-cite"
       >
         <PopoverTitle className="visually-hidden">Cite the selection</PopoverTitle>
-        <Button className="en-cite-btn" onMouseDown={(e) => e.preventDefault()} onClick={c.copy}>
+        <BaseButton className="en-cite-btn" onMouseDown={(e) => e.preventDefault()} onClick={c.copy}>
           <span className="en-cite-label" key={c.copied ? 'done' : 'cite'}>
             {c.copied && <Check size={11} />}
             {c.copied ? 'Cited' : 'Cite for agent'}
           </span>
-        </Button>
+        </BaseButton>
         {!c.copied && (
           <>
             <span className="en-cite-sep" aria-hidden="true" />

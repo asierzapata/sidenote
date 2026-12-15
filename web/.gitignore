@@ -1,0 +1,3 @@
+
+# Vitest browser attachments (screenshot diffs of failing stories)
+.vitest/

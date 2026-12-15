@@ -400,6 +400,47 @@ for (const full of cssFiles) {
   }
 }
 
+// Classes the design system replaced. A page that brings one back has copied a primitive
+// instead of using it; the message names what to use. Add a class here when you retire it.
+const RETIRED = {
+  "Button": ["pill", "pill-primary", "pill-quiet", "pill-danger", "pill-small", "icon-btn", "circle-btn",
+    "ag-text-btn", "pf-text-btn", "cp-text-btn", "cp-icon-btn", "urgent-text-btn"],
+  "SegmentedControl": ["ag-seg", "ag-seg-item", "ag-seg-ind", "sr-seg", "sr-seg-item", "sr-seg-ind",
+    "an-seg", "an-seg-item", "an-seg-ind"],
+  "Eyebrow": ["ag-eyebrow", "dy-eyebrow", "pf-eyebrow", "lg-side-title", "lg-rail-label", "en-toc-label"],
+  "PageHeader": ["lg-bar", "lg-bar-left", "lg-bar-right", "lg-title", "ag-bar-left", "ag-bar-meta",
+    "ag-bar-actions", "sr-bar", "sr-bar-left", "sr-bar-meta", "sr-bar-right", "en-bar-left"],
+  "ListRow": ["ag-rows", "ag-row", "ag-row-wrap", "ag-row-body", "ag-row-top", "ag-row-name", "ag-row-sub"],
+  "EmptyState": ["ag-empty", "sr-empty", "sr-empty-title", "sr-empty-sub"],
+};
+// ui-sdk entries the design system wraps: the app imports the wrapper. Button may be
+// imported for an unstyled button, but only as BaseButton, so `Button` always means ours.
+const WRAPPED = {};
+{
+  const src = path.join(root, "web/src");
+  const retired = new Map(Object.entries(RETIRED).flatMap(([by, list]) => list.map((c) => [c, by])));
+  const classRe = /(?<![\w-])([a-z][a-z0-9]*(?:-[a-z0-9]+)+|pill)(?![\w-])/g;
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === "design-system" ? [] : walk(path.join(dir, e.name))) : /\.(tsx?|css)$/.test(e.name) ? [path.join(dir, e.name)] : []);
+  for (const file of walk(src)) {
+    const rel = path.relative(src, file);
+    const css = file.endsWith(".css");
+    fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      const where = `${rel}:${i + 1}`;
+      const scopes = css
+        ? [...line.matchAll(/\.([a-z][\w-]*)/g)].filter(() => !/^\s*[a-z-]+\s*:/.test(line)).map((m) => m[1])
+        : [...line.matchAll(/(?:className|triggerClassName|class)=["'`{]([^"'`}]*)/g)].flatMap((m) => [...m[1].matchAll(classRe)].map((c) => c[1]));
+      for (const c of new Set(scopes))
+        if (retired.has(c)) findings.push({ where, msg: `.${c} is retired: use ${retired.get(c)} from the design system`, moved: false });
+      if (css) return;
+      const imp = line.match(/import\s*\{([^}]*)\}\s*from\s*['"]@ui-sdk\/react\/([a-z-]+)['"]/);
+      if (imp && WRAPPED[imp[2]]) findings.push({ where, msg: `imports @ui-sdk/react/${imp[2]}: use ${WRAPPED[imp[2]]} from the design system`, moved: false });
+      if (imp && imp[2] === "button" && /(^|[\s,])Button(\s*[,}]|\s*$)/.test(imp[1]))
+        findings.push({ where, msg: "imports ui-sdk's Button as Button: import it as BaseButton, or use the design-system Button", moved: false });
+    });
+  }
+}
+
 // TypeScript reads breakpoints from src/lib/breakpoints.ts, whose widths are --bp-* steps;
 // a width query written anywhere else is a copy that can drift.
 {

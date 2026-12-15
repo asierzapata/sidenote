@@ -1,5 +1,6 @@
 import { definePreview } from '@storybook/react-vite'
 import addonDocs from '@storybook/addon-docs'
+import addonA11y from '@storybook/addon-a11y'
 
 // The app's own styles, in the order src/main.tsx loads them, so stories render with the
 // real tokens and base rules.
@@ -8,7 +9,18 @@ import '../src/styles/tokens.css'
 import '../src/styles/base.css'
 
 export default definePreview({
-  addons: [addonDocs()],
+  addons: [addonDocs(), addonA11y()],
+  // An accessibility violation fails the story's test, in Storybook and in verify.sh.
+  parameters: { a11y: { test: 'error' } },
+  tags: ['autodocs'],
+  // Under Vitest, each story's final state is compared with its committed screenshot, so a
+  // change to a token or a shared rule that moves a component shows up as a failing story.
+  async afterEach({ canvasElement, id }) {
+    if (!('__vitest_browser__' in globalThis)) return
+    const [{ page }, { expect }] = await Promise.all([import('vitest/browser'), import('vitest')])
+    const scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    await expect.element(page.elementLocator(canvasElement)).toMatchScreenshot(`${id}--${scheme}`)
+  },
   // Stories sit on the app's page colour, so components read in light and dark.
   decorators: [
     (Story) => (

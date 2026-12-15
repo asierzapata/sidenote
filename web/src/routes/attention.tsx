@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { Button } from '@ui-sdk/react/button'
+import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -237,13 +237,13 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
             const good = m.better === 'high' ? v >= mid : v <= mid
             const monday = new Date(`${x.date}T12:00:00`).getDay() === 1
             return (
-              <Button key={x.date} className="an-frame" data-week={monday || undefined} data-selected={x.date === d.date || undefined} onClick={() => goDay(days.indexOf(x))}>
+              <BaseButton key={x.date} className="an-frame" data-week={monday || undefined} data-selected={x.date === d.date || undefined} onClick={() => goDay(days.indexOf(x))}>
                 <span className="an-frame-day">{x.isToday ? 'Today' : dayLabel(x.date, 'short')}</span>
                 <span className="an-frame-v" data-good={good || undefined}>
                   {m.format(v)}
                 </span>
                 <Fingerprint d={x} height={wall ? 20 : 14} />
-              </Button>
+              </BaseButton>
             )
           })}
         </div>
@@ -266,15 +266,15 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
             </span>
             <span className="an-zoom-hint">{narrow ? 'Pinch or tap a sentence to zoom' : 'Drag across the score to zoom · ⌘ scroll or pinch · ? for keys'}</span>
             <span className="an-zoom-btns">
-              <Button className="an-zbtn" aria-label="Zoom out" disabled={!zoomed} onClick={() => zoomBy(2)}>
+              <BaseButton className="an-zbtn" aria-label="Zoom out" disabled={!zoomed} onClick={() => zoomBy(2)}>
                 −
-              </Button>
-              <Button className="an-zbtn" aria-label="Zoom in" disabled={view[1] - view[0] <= 5 * 60_000 + 1} onClick={() => zoomBy(0.5)}>
+              </BaseButton>
+              <BaseButton className="an-zbtn" aria-label="Zoom in" disabled={view[1] - view[0] <= 5 * 60_000 + 1} onClick={() => zoomBy(0.5)}>
                 +
-              </Button>
-              <Button className="an-zbtn an-zbtn-wide" disabled={!zoomed} onClick={() => setView([d.start, d.end], true)}>
+              </BaseButton>
+              <BaseButton className="an-zbtn an-zbtn-wide" disabled={!zoomed} onClick={() => setView([d.start, d.end], true)}>
                 Whole day
-              </Button>
+              </BaseButton>
               {!narrow && (
                 <Popover open={keysOpen} onOpenChange={setKeysOpen}>
                   <PopoverTrigger className="an-zbtn" aria-label="Keyboard shortcuts">

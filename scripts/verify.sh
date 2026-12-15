@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks the whole app after a change: Rust tests, the web build, the ui-sdk rule, and a
+# Checks the whole app after a change: Rust tests, the web build, the ui-sdk rule, the story
+# tests, and a
 # smoke test of the production binary (API, web push and embedded web app) against a
 # throwaway, seeded database. Nothing touches ./data, .verify/ or your owner key.
 #
@@ -44,6 +45,9 @@ run ui-sdk-roles scripts/check-ui-sdk.sh
 run design-tokens node scripts/design-tokens.mjs --check
 run token-docs node scripts/token-docs.mjs --check
 run storybook-build bash -c 'cd web && npm run build-storybook -- --quiet'
+# Every story renders, runs its play function, passes axe in light and dark, and matches its
+# screenshot (web/src/**/__screenshots__). After a deliberate visual change: npm run test-stories -- -u
+run story-tests bash -c 'cd web && npm run test-stories'
 
 if [ "$smoke" = 1 ]; then
   # The binary embeds web/dist, so build it after the web build to smoke-test what ships.
