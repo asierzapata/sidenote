@@ -31,3 +31,11 @@ nonisolated enum ThreadLookup {
     @concurrent
     static func resolve(cwd: String) async -> ThreadInfo? { resolver.resolve(cwd: cwd) }
 }
+
+/// Reading the Claude desktop app's session files is disk work: keep it off the main actor.
+nonisolated enum ClaudeDesktopLookup {
+    static let sessions = ClaudeDesktopSessions()
+
+    @concurrent
+    static func focused() async -> ClaudeDesktopSession? { sessions.focused() }
+}

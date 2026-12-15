@@ -58,6 +58,8 @@ final class Collector {
     // Focus state.
     private var frontmostBundleID: String?
     private var rexFocus: (focus: RexFocus, thread: ThreadInfo?)?
+    private var claudeFocus: (session: ClaudeDesktopSession, thread: ThreadInfo?)?
+    private var claudeTask: Task<Void, Never>?
 
     private let recorder = Recorder()
     private var notificationWatcher: NotificationWatcher?
@@ -74,6 +76,7 @@ final class Collector {
         guard !started else { return }
         started = true
         frontmostBundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        LoginItem.ensureRegistered()
         observeSystem()
         startNotifications()
         updateRexWatching()
@@ -173,7 +176,10 @@ final class Collector {
     private func appActivated(_ bundleID: String?) {
         guard let bundleID, bundleID != Bundle.main.bundleIdentifier else { return }
         frontmostBundleID = bundleID
-        if bundleID == AppCategory.rexBundleID, rexWatcher != nil {
+        claudeTask?.cancel()
+        if bundleID == AppCategory.claudeDesktopBundleID {
+            watchClaudeDesktop()  // emits once the session on screen is known
+        } else if bundleID == AppCategory.rexBundleID, rexWatcher != nil {
             resolveRexSession(force: true)  // emits once the visible session is known
         } else {
             emitFocus()
@@ -188,6 +194,9 @@ final class Collector {
         if bundleID == AppCategory.rexBundleID, let rex = rexFocus {
             let surface = Surface(app: bundleID, category: category, ref: Ref(type: .rexBlock, id: rex.focus.blockID))
             recorder.record(.focus, surface: surface, thread: rex.thread)
+        } else if bundleID == AppCategory.claudeDesktopBundleID, let claude = claudeFocus {
+            let surface = Surface(app: bundleID, category: category, ref: Ref(type: .claudeSession, id: claude.session.sessionID))
+            recorder.record(.focus, surface: surface, thread: claude.thread)
         } else {
             recorder.record(.focus, surface: Surface(app: bundleID, category: category))
         }
@@ -273,6 +282,35 @@ final class Collector {
         let changed = rexFocus?.focus != focus
         rexFocus = (focus, thread)
         if frontmostBundleID == AppCategory.rexBundleID, force || changed { emitFocus() }
+    }
+
+    // MARK: Claude desktop
+
+    /// While the Claude desktop app is in front, follows which Claude Code session it shows (1 s
+    /// poll of its session files) and emits a `focus` when that changes. The first pass always emits.
+    private func watchClaudeDesktop() {
+        claudeTask = Task { [weak self] in
+            var first = true
+            while !Task.isCancelled {
+                await self?.claudeSessionTick(force: first)
+                first = false
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func claudeSessionTick(force: Bool) async {
+        let session = await ClaudeDesktopLookup.focused()
+        guard !Task.isCancelled, frontmostBundleID == AppCategory.claudeDesktopBundleID else { return }
+        if session == claudeFocus?.session, !force { return }
+        if let session, session != claudeFocus?.session {
+            let thread = await ThreadLookup.resolve(cwd: session.cwd)
+            guard !Task.isCancelled else { return }
+            claudeFocus = (session, thread)
+        } else if session == nil {
+            claudeFocus = nil
+        }
+        emitFocus()
     }
 
     // MARK: Notifications (Accessibility)

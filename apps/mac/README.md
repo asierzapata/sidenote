@@ -22,7 +22,8 @@ scripts/build-app.sh # release build -> dist/Sidenote Activity.app (CLI inside C
 
 Requires macOS 15+ and the Swift 6.2+ toolchain. Ad-hoc signing is expected until there is a paid
 developer account; on first launch use right-click > Open if Gatekeeper complains. Copy the app to
-`/Applications` and add it to Login Items to start it at login.
+`/Applications` and open it once: it registers itself as a login item (check `activity.log` for
+`login item`; if it says approval is needed, allow it in System Settings > General > Login Items).
 
 ## Config
 

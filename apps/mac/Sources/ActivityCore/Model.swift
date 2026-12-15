@@ -205,6 +205,7 @@ public enum Wire {
 /// Bundle ids per category. Only the bundle id is ever used: never a window title.
 public extension AppCategory {
     static let rexBundleID = "com.superlogical.rex"
+    static let claudeDesktopBundleID = "com.anthropic.claudefordesktop"
 
     static func forBundleID(_ id: String) -> AppCategory {
         switch id {
