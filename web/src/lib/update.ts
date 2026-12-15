@@ -14,6 +14,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 
 import { useDismissToast, useToast } from '../components/Toast'
 import { readBreakMode } from './breakFixtures'
+import { refreshWorker } from './offline'
 
 declare const __SIDENOTE_BUILD__: string
 
@@ -83,7 +84,8 @@ export function buildTime(build: string): Date | null {
 
 /** Loads the newer build now. */
 export function reloadApp() {
-  window.location.reload()
+  // The service worker serves the saved shell, so it has to fetch the new one first.
+  refreshWorker().then(() => window.location.reload())
 }
 
 /** Asks the server which build it serves. Safe to call often. */

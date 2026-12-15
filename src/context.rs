@@ -236,7 +236,9 @@ pub fn list(conn: &Connection, now: &str, today: &str, archived: bool) -> Result
 }
 
 /// Checks that the fields fit the section. Fields the section doesn't use must be empty.
-fn check(c: &Content, conn: &Connection) -> Result<(), ApiError> {
+/// The agent must be live, unless it is the one the item already points at: a preference
+/// for an agent revoked since stays editable (restore makes it general).
+fn check(c: &Content, conn: &Connection, current_agent: Option<i64>) -> Result<(), ApiError> {
     let bad = |m: String| Err(ApiError::BadRequest(m));
     let section = c.section.as_str();
     if let Some(status) = &c.status {
@@ -259,7 +261,8 @@ fn check(c: &Content, conn: &Connection) -> Result<(), ApiError> {
         if !c.section.has_agent() {
             return bad("only preferences can be for one agent".into());
         }
-        let live = conn
+        let live = Some(agent_id) == current_agent
+            || conn
             .query_row("SELECT 1 FROM agents WHERE id = ?1 AND revoked_at IS NULL", params![agent_id], |_| Ok(()))
             .optional()?
             .is_some();
@@ -279,9 +282,8 @@ fn record(conn: &Connection, now: &str, id: i64, action: &str) -> Result<(), Api
     Ok(())
 }
 
-pub fn create(conn: &mut Connection, now: &str, today: &str, c: Content) -> Result<Item, ApiError> {
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    check(&c, &tx)?;
+pub(crate) fn create_in_tx(tx: &Connection, now: &str, today: &str, c: Content) -> Result<Item, ApiError> {
+    check(&c, tx, None)?;
     let position: f64 = tx.query_row(
         "SELECT COALESCE(MAX(position), 0) + 1 FROM context_items WHERE section = ?1",
         params![c.section.as_str()],
@@ -294,8 +296,13 @@ pub fn create(conn: &mut Connection, now: &str, today: &str, c: Content) -> Resu
         params![c.section.as_str(), c.title, c.body, c.status, c.label, c.due_on, c.agent_id, position, now],
         |row| row.get(0),
     )?;
-    record(&tx, now, id, "created")?;
-    let item = get(&tx, now, today, id)?;
+    record(tx, now, id, "created")?;
+    get(tx, now, today, id)
+}
+
+pub fn create(conn: &mut Connection, now: &str, today: &str, c: Content) -> Result<Item, ApiError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let item = create_in_tx(&tx, now, today, c)?;
     tx.commit()?;
     Ok(item)
 }
@@ -348,7 +355,7 @@ pub fn patch(conn: &mut Connection, now: &str, today: &str, id: i64, p: Patch) -
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let current = get(&tx, now, today, id)?;
     let next = apply(&current, &p);
-    check(&next, &tx)?;
+    check(&next, &tx, current.agent.as_ref().map(|a| a.id))?;
 
     // One revision per change, named for the change that matters most.
     let mut action = None;
@@ -464,9 +471,46 @@ pub fn restore(conn: &mut Connection, now: &str, today: &str, revision_id: i64) 
     Ok(item)
 }
 
-/// When anything in Context last changed, archived items included.
+/// All revisions across all context items, oldest first, for export.
+pub fn all_revisions(conn: &Connection) -> Result<Vec<Revision>, ApiError> {
+    let mut stmt = conn.prepare(
+        "SELECT r.id, r.item_id, r.action, r.section, r.title, r.body, r.status, r.label, r.due_on,
+                r.agent_id, a.name, a.color, r.at
+         FROM context_revisions r LEFT JOIN agents a ON a.id = r.agent_id
+         ORDER BY r.id",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        let section: String = row.get(3)?;
+        Ok(Revision {
+            id: row.get(0)?,
+            item_id: row.get(1)?,
+            action: row.get(2)?,
+            section: Section::parse(&section).unwrap_or(Section::Now),
+            title: row.get(4)?,
+            body: row.get(5)?,
+            status: row.get(6)?,
+            label: row.get(7)?,
+            due_on: row.get(8)?,
+            agent: agent_ref(row.get(9)?, row.get(10)?, row.get(11)?),
+            at: row.get(12)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// When anything in Context or Observations last changed, archived items included.
 pub fn updated_at(conn: &Connection) -> Result<Option<String>, ApiError> {
-    Ok(conn.query_row("SELECT MAX(updated_at) FROM context_items", [], |row| row.get(0))?)
+    Ok(conn.query_row(
+        "SELECT MAX(ts) FROM (
+             SELECT MAX(updated_at) AS ts FROM context_items
+             UNION ALL
+             SELECT MAX(last_seen_at) AS ts FROM observations
+             UNION ALL
+             SELECT MAX(verdict_at) AS ts FROM observations
+         )",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 /// Who the markdown is for: an agent sees general preferences and its own; the owner can see
@@ -523,7 +567,7 @@ pub fn markdown(conn: &Connection, now: &str, today: &str, reader: Reader) -> Re
         }
         out.push_str(&format!("\n## {}\n\n_{}_\n\n", section.heading(), section.purpose()));
         for item in in_section {
-            out.push_str("- ");
+            out.push_str(&format!("- [#{}] ", item.id));
             if let (Some(status), Section::Radar | Section::Direction) = (&item.status, section) {
                 out.push_str(&format!("{}: ", status_word(status)));
             }

@@ -2,6 +2,7 @@
 // day showing who was active and whether something is due, and the open day faces it. On a
 // phone the month folds to the open day's week, with the month one press away.
 
+import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
@@ -9,7 +10,8 @@ import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
 
-import { Check, Chevron, Clock } from '../components/Icons'
+import { DuePopover } from '../components/DuePopover'
+import { Calendar, Check, Chevron, Clock } from '../components/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
@@ -24,11 +26,13 @@ import {
   longDate,
   monthName,
   revertable,
+  shortDate,
   time,
 } from '../lib/format'
 import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
-import { useDay, useEntryAction, useMonth } from '../lib/queries'
+import { setNavList } from '../lib/nav-list'
+import { keys, undoLast, useDay, useEntryAction, useMonth } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 
@@ -228,14 +232,31 @@ function actorColors(actors: Author[]) {
 // ---- The day page -------------------------------------------------------------------------
 
 function DayPane({ date, today, label }: { date: string; today: string; label?: string }) {
-  const { data: day, isPending, error } = useDay(date, label)
+  const { data: day, isPending, error, refetch } = useDay(date, label)
   const past = date < today
   const future = date > today
 
   if (isPending) return <section className="dy-page" aria-busy="true" />
-  if (error) return <section className="dy-page"><p className="lg-empty">{error.message}</p></section>
+  if (error) {
+    return (
+      <section className="dy-page lg-error-state">
+        <p className="lg-empty">{error.message}</p>
+        <Button size="sm" onClick={() => refetch()}>
+          Retry
+        </Button>
+      </section>
+    )
+  }
 
   const open = day.due.filter((e) => !e.done_at).length
+  const dayLabel = shortDate(date)
+  const reversedHappened = [...day.happened].reverse()
+  const dayNavIds = [
+    ...day.due.map((t) => t.id),
+    ...day.returning.map((r) => r.entry.id),
+    ...reversedHappened.filter((r) => !r.deleted).map((r) => r.entry_id),
+  ]
+  const recordNav = () => setNavList(dayNavIds, dayLabel)
   return (
     <section className="dy-page" aria-label={longDate(date)}>
       {day.due.length > 0 && (
@@ -244,7 +265,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
             <Eyebrow render={<h2 />} tone="secondary" id="due-title">{past ? 'Was due' : 'Due'}</Eyebrow>
             {open > 0 && <span className="lg-side-sub">{open} open</span>}
           </div>
-          <DueList tasks={day.due} />
+          <DueList tasks={day.due} onOpen={recordNav} />
         </section>
       )}
 
@@ -256,7 +277,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
           <ul className="lg-up-list">
             {day.returning.map((r) => (
               <li key={r.entry.id}>
-                <Link to="/entries/$id" params={{ id: String(r.entry.id) }} className="lg-up-row">
+                <Link to="/entries/$id" params={{ id: String(r.entry.id) }} className="lg-up-row" onClick={recordNav}>
                   <span className="lg-up-day">{time(r.at)}</span>
                   <span className="lg-up-title" title={r.entry.title}>{r.entry.title}</span>
                   <span className="lg-up-icon" title="Returning from snooze"><Clock size={12} /></span>
@@ -280,7 +301,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
           ) : (
             <ol className="dy-rows">
               {/* The API lists the day in order of time; newest reads first, like the feed. */}
-              {[...day.happened].reverse().map((row) => <HappenedRow key={row.events[0]!.id} row={row} />)}
+              {reversedHappened.map((row) => <HappenedRow key={row.events[0]!.id} row={row} onOpen={recordNav} />)}
             </ol>
           )}
         </section>
@@ -289,7 +310,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
   )
 }
 
-function DueList({ tasks }: { tasks: Entry[] }) {
+function DueList({ tasks, onOpen }: { tasks: Entry[]; onOpen: () => void }) {
   const attention = useAttention()
   return (
     <ul className="lg-task-list">
@@ -307,10 +328,22 @@ function DueList({ tasks }: { tasks: Entry[] }) {
                 <Check size={10} />
               </CheckboxIndicator>
             </Checkbox>
-            <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn">
+            <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn" onClick={onOpen}>
               <span className="lg-task-title dy-clamp" title={t.title}>{t.title}</span>
               {t.author.kind === 'agent' && !done && <span className="lg-task-due">{authorName(t.author)}</span>}
             </Link>
+            {!done && !t.key && (
+              <DuePopover
+                title={t.title}
+                value={t.due_on}
+                onPick={(day) => attention.setDue(t, day)}
+                triggerClassName="lg-task-due-btn"
+                triggerRender={<Button variant="quiet" iconOnly />}
+                align="end"
+              >
+                <Calendar size={13} />
+              </DuePopover>
+            )}
           </li>
         )
       })}
@@ -333,7 +366,7 @@ function verb(row: Happened): string {
   return describe(row.events[0]!).replace(/ (this|it)\b/, '')
 }
 
-function HappenedRow({ row }: { row: Happened }) {
+function HappenedRow({ row, onOpen }: { row: Happened; onOpen: () => void }) {
   const burst = row.events.length > 1
   const first = row.events[0]!
   return (
@@ -355,7 +388,7 @@ function HappenedRow({ row }: { row: Happened }) {
             {row.deleted ? (
               <span className="lg-row-title" data-done>{row.title}</span>
             ) : (
-              <Link to="/entries/$id" params={{ id: String(row.entry_id) }} className="lg-row-link">
+              <Link to="/entries/$id" params={{ id: String(row.entry_id) }} className="lg-row-link" onClick={onOpen}>
                 <span className="lg-row-title">{row.title}</span>
               </Link>
             )}
@@ -385,6 +418,7 @@ function HappenedRow({ row }: { row: Happened }) {
 
 /** Revert is for what agents changed; my own changes I undo where I made them. */
 function Revert({ event, actor }: { event: EntryEvent; actor: Author }) {
+  const client = useQueryClient()
   const action = useEntryAction()
   const toast = useToast()
   if (actor.kind !== 'agent' || !revertable(event)) return null
@@ -395,7 +429,18 @@ function Revert({ event, actor }: { event: EntryEvent; actor: Author }) {
       onClick={() =>
         action.mutate(
           { kind: 'revert', id: event.entry_id, eventId: event.id },
-          { onSuccess: () => toast({ message: 'Reverted' }), onError: (err) => toast({ message: err.message }) },
+          {
+            onSuccess: () =>
+              toast({
+                message: 'Reverted',
+                undo: () => {
+                  undoLast(client, event.entry_id, 'reverted')
+                    .then(() => client.invalidateQueries({ queryKey: keys.days }))
+                    .catch((err: Error) => toast({ message: err.message }))
+                },
+              }),
+            onError: (err) => toast({ message: err.message }),
+          },
         )
       }
     >

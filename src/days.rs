@@ -57,7 +57,7 @@ pub fn day(conn: &Connection, now: &str, clock: Clock, date: NaiveDate, label: O
     let day = date.format("%Y-%m-%d").to_string();
 
     let mut stmt = conn.prepare(&format!(
-        "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at,
+        "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, a.description, v.action, v.before, v.after, v.at,
                 t.id, t.title, t.deleted_at IS NOT NULL, e.parent_id IS NOT NULL
          FROM entry_events v
          JOIN entries e ON e.id = v.entry_id
@@ -72,17 +72,17 @@ pub fn day(conn: &Connection, now: &str, clock: Clock, date: NaiveDate, label: O
         let event = Event {
             id: row.get(0)?,
             entry_id: row.get(1)?,
-            actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
-            action: Action::parse(&row.get::<_, String>(6)?)?,
-            before: json(row.get(7)?),
-            after: json(row.get(8)?),
-            at: row.get(9)?,
+            actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?),
+            action: Action::parse(&row.get::<_, String>(7)?)?,
+            before: json(row.get(8)?),
+            after: json(row.get(9)?),
+            at: row.get(10)?,
         };
         Ok(Happened {
-            entry_id: row.get(10)?,
-            title: row.get(11)?,
-            deleted: row.get(12)?,
-            on_note: row.get(13)?,
+            entry_id: row.get(11)?,
+            title: row.get(12)?,
+            deleted: row.get(13)?,
+            on_note: row.get(14)?,
             actor: event.actor.clone(),
             action: event.action,
             at: event.at.clone(),
@@ -175,7 +175,7 @@ pub fn calendar(
     let mut days: BTreeMap<String, Mark> = BTreeMap::new();
 
     let mut stmt = conn.prepare(&format!(
-        "SELECT v.at, COALESCE(e.parent_id, e.id), e.parent_id IS NOT NULL, v.actor_kind, v.agent_id, a.name, a.color, v.action
+        "SELECT v.at, COALESCE(e.parent_id, e.id), e.parent_id IS NOT NULL, v.actor_kind, v.agent_id, a.name, a.color, a.description, v.action
          FROM entry_events v
          JOIN entries e ON e.id = v.entry_id
          LEFT JOIN agents a ON a.id = v.agent_id
@@ -184,8 +184,8 @@ pub fn calendar(
         with_label("COALESCE(e.parent_id, e.id)", 3)
     ))?;
     let rows = stmt.query_map(params![start, end, label], |row| {
-        let actor = author_from(&row.get::<_, String>(3)?, row.get(4)?, row.get(5)?, row.get(6)?);
-        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?, actor, Action::parse(&row.get::<_, String>(7)?)?))
+        let actor = author_from(&row.get::<_, String>(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?);
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?, actor, Action::parse(&row.get::<_, String>(8)?)?))
     })?;
     // The last row of each day so far, to fold edits the way the day itself does.
     let mut last: BTreeMap<String, (i64, bool, Author, Action)> = BTreeMap::new();

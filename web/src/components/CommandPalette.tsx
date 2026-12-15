@@ -17,8 +17,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Agent, Entry, Label } from '../lib/api'
 import { PHONE } from '../lib/breakpoints'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
+import { MOD } from '../lib/keyboard'
+import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
-import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from './Icons'
+import { useCopyReference } from '../lib/reference'
+import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, LinkIcon, Plus, Search, Sliders } from './Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 type Props = {
@@ -128,6 +131,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [highlighted, setHighlighted] = useState<string | null>(null)
+  const copyReference = useCopyReference()
 
   useEffect(() => {
     if (!open) return
@@ -158,7 +162,9 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
       )
     : ACTIONS
   const labels = (allLabels ?? []).filter((l) => l.name.toLowerCase().includes(bare)).slice(0, 6)
-  const agents = (home?.agents ?? []).filter((a) => a.name.toLowerCase().includes(bare)).slice(0, 5)
+  const agents = (home?.agents ?? [])
+    .filter((a) => a.name.toLowerCase().includes(bare) || a.description.toLowerCase().includes(bare))
+    .slice(0, 5)
 
   // autoHighlight picks the first command without reporting it, so an unreported highlight means the first one.
   const values = [
@@ -199,12 +205,24 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
     return action ? { kind: 'action', action } : null
   }, [current, debounced, found, allLabels, home?.agents])
 
-  function run(value: string) {
+  function copy(entry: Entry) {
     onClose()
+    copyReference(entry)
+  }
+
+  function run(value: string, event?: Event) {
     const [kind, ...rest] = value.split(':')
     const key = rest.join(':')
+    if (kind === 'entry' && event instanceof KeyboardEvent && (event.metaKey || event.ctrlKey)) {
+      const entry = found.find((e) => String(e.id) === key)
+      if (entry) return copy(entry)
+    }
+    onClose()
     if (value === FULL_SEARCH) return navigate({ to: '/search', search: { q: debounced } })
-    if (kind === 'entry') return navigate({ to: '/entries/$id', params: { id: key } })
+    if (kind === 'entry') {
+      setNavList(entries.map((e) => e.id), debounced ? 'Search' : 'Recent')
+      return navigate({ to: '/entries/$id', params: { id: key } })
+    }
     if (kind === 'label') return navigate({ to: '/', search: { label: key } })
     if (kind === 'agent') return navigate({ to: '/search', search: { author: key } })
     switch (value) {
@@ -250,7 +268,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
             setQuery(next)
             setHighlighted(null)
           }}
-          onAction={run}
+          onAction={(value, details) => run(value, details.event)}
           status={isFetching && debounced ? 'loading' : 'idle'}
         >
           <div className="cp-head">
@@ -361,7 +379,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
             </CommandList>
 
             <aside className="cp-preview" aria-label="Preview">
-              <PreviewPane preview={preview} />
+              <PreviewPane preview={preview} onCopy={copy} />
             </aside>
           </div>
 
@@ -374,6 +392,11 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
               <span>
                 <kbd className="cp-kbd">↵</kbd> open
               </span>
+              {preview?.kind === 'entry' && (
+                <span className="cp-foot-copy">
+                  <kbd className="cp-kbd">{MOD}↵</kbd> copy reference
+                </span>
+              )}
               <span>
                 <kbd className="cp-kbd">Esc</kbd> close
               </span>
@@ -392,7 +415,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
   )
 }
 
-function PreviewPane({ preview }: { preview: Preview | null }) {
+function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (entry: Entry) => void }) {
   if (!preview) {
     return (
       <div className="cp-pane cp-pane-empty">
@@ -422,7 +445,19 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
             ))}
           </div>
           {snippet(entry.body) && <p className="cp-excerpt">{snippet(entry.body)}</p>}
-          <PaneFoot left={`Entry #${entry.id}`} right="Open entry" />
+          <div className="cp-pane-foot">
+            <Button
+              variant="quiet" size="sm" voice="label" className="cp-copy-ref"
+              aria-label={`Copy a reference to entry #${entry.id} for an agent`}
+              onClick={() => onCopy(entry)}
+            >
+              <LinkIcon size={12} />
+              <span>Copy reference</span>
+            </Button>
+            <span>
+              <kbd className="cp-kbd">↵</kbd> Open entry
+            </span>
+          </div>
         </div>
       )
     }
@@ -455,6 +490,11 @@ function PreviewPane({ preview }: { preview: Preview | null }) {
             <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
             <h3 className="cp-heading">{preview.agent.name}</h3>
           </div>
+          {preview.agent.description && (
+            <p className="cp-excerpt" dir="auto">
+              {preview.agent.description}
+            </p>
+          )}
           <p className="cp-excerpt">Last dispatch {ago(preview.agent.last_seen_at)}.</p>
           {preview.entries.length > 0 && <MiniList entries={preview.entries} />}
           <PaneFoot left="Archive filter" right="View dispatches" />

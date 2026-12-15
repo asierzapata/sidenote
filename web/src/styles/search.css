@@ -202,6 +202,86 @@ body:has(.sr-root) {
   white-space: nowrap;
 }
 
+.sr-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 28px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.sr-date-range[data-active] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-muted);
+  color: var(--color-accent);
+}
+
+.sr-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.sr-date-label {
+  font: var(--type-data-small);
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: var(--type-label-tracking);
+  color: var(--color-text-tertiary);
+}
+
+.sr-date-range[data-active] .sr-date-label {
+  color: var(--color-accent);
+}
+
+.sr-date-input {
+  height: 22px;
+  width: 112px;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--type-data);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-date-sep {
+  color: var(--color-text-tertiary);
+  font-size: var(--type-label-size);
+}
+
+.sr-date-clear {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.sr-date-clear:hover {
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.sr-load-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-16) var(--space-20) var(--space-24);
+  border-top: 1px solid var(--color-hairline);
+}
+
 .sr-select-content {
   min-width: 180px;
   max-width: min(280px, calc(100vw - 24px));
@@ -710,6 +790,20 @@ body:has(.sr-root) {
   .sr-select-trigger {
     flex-shrink: 0;
     max-width: 145px;
+  }
+
+  .sr-date-range {
+    flex-shrink: 0;
+  }
+
+  .sr-scope-mobile {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sr-scope-mobile::-webkit-scrollbar {
+    display: none;
   }
 
   .sr-table-wrap {

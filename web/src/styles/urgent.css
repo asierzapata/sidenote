@@ -91,6 +91,10 @@
   border-radius: 50%;
 }
 
+.urgent-author-desc {
+  color: var(--color-text-tertiary);
+}
+
 .urgent-label {
   color: var(--color-text-tertiary);
 }

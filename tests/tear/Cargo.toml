@@ -1,0 +1,21 @@
+[package]
+name = "sidenote-tear"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# A tear model of Sidenote's entries, driven through the real router. Run from this
+# directory with `tear test Cargo.toml`. Its own workspace, so `cargo test` at the root
+# doesn't build it.
+[workspace]
+
+[dependencies]
+sidenote = { path = "../.." }
+tear-host = { git = "https://github.com/anomalyco/tear", branch = "dev" }
+axum = "0.8"
+http-body-util = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+tokio = { version = "1", features = ["rt", "macros"] }
+tower = { version = "0.5", features = ["util"] }

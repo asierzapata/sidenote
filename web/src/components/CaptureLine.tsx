@@ -5,9 +5,11 @@ import { Textarea } from '@ui-sdk/react/textarea'
 import { forwardRef, useEffect, useRef, useState } from 'react'
 
 import type { Parsed, Token } from '../lib/api'
-import { dayDate, relativeDay } from '../lib/format'
+import { useDraft } from '../lib/drafts'
+import { dayDate, relativeDay, when } from '../lib/format'
 import { previewCapture, useCapture } from '../lib/queries'
-import { Plus } from './Icons'
+import { IMAGE_ACCEPT, imageFilesFromDataTransfer, useImageUpload } from '../lib/uploads'
+import { ImageIcon, Plus } from './Icons'
 import { useToast } from './Toast'
 
 function chipLabel(token: Token, parsed: Parsed) {
@@ -20,6 +22,8 @@ function chipLabel(token: Token, parsed: Parsed) {
       return `#${token.text.slice(1).toLowerCase()}`
     case 'due':
       return parsed.due_on ? `Due ${relativeDay(dayDate(parsed.due_on))}` : 'Due'
+    case 'remind':
+      return parsed.remind_at ? `Remind ${when(parsed.remind_at)}` : 'Remind'
   }
 }
 
@@ -30,8 +34,8 @@ function removeToken(text: string, token: Token) {
   let line = first ?? ''
   if (token.kind === 'task' || token.kind === 'attention') {
     line = line.replace(token.kind === 'task' ? /^(\s*!?\s*)\[\]\s*/ : /^(\s*(?:\[\]\s*)?)!\s*/, '$1')
-  } else if (token.kind === 'due') {
-    line = line.replace(new RegExp(`\\s+${escapeRe(token.text)}\\s*$`), '')
+  } else if (token.kind === 'due' || token.kind === 'remind') {
+    line = line.replace(new RegExp(`(?:^|\\s+)${escapeRe(token.text)}\\s*$`), '').trimStart()
   } else {
     line = line.replace(new RegExp(`(^|\\s)${escapeRe(token.text)}(?=\\s|$)`), '$1').replace(/\s{2,}/g, ' ')
   }
@@ -47,12 +51,55 @@ type Props = {
 
 export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
   function CaptureLine({ onSaved, autoFocus, label, variant = 'bar' }, ref) {
-    const [draft, setDraft] = useState('')
+    const [draft, setDraft] = useDraft('capture')
     const [focused, setFocused] = useState(false)
+    const [dragging, setDragging] = useState(false)
     const [parsed, setParsed] = useState<Parsed | null>(null)
     const capture = useCapture()
     const toast = useToast()
+    const { uploading, upload } = useImageUpload()
     const inner = useRef<HTMLTextAreaElement | null>(null)
+    const fileInputRef = useRef<HTMLInputElement | null>(null)
+    const draftRef = useRef(draft)
+    draftRef.current = draft
+
+    function appendImage(markdown: string) {
+      const current = draftRef.current
+      const next = current.trim() ? `${current.trimEnd()}\n${markdown}` : markdown
+      draftRef.current = next
+      setDraft(next)
+      inner.current?.focus()
+    }
+
+    function handlePaste(e: React.ClipboardEvent) {
+      const files = imageFilesFromDataTransfer(e.clipboardData)
+      if (files.length > 0) {
+        e.preventDefault()
+        void upload(files, appendImage)
+      }
+    }
+
+    function handleDragOver(e: React.DragEvent) {
+      if (Array.from(e.dataTransfer.types).includes('Files')) {
+        e.preventDefault()
+        if (!dragging) setDragging(true)
+      }
+    }
+
+    function handleDragLeave(e: React.DragEvent) {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setDragging(false)
+      }
+    }
+
+    function handleDrop(e: React.DragEvent) {
+      setDragging(false)
+      const files = imageFilesFromDataTransfer(e.dataTransfer)
+      if (files.length > 0) {
+        e.preventDefault()
+        void upload(files, appendImage)
+      }
+    }
 
     useEffect(() => {
       if (!/\[\]|!|#|\S\s+\S+\s*$/.test(draft)) {
@@ -89,9 +136,33 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
     const filtered = label && draft.trim() && !parsed?.labels.includes(label) ? label : null
     const hasChips = tokens.length > 0 || !!filtered
 
+    const fileInput = (
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={IMAGE_ACCEPT}
+        multiple
+        className="visually-hidden"
+        tabIndex={-1}
+        onChange={(e) => {
+          const files = e.target.files
+          if (files?.length) void upload(files, appendImage)
+          e.target.value = ''
+        }}
+      />
+    )
+
     if (variant === 'bar') {
       return (
-        <div className="lg-capture" data-busy={capture.isPending || undefined}>
+        <div
+          className="lg-capture"
+          data-busy={capture.isPending || uploading || undefined}
+          data-dragging={dragging || undefined}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {fileInput}
           <span className="lg-capture-icon" aria-hidden="true">
             <Plus size={15} />
           </span>
@@ -113,6 +184,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
               placeholder="Capture a note, or [] task  ! flag  #label  fri…"
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
+              onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
@@ -150,10 +222,21 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
             </div>
           )}
 
+          <Button
+            variant="quiet" iconOnly className="lg-capture-attach"
+            aria-label={uploading ? 'Uploading image…' : 'Attach image'}
+            title={uploading ? 'Uploading image…' : 'Attach image'}
+            disabled={uploading}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <ImageIcon size={15} />
+          </Button>
+
           {draft.trim() ? (
             <Button
               variant="primary" size="sm"
-              disabled={capture.isPending}
+              disabled={capture.isPending || uploading}
               onMouseDown={(e) => e.preventDefault()}
               onClick={save}
             >
@@ -168,7 +251,15 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
 
     return (
       <div className="capture">
-        <div className="capture-box" data-busy={capture.isPending || undefined}>
+        {fileInput}
+        <div
+          className="capture-box"
+          data-busy={capture.isPending || uploading || undefined}
+          data-dragging={dragging || undefined}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
           <div className="capture-input-row">
             <span className="capture-icon" aria-hidden="true">
               <Plus size={16} />
@@ -188,6 +279,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
                 autoFocus={autoFocus}
                 enterKeyHint="done"
                 placeholder="Jot a thought, or [] task  ! flag  #label  fri"
+                onPaste={handlePaste}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
@@ -227,14 +319,26 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
                 </span>
               )}
             </div>
-            <Button
-              variant="primary" size="sm"
-              disabled={!draft.trim() || capture.isPending}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={save}
-            >
-              Save
-            </Button>
+            <div className="capture-tray-actions">
+              <Button
+                variant="quiet" iconOnly className="capture-attach-btn"
+                aria-label={uploading ? 'Uploading image…' : 'Attach image'}
+                title={uploading ? 'Uploading image…' : 'Attach image'}
+                disabled={uploading}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImageIcon size={15} />
+              </Button>
+              <Button
+                variant="primary" size="sm"
+                disabled={!draft.trim() || capture.isPending || uploading}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={save}
+              >
+                Save
+              </Button>
+            </div>
           </div>
         </div>
       </div>

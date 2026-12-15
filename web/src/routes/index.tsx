@@ -21,6 +21,7 @@ import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
 import { hasOpenOverlay } from '../lib/keyboard'
+import { setNavList } from '../lib/nav-list'
 import { useShell } from '../lib/shell'
 import type { ContextItem, Entry } from '../lib/api'
 import {
@@ -62,7 +63,7 @@ function readTime(body: string): string | null {
 function HomeScreen() {
   const { label } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
-  const { data: home, isPending, error } = useHome(label)
+  const { data: home, isPending, error, refetch } = useHome(label)
   const attention = useAttention()
   const shell = useShell()
 
@@ -129,6 +130,7 @@ function HomeScreen() {
         const entry = feed[clampedFocus]
         if (entry) {
           e.preventDefault()
+          setNavList(feed.map((f) => f.id), label ? `Today · #${label}` : 'Today')
           navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
         }
       } else if (e.key === 'd' && clampedFocus >= 0) {
@@ -154,7 +156,7 @@ function HomeScreen() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [feed, clampedFocus, navigate, attention])
+  }, [feed, clampedFocus, navigate, attention, label])
 
   function jumpToAsking() {
     if (asking.length === 0) return
@@ -176,8 +178,11 @@ function HomeScreen() {
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
     return (
-      <main className="lg-empty">
+      <main className="lg-empty lg-error-state">
         <p className="quiet">{error.message}</p>
+        <Button size="sm" onClick={() => refetch()}>
+          Retry
+        </Button>
       </main>
     )
   }
@@ -277,6 +282,7 @@ function HomeScreen() {
                   snoozeOpen={snoozeOpenId === entry.id}
                   snoozeInstant={snoozeByKey}
                   onFocusRow={() => setFocusedIndex(idx)}
+                  onOpenEntry={() => setNavList(feed.map((f) => f.id), label ? `Today · #${label}` : 'Today')}
                   onSnoozeOpenChange={(open) => {
                     if (open) setSnoozeByKey(false)
                     setSnoozeOpenId(open ? entry.id : null)
@@ -331,7 +337,13 @@ function HomeScreen() {
                     const at = e.snoozed_until ? new Date(e.snoozed_until) : dayDate(e.due_on!)
                     return (
                       <li key={e.id}>
-                        <Link to="/entries/$id" params={{ id: String(e.id) }} className="lg-up-row" title={e.title}>
+                        <Link
+                          to="/entries/$id"
+                          params={{ id: String(e.id) }}
+                          className="lg-up-row"
+                          title={e.title}
+                          onClick={() => setNavList(upcoming.map((u) => u.id), 'Coming up')}
+                        >
                           <span className="lg-up-day">{relativeDay(at)}</span>
                           <span className="lg-up-title" dir="auto">{e.title}</span>
                           <span className="lg-up-icon" title={isSnooze ? 'Returning from snooze' : 'Due'}>
@@ -406,7 +418,7 @@ function NowRow({ item, gutter }: { item: ContextItem; gutter: string }) {
   const tone = item.status === 'at_risk' || item.status === 'off_track'
   return (
     <li className="lg-now-item">
-      <Link to="/context" className="lg-up-row lg-now-row" title={item.title}>
+      <Link to="/context" search={{ item: item.id }} className="lg-up-row lg-now-row" title={item.title}>
         <span className="lg-up-title" dir="auto">
           {item.title}
         </span>
@@ -431,6 +443,7 @@ function LedgerRow({
   snoozeOpen,
   snoozeInstant,
   onFocusRow,
+  onOpenEntry,
   onSnoozeOpenChange,
 }: {
   entry: Entry
@@ -439,6 +452,7 @@ function LedgerRow({
   snoozeOpen: boolean
   snoozeInstant?: boolean
   onFocusRow: () => void
+  onOpenEntry: () => void
   onSnoozeOpenChange: (open: boolean) => void
 }) {
   const attention = useAttention()
@@ -480,7 +494,7 @@ function LedgerRow({
             </Checkbox>
           )}
 
-          <Link to="/entries/$id" params={{ id: String(entry.id) }} className="lg-row-link">
+          <Link to="/entries/$id" params={{ id: String(entry.id) }} className="lg-row-link" onClick={onOpenEntry}>
             <span className="lg-row-meta">
               <span className="lg-row-meta-lead">
                 <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
@@ -627,6 +641,7 @@ function TaskList({
           task={t}
           completing={completing?.has(t.id) ?? false}
           onCompletingChange={onCompletingChange}
+          onOpen={() => setNavList(tasks.map((item) => item.id), 'Tasks')}
         />
       ))}
     </ul>
@@ -637,10 +652,12 @@ function TaskRow({
   task: t,
   completing,
   onCompletingChange,
+  onOpen,
 }: {
   task: Entry
   completing: boolean
   onCompletingChange?: (id: number, on: boolean) => void
+  onOpen: () => void
 }) {
   const attention = useAttention()
   const done = !!t.done_at
@@ -681,7 +698,7 @@ function TaskRow({
               <Check size={10} />
             </CheckboxIndicator>
           </Checkbox>
-          <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn">
+          <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn" onClick={onOpen}>
             <span className="lg-task-title" dir="auto">{t.title}</span>
             {meta && !done && (
               <span className="lg-task-due" data-late={d?.late || undefined}>

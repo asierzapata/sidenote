@@ -19,7 +19,7 @@ A short claim an agent infers from what it reads, with the evidence:
 | `section` | Which Context section it would belong to: the same seven, so it sits beside my own lines |
 | `title` | The claim, in one line |
 | `body` | Evidence and reasoning, with links to entries, PRs and threads |
-| `about` | Optional: the Context item it agrees with, adds to or contradicts |
+| `about_item_id` | Optional: the Context item it agrees with, adds to or contradicts |
 | `key` | Per agent, like an entry's key. Posting it again updates the observation and counts as seeing it again |
 | `seen` | How many runs have reaffirmed it, and when it was last reaffirmed |
 | `verdict` | Mine: none yet, **confirmed**, **corrected** (with my note), **dismissed**, or **adopted** (promoted to my Context) |
@@ -44,11 +44,12 @@ The bar meta gets a quiet count ("3 new observations"), with no badge or dot, in
 ## For agents
 
 ```
+GET   /context                       includes observations; updated_at reflects both Context and Observations
 GET   /context.md                    ends with "What agents have noticed"
 GET   /observations?verdict=&agent=  all of them, with verdicts and corrections
-POST  /observations                  { key, section, title, body, about? }: upsert per agent; reposting = seen again
-DELETE /observations/:id             an agent withdrawing its own observation
-POST  /observations/:id/verdict      { verdict, note? }                          owner
+POST  /observations                  { key, section, title, body, about_item_id? }: upsert per agent (write scope); reposting = seen again
+DELETE /observations/:id             an agent withdrawing its own observation (write scope)
+POST  /observations/:id/verdict      { verdict, note? }                          owner (adopt is atomic)
 ```
 
 Filing rules to add: observe patterns in the work, not judgements of people; always cite evidence; never put health, personal or student data in one; read verdicts before posting, and never reassert something I corrected or dismissed; one observation per understanding, kept current with its key.

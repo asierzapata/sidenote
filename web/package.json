@@ -21,6 +21,7 @@
     "@storybook/addon-docs": "11.0.5",
     "@storybook/react-vite": "11.0.5",
     "@tanstack/router-plugin": "1.170.0",
+    "@types/node": "24.10",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript/native": "npm:typescript@7.0.2",

@@ -98,6 +98,11 @@ export function UrgentModal() {
                   aria-hidden="true"
                 />
                 {authorName(shown.author)}
+                {shown.author.kind === "agent" && shown.author.description && (
+                  <span className="urgent-author-desc" dir="auto">
+                    · {shown.author.description}
+                  </span>
+                )}
               </span>
               {shown.labels.map((l) => (
                 <span key={l} className="urgent-label">

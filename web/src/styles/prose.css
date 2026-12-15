@@ -87,6 +87,23 @@
   }
 }
 
+.prose a.entry-ref {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--color-accent);
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: var(--space-three) 0;
+  border: 1px solid var(--color-hairline);
+  cursor: zoom-in;
+}
+
 .prose ul,
 .prose ol {
   padding-left: 1.4em;
@@ -114,6 +131,10 @@
   margin: 0 var(--space-8) 0 0;
   accent-color: var(--color-accent);
   vertical-align: -1px;
+}
+
+.prose input[type='checkbox'][data-interactive] {
+  cursor: pointer;
 }
 
 .prose hr {
@@ -380,4 +401,249 @@
 
 .prose ol > li[data-diff='removed']::marker {
   content: '';
+}
+
+/* ---- Copy affordances on code blocks & headings ---- */
+
+.prose pre.prose-pre-copyable {
+  position: relative;
+  padding-top: var(--space-32);
+}
+
+.prose .prose-code-actions {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+}
+
+.prose .prose-copy-btn {
+  height: 22px;
+  padding: 0 var(--space-8);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: var(--type-data-small);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.prose pre.prose-pre-copyable:hover .prose-copy-btn,
+.prose .prose-copy-btn:focus-visible,
+.prose .prose-copy-btn[data-copied] {
+  opacity: 1;
+}
+
+.prose .prose-copy-btn[data-copied] {
+  color: var(--color-positive);
+  border-color: color-mix(in srgb, var(--color-positive) 40%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .prose .prose-copy-btn:hover {
+    background: var(--color-surface-slip);
+    color: var(--color-text);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .prose .prose-copy-btn {
+    opacity: 1;
+  }
+}
+
+.prose .prose-heading-anchor {
+  display: inline-flex;
+  margin-left: var(--space-4);
+  vertical-align: baseline;
+}
+
+.prose .prose-anchor-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-tertiary);
+  font: var(--type-code);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.prose .prose-heading-copyable:hover .prose-anchor-btn,
+.prose .prose-anchor-btn:focus-visible,
+.prose .prose-anchor-btn[data-copied] {
+  opacity: 1;
+}
+
+.prose .prose-anchor-btn[data-copied] {
+  color: var(--color-positive);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .prose .prose-anchor-btn:hover {
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .prose .prose-anchor-btn {
+    opacity: 0.7;
+  }
+}
+
+/* ---- Quoted margin note highlights ---- */
+
+.prose mark.prose-quote-mark {
+  background: transparent;
+  color: inherit;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  transition: background-color var(--motion-base) var(--ease-out);
+}
+
+.prose mark.prose-quote-mark[data-flash] {
+  background: var(--color-accent-muted);
+  animation: prose-quote-flash var(--motion-flash) var(--ease-out);
+}
+
+@keyframes prose-quote-flash {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose mark.prose-quote-mark[data-flash] {
+    animation: none;
+  }
+}
+
+/* ---- Image lightbox dialog ---- */
+
+.prose-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-toast);
+  background: var(--color-scrim);
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.prose-lightbox-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.prose-lightbox-content {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: var(--layer-toast);
+  width: min(92vw, 1080px);
+  max-height: 90dvh;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-raised);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition:
+    opacity var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.prose-lightbox-content:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.97);
+}
+
+.prose-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-surface-slip);
+}
+
+.prose-lightbox-title {
+  margin: 0;
+  font: var(--type-code);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.prose-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex-shrink: 0;
+}
+
+.prose-lightbox-open {
+  font: var(--type-caption);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.prose-lightbox-open:hover {
+  color: var(--color-text);
+}
+
+.prose-lightbox-body {
+  padding: var(--space-16);
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+}
+
+.prose-lightbox-img {
+  max-width: 100%;
+  max-height: calc(90dvh - 84px);
+  width: auto;
+  height: auto;
+  display: block;
+  border: 1px solid var(--color-hairline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prose-lightbox-backdrop,
+  .prose-lightbox-content {
+    transition: none;
+  }
 }

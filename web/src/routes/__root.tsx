@@ -20,16 +20,20 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Close, Desk, Hash, Plus, Search, Sliders } from '../components/Icons'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
+import { ShortcutsDialog } from '../components/ShortcutsDialog'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { ownerKey, useOwnerKey } from '../lib/auth'
 import { readBreakMode } from '../lib/breakFixtures'
 import { ago } from '../lib/format'
-import { useKeys } from '../lib/keyboard'
+import { hasOpenOverlay, useKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
+import { useConnection } from '../lib/offline'
+import { takeShareOpen } from '../lib/share'
 import { useUpdateWatcher } from '../lib/update'
 import { keys, useHome, useLabels } from '../lib/queries'
 import { MOD, useSectionKeys } from '../lib/keyboard'
@@ -60,7 +64,15 @@ function Layout() {
 
   return (
     <ToastProvider>
-      <div className="app">{key && !bare ? <SignedIn /> : <Outlet />}</div>
+      <div className="app">
+        {key && !bare ? (
+          <SignedIn />
+        ) : (
+          <ErrorBoundary resetKey={path}>
+            <Outlet />
+          </ErrorBoundary>
+        )}
+      </div>
     </ToastProvider>
   )
 }
@@ -98,9 +110,11 @@ function SignedIn() {
   const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const label = useRouterState({ select: (s) => (s.location.search as { label?: string }).label })
-  const [capturing, setCapturing] = useState(false)
+  const [capturing, setCapturing] = useState(takeShareOpen)
+  const connection = useConnection()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [peopleOpen, setPeopleOpen] = useState(false)
 
@@ -111,7 +125,12 @@ function SignedIn() {
     path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : path === '/attention' ? '/attention' : null
 
   useKeys({
-    '/': () => setPaletteOpen(true),
+    '/': () => {
+      if (!hasOpenOverlay()) setPaletteOpen(true)
+    },
+    '?': () => {
+      if (shortcutsOpen || !hasOpenOverlay()) setShortcutsOpen((v) => !v)
+    },
   })
 
   useEffect(() => {
@@ -167,6 +186,11 @@ function SignedIn() {
       }}
     >
       <div className="shell">
+        {connection && (
+          <p className="conn-note" role="status" data-state={connection}>
+            {connection === 'offline' ? 'Offline · saved copy' : 'Reconnecting…'}
+          </p>
+        )}
         <header className="lg-masthead" data-key-hints={keyHints || undefined}>
           <Link to="/" className="lg-wordmark">
             Sidenote
@@ -202,6 +226,7 @@ function SignedIn() {
                 <PopoverTrigger
                   className="lg-mast-tool"
                   data-on={label ? '' : undefined}
+                  aria-label={label ? `Label filter: #${label}` : 'Label filter: all labels'}
                   title={label ? `#${label}` : undefined}
                 >
                   <Hash size={13} />
@@ -257,7 +282,7 @@ function SignedIn() {
                       <span key={a.id} className="dot" style={{ background: a.color }} />
                     ))}
                   </span>
-                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span>Correspondents</span>}
+                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span className="lg-mast-tool-word">Correspondents</span>}
                 </PopoverTrigger>
                 <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
                   <PopoverTitle className="lg-mast-pop-title">
@@ -291,8 +316,8 @@ function SignedIn() {
 
             <BaseButton className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
               <Search size={13} />
-              <span>Archive</span>
-              <kbd className="lg-kbd">⌘K</kbd>
+              <span className="lg-mast-tool-word">Archive</span>
+              <kbd className="lg-kbd lg-mast-tool-word">⌘K</kbd>
             </BaseButton>
             <Button variant="quiet" iconOnly aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
               <Sliders size={15} />
@@ -316,7 +341,9 @@ function SignedIn() {
 
         <div className="lg-stage">
           <div className="lg-canvas" data-sheet={onSheet || undefined}>
-            <Outlet />
+            <ErrorBoundary resetKey={path}>
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </div>
 
@@ -373,6 +400,8 @@ function SignedIn() {
         />
 
         <PreferencesDrawer open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
         <UrgentModal />
       </div>

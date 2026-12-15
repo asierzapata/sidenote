@@ -25,7 +25,7 @@ use sha2::{Digest, Sha256};
 use crate::AppState;
 use crate::agents;
 use crate::api::{Body, agent_name};
-use crate::auth::Owner;
+use crate::auth::{ClientIp, Owner};
 use crate::db::stamp;
 use crate::error::ApiError;
 use crate::keys;
@@ -37,11 +37,19 @@ const CODE_TTL: &str = "+5 minutes";
 const MAX_CLIENTS: i64 = 200;
 const MAX_REDIRECT_URIS: usize = 10;
 
-/// Where this server is, as the request reached it. Behind the tunnel the request carries
-/// the public host and scheme.
-pub fn base_url(headers: &HeaderMap) -> String {
+/// Where this server is, as the request reached it. `X-Forwarded-Proto` is believed only
+/// behind the tunnel (`trust_forwarded`), where nothing else can set it; otherwise the
+/// scheme is plain http. The host must look like a host, or it's `localhost`.
+pub fn base_url(headers: &HeaderMap, trust_forwarded: bool) -> String {
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-    format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("host").unwrap_or("localhost"))
+    let scheme = match header("x-forwarded-proto").filter(|_| trust_forwarded) {
+        Some("https") => "https",
+        _ => "http",
+    };
+    let host = header("host")
+        .filter(|h| !h.is_empty() && h.len() <= 255 && h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']')))
+        .unwrap_or("localhost");
+    format!("{scheme}://{host}")
 }
 
 /// Percent-encodes a query string component.
@@ -61,8 +69,8 @@ pub fn encode(s: &str) -> String {
 // ---------------------------------------------------------------------------------------
 
 /// `/.well-known/oauth-protected-resource[/mcp]`: what `/mcp` is and who issues its tokens.
-pub async fn protected_resource(headers: HeaderMap) -> Json<Value> {
-    let base = base_url(&headers);
+pub async fn protected_resource(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    let base = base_url(&headers, state.trust_forwarded);
     Json(json!({
         "resource": format!("{base}/mcp"),
         "authorization_servers": [base],
@@ -73,8 +81,8 @@ pub async fn protected_resource(headers: HeaderMap) -> Json<Value> {
 }
 
 /// `/.well-known/oauth-authorization-server` (and the OpenID path some clients try first).
-pub async fn authorization_server(headers: HeaderMap) -> Json<Value> {
-    let base = base_url(&headers);
+pub async fn authorization_server(State(state): State<AppState>, headers: HeaderMap) -> Json<Value> {
+    let base = base_url(&headers, state.trust_forwarded);
     Json(json!({
         "issuer": base,
         "authorization_endpoint": format!("{base}/oauth/authorize"),
@@ -101,7 +109,11 @@ pub struct OAuthError {
 }
 
 fn oauth_error(code: &'static str, description: impl Into<String>) -> OAuthError {
-    let status = if code == "invalid_client" { StatusCode::UNAUTHORIZED } else { StatusCode::BAD_REQUEST };
+    let status = match code {
+        "invalid_client" => StatusCode::UNAUTHORIZED,
+        "temporarily_unavailable" => StatusCode::TOO_MANY_REQUESTS,
+        _ => StatusCode::BAD_REQUEST,
+    };
     OAuthError { status, code, description: description.into() }
 }
 
@@ -193,7 +205,10 @@ pub struct Registration {
 }
 
 /// `POST /oauth/register`: anyone can register a client; only I can approve one.
-pub async fn register(State(state): State<AppState>, body: axum::body::Bytes) -> Result<Response, OAuthError> {
+pub async fn register(State(state): State<AppState>, ClientIp(ip): ClientIp, body: axum::body::Bytes) -> Result<Response, OAuthError> {
+    if !state.register_limiter.allow(ip) {
+        return Err(oauth_error("temporarily_unavailable", "too many registrations from this address; try again later"));
+    }
     let reg: Registration =
         serde_json::from_slice(&body).map_err(|e| oauth_error("invalid_client_metadata", e.to_string()))?;
     if reg.redirect_uris.is_empty() || reg.redirect_uris.len() > MAX_REDIRECT_URIS {
@@ -222,6 +237,8 @@ pub async fn register(State(state): State<AppState>, body: axum::body::Bytes) ->
         .db
         .call(move |conn| {
             let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            // Codes nobody exchanged in time would otherwise keep their clients alive forever.
+            tx.execute("DELETE FROM oauth_codes WHERE expires_at <= ?1", params![stamp(now)])?;
             let count: i64 = tx.query_row("SELECT COUNT(*) FROM oauth_clients", [], |r| r.get(0))?;
             if count >= MAX_CLIENTS {
                 // Make room by forgetting registrations that never led to a connection.
@@ -354,9 +371,9 @@ pub struct Consent {
 }
 
 /// `GET /api/v1/oauth/request?<the authorize query>`: checks the request, for the consent page.
-pub async fn request(Owner(caller): Owner, headers: HeaderMap, Query(req): Query<AuthorizeRequest>) -> Result<Json<Consent>, ApiError> {
+pub async fn request(State(state): State<AppState>, Owner(caller): Owner, headers: HeaderMap, Query(req): Query<AuthorizeRequest>) -> Result<Json<Consent>, ApiError> {
     let checked = caller.call(move |conn, _, _| check(conn, req)).await?;
-    let issuer = base_url(&headers);
+    let issuer = base_url(&headers, state.trust_forwarded);
     let mut deny = vec![("error", "access_denied")];
     if let Some(state) = &checked.state {
         deny.push(("state", state));
@@ -379,7 +396,7 @@ pub async fn request(Owner(caller): Owner, headers: HeaderMap, Query(req): Query
 
 /// `POST /api/v1/oauth/approve`: the authorize query plus either `agent_id` (connect as an
 /// agent I already have) or `name` (create one). Returns where to send the browser.
-pub async fn approve(Owner(caller): Owner, headers: HeaderMap, Body(input): Body<HashMap<String, Value>>) -> Result<Json<Value>, ApiError> {
+pub async fn approve(State(state): State<AppState>, Owner(caller): Owner, headers: HeaderMap, Body(input): Body<HashMap<String, Value>>) -> Result<Json<Value>, ApiError> {
     let text = |k: &str| input.get(k).and_then(|v| v.as_str()).map(str::to_string);
     let req = AuthorizeRequest {
         response_type: text("response_type"),
@@ -404,13 +421,13 @@ pub async fn approve(Owner(caller): Owner, headers: HeaderMap, Body(input): Body
             let checked = check(conn, req)?;
             let agent_id = match name {
                 // A new agent's own token is never shown: the chat app gets OAuth tokens instead.
-                Some(name) => agents::create(conn, now, name, None, None)?.0.id,
+                Some(name) => agents::create(conn, now, name, None, String::new(), agents::AgentScope::Write, None)?.0.id,
                 None => agents::get(conn, now, agent_id.unwrap_or_default())?.id,
             };
             finish(conn, now, checked, agent_id, code_hash)
         })
         .await?;
-    let issuer = base_url(&headers);
+    let issuer = base_url(&headers, state.trust_forwarded);
     let mut params = vec![("code", code.as_str())];
     if let Some(state) = &checked.1 {
         params.push(("state", state));
@@ -421,6 +438,7 @@ pub async fn approve(Owner(caller): Owner, headers: HeaderMap, Body(input): Body
 
 /// Stores the code; returns the redirect URI and state to send back.
 fn finish(conn: &Connection, now: &str, checked: Checked, agent_id: i64, code_hash: String) -> Result<(String, Option<String>), ApiError> {
+    conn.execute("DELETE FROM oauth_codes WHERE expires_at <= ?1", params![now])?;
     conn.execute(
         "INSERT INTO oauth_codes (code_hash, client_id, agent_id, redirect_uri, code_challenge, expires_at)
          VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%fZ', ?6, ?7))",
@@ -517,9 +535,13 @@ fn issue(conn: &Connection, now: &str, client_id: i64, agent_id: i64, grant: Opt
 /// `POST /oauth/token`, form-encoded: `authorization_code` and `refresh_token` grants.
 pub async fn token(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Form(form): Form<HashMap<String, String>>,
 ) -> Result<Response, OAuthError> {
+    if !state.token_limiter.allow(ip) {
+        return Err(oauth_error("temporarily_unavailable", "too many token requests from this address; slow down"));
+    }
     let now = stamp(state.clock.now());
     let issued = state
         .db

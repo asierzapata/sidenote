@@ -407,6 +407,24 @@ code {
   opacity: 0.7;
 }
 
+.capture-box[data-dragging] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface));
+}
+
+.capture-tray-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-shrink: 0;
+}
+
+.capture-attach-btn {
+  width: var(--control-sm);
+  height: var(--control-sm);
+  color: var(--color-text-tertiary);
+}
+
 .capture-input-row {
   display: flex;
   align-items: flex-start;
@@ -503,7 +521,8 @@ code {
   padding-right: var(--space-8);
 }
 
-.chip[data-kind='due'] {
+.chip[data-kind='due'],
+.chip[data-kind='remind'] {
   background: var(--color-due-bg);
   border-color: transparent;
   color: var(--color-due-fg);
@@ -948,4 +967,69 @@ code {
 
 .consent-actions .button {
   flex: 1;
+}
+
+/* ---- Connection note ------------------------------------------------------------ */
+
+.conn-note {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--layer-toast);
+  margin: 0;
+  padding: 2px var(--space-8);
+  border: 1px solid var(--color-hairline-strong);
+  border-top: 0;
+  background: var(--color-surface-slip);
+  color: var(--color-text-secondary);
+  font: var(--type-data-small);
+  letter-spacing: var(--type-label-tracking);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- Error boundary & query retry states --------------------------------------- */
+
+.eb-root {
+  padding: var(--space-48) var(--space-24);
+}
+
+.eb-inner {
+  max-width: 480px;
+  padding: var(--space-20) 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.eb-title {
+  margin: 0;
+  font: var(--type-headline);
+  color: var(--color-text);
+}
+
+.eb-message {
+  margin: 0;
+  font: var(--type-data);
+  font-weight: 400;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.eb-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
+}
+
+.lg-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
 }

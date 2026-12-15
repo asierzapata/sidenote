@@ -21,6 +21,7 @@ struct H {
     app: Router,
     clock: Clock,
     owner: String,
+    db: Db,
 }
 
 struct Reply {
@@ -33,10 +34,10 @@ impl H {
     fn new() -> H {
         let db = Db::open_in_memory().unwrap();
         let owner = admin::init(&db).unwrap();
-        let state = AppState::new(db, false);
+        let state = AppState::new(db.clone(), false);
         let clock = state.clock.clone();
         clock.set("2026-12-07T09:00:00Z".parse::<DateTime<Utc>>().unwrap());
-        H { app: app(state), clock, owner }
+        H { app: app(state), clock, owner, db }
     }
 
     async fn send(&self, req: Request<Body>) -> Reply {
@@ -354,6 +355,164 @@ async fn confidential_clients_must_send_their_secret() {
         .unwrap();
     let r = h.send(req).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.json);
+}
+
+fn count(h: &H, table: &str) -> i64 {
+    let sql = format!("SELECT COUNT(*) FROM {table}");
+    h.db.blocking(|conn| conn.query_row(&sql, [], |r| r.get(0)).unwrap())
+}
+
+#[tokio::test]
+async fn an_agent_discovers_context_item_ids_for_observations() {
+    let h = H::new();
+    let created = h
+        .json(
+            Method::POST,
+            "/api/v1/context/items",
+            Some(&h.owner),
+            Some(json!({ "section": "goal", "title": "Ship Projections before February" })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.json);
+    let item = created.json["id"].as_i64().unwrap();
+    let (_, tokens) = h.connect("gemini").await;
+    let access = tokens["access_token"].as_str().unwrap();
+
+    let context = h.tool(access, "read_context", json!({})).await;
+    assert!(context.contains(&format!("- [#{item}] **Ship Projections before February**")), "{context}");
+
+    let posted: Value = serde_json::from_str(
+        &h.tool(
+            access,
+            "post_observation",
+            json!({ "key": "k", "section": "goal", "title": "Slipping", "about_item_id": item }),
+        )
+        .await,
+    )
+    .unwrap();
+    assert_eq!(posted["about_item_id"], item);
+}
+
+#[tokio::test]
+async fn what_the_owner_dictates_to_a_chat_agent_is_born_read_unless_it_asks_for_attention() {
+    let h = H::new();
+    let (_, tokens) = h.connect("gemini").await;
+    let access = tokens["access_token"].as_str().unwrap();
+    let capture = |text: &'static str| {
+        let h = &h;
+        async move { serde_json::from_str::<Value>(&h.tool(access, "capture", json!({ "text": text })).await).unwrap() }
+    };
+    assert!(capture("[] call Lena fri").await["read_at"].is_string(), "dictation starts read");
+    assert!(capture("! [] call Lena now").await["read_at"].is_null(), "! raises it, so it arrives unread");
+    let report: Value = serde_json::from_str(&h.tool(access, "create_entry", json!({ "kind": "note", "title": "Found it" })).await).unwrap();
+    assert!(report["read_at"].is_null(), "what an agent writes on its own is still unread");
+}
+
+#[tokio::test]
+async fn registration_and_tokens_are_rate_limited_per_ip() {
+    let h = H::new();
+    for _ in 0..20 {
+        h.register(json!({ "token_endpoint_auth_method": "none" })).await;
+    }
+    let body = json!({ "redirect_uris": [REDIRECT] });
+    let r = h.json(Method::POST, "/oauth/register", None, Some(body)).await;
+    assert_eq!((r.status, r.json["error"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("temporarily_unavailable")));
+    assert_eq!(count(&h, "oauth_clients"), 20);
+
+    for _ in 0..60 {
+        let r = h.form("/oauth/token", &[("grant_type", "refresh_token"), ("refresh_token", "x"), ("client_id", "snc_nope")]).await;
+        assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    }
+    let r = h.form("/oauth/token", &[("grant_type", "refresh_token"), ("refresh_token", "x"), ("client_id", "snc_nope")]).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn expired_codes_are_pruned_and_stop_pinning_clients() {
+    let h = H::new();
+    let client = h.register(json!({ "token_endpoint_auth_method": "none" })).await;
+    h.approve(client["client_id"].as_str().unwrap(), json!({ "name": "gemini" })).await;
+    assert_eq!(count(&h, "oauth_codes"), 1);
+
+    h.clock.set(h.clock.now() + Duration::minutes(6));
+    h.register(json!({ "token_endpoint_auth_method": "none" })).await;
+    assert_eq!(count(&h, "oauth_codes"), 0, "the expired code is gone");
+}
+
+#[tokio::test]
+async fn rotating_or_revoking_an_agent_invalidates_its_pending_codes() {
+    let h = H::new();
+    for action in ["rotate", "revoke"] {
+        let agent = h.json(Method::POST, "/api/v1/agents", Some(&h.owner), Some(json!({ "name": action }))).await.json;
+        let agent_id = agent["agent"]["id"].as_i64().unwrap();
+        let client = h.register(json!({ "token_endpoint_auth_method": "none" })).await;
+        let client_id = client["client_id"].as_str().unwrap();
+        let code = h.approve(client_id, json!({ "agent_id": agent_id })).await;
+        assert_eq!(count(&h, "oauth_codes"), 1);
+        let r = if action == "rotate" {
+            h.json(Method::POST, &format!("/api/v1/agents/{agent_id}/rotate"), Some(&h.owner), None).await
+        } else {
+            h.json(Method::DELETE, &format!("/api/v1/agents/{agent_id}"), Some(&h.owner), None).await
+        };
+        assert!(r.status.is_success(), "{action}: {}", r.json);
+        assert_eq!(count(&h, "oauth_codes"), 0, "{action}");
+        assert_eq!(h.exchange(client_id, &code).await.json["error"], "invalid_grant", "{action}");
+    }
+}
+
+#[tokio::test]
+async fn forwarded_proto_is_ignored_unless_behind_the_tunnel() {
+    let h = H::new();
+    let req = |h: &H| {
+        let _ = h;
+        Request::builder()
+            .uri("/.well-known/oauth-authorization-server")
+            .header("host", "sidenote.test")
+            .header("x-forwarded-proto", "https")
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(h.send(req(&h)).await.json["issuer"], "http://sidenote.test");
+
+    let db = Db::open_in_memory().unwrap();
+    admin::init(&db).unwrap();
+    let tunnel = H { app: app(AppState::new(db.clone(), true)), clock: Clock::default(), owner: String::new(), db };
+    assert_eq!(tunnel.send(req(&tunnel)).await.json["issuer"], "https://sidenote.test");
+}
+
+#[tokio::test]
+async fn read_only_agent_cannot_call_write_tools_and_device_key_is_forbidden_on_mcp() {
+    let h = H::new();
+    let created = h
+        .json(Method::POST, "/api/v1/agents", Some(&h.owner), Some(json!({ "name": "ro-mcp", "scope": "read" })))
+        .await
+        .json;
+    let ro_token = created["token"].as_str().unwrap().to_string();
+
+    // Read tool succeeds.
+    let entries_text = h.tool(&ro_token, "list_entries", json!({})).await;
+    assert!(entries_text.contains("entries"), "{entries_text}");
+
+    // Write tools return isError: true with 403.
+    for (tool, args) in [
+        ("create_entry", json!({ "kind": "note", "title": "Blocked" })),
+        ("capture", json!({ "text": "Blocked" })),
+        ("post_observation", json!({ "key": "k", "section": "goal", "title": "Blocked" })),
+    ] {
+        let r = h.rpc(&ro_token, "tools/call", json!({ "name": tool, "arguments": args })).await;
+        assert_eq!(r.status, StatusCode::OK, "{tool}");
+        assert_eq!(r.json["result"]["isError"], true, "{tool}: {}", r.json);
+        assert!(r.json["result"]["content"][0]["text"].as_str().unwrap().contains("403"), "{tool}: {}", r.json);
+    }
+
+    // Capture-only device key gets 403 on /mcp.
+    let dk = h
+        .json(Method::POST, "/api/v1/device-keys", Some(&h.owner), Some(json!({ "name": "Phone" })))
+        .await
+        .json;
+    let dk_token = dk["token"].as_str().unwrap();
+    let r = h.rpc(dk_token, "ping", json!({})).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

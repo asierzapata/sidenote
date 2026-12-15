@@ -223,7 +223,8 @@ pub fn set_verdict(
         (_, Some(_)) => return Err(ApiError::BadRequest("only a correction takes a note".into())),
         _ => {}
     }
-    let current = get(conn, now, id)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let current = get(&tx, now, id)?;
     let adopted = if verdict == Some(Verdict::Adopted) {
         match current.adopted_item_id {
             Some(item) => Some(item),
@@ -237,17 +238,19 @@ pub fn set_verdict(
                     due_on: None,
                     agent_id: None,
                 };
-                Some(context::create(conn, now, today, content)?.id)
+                Some(context::create_in_tx(&tx, now, today, content)?.id)
             }
         }
     } else {
         current.adopted_item_id
     };
-    conn.execute(
+    tx.execute(
         "UPDATE observations SET verdict = ?2, verdict_note = ?3, verdict_at = ?4, adopted_item_id = ?5 WHERE id = ?1",
         params![id, verdict.map(Verdict::as_str), note, verdict.map(|_| now), adopted],
     )?;
-    get(conn, now, id)
+    let updated = get(&tx, now, id)?;
+    tx.commit()?;
+    Ok(updated)
 }
 
 fn day(at: &str) -> &str {

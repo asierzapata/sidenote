@@ -31,6 +31,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: rounded cards with a colored left highlight stripe read as generic AI-generated UI rather than Sidenote's tactile Ledger stationery.
   <!-- 2026-12-04: "the typical roudned cards with highlight color on the left reak of AI" -->
 
+- **Stay on the radius scale in `tokens.css`: square page surfaces (`--radius-plate`), `--radius-sm` (6px) for controls, menus and popovers, `--radius-md`/`-lg` for larger sheets. A nested element's radius is its parent's minus the padding between them (6px with 2px padding holds 4px). Full rounding (`--radius-pill`) is kept for the phone tab bar's Liquid Glass, never for desktop popovers or buttons.**
+  Why: one capsule among 6px plates and square surfaces reads as a component from another product.
+  <!-- 2026-12-14: "usually whats the design best practices on mixing roundness/radius? Like #1 but i think it clashes with the rest" -->
+
 ## Typography
 
 - **Rendered markdown tables always span `100%` of the reading measure (`display: table; width: 100%`) inside an `overflow-x: auto` wrapper — never `display: block` on `<table>`.**
@@ -39,7 +43,7 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 
 ## Spacing & layout
 
-- **App navigation: on desktop (`> 820px`) a `52px` top masthead — wordmark, `Today · Days · Context · Agents · Attention` ui-sdk `Tabs` rendered as route links with a sliding underline, then `Labels` and `Correspondents` popovers, `Archive ⌘K` and Preferences on the right. Never a left rail or collapsible sidebar. On phones (`≤ 820px`) keep the floating bottom tab bar (`Today · Days · Context · Agents · Attention` + the round capture button), drawn as Liquid Glass: a translucent blurred capsule with a lit top rim, equal columns with the icon over a small label, and the selected tab tinted with the accent on its own glass pill, which slides to the new tab on navigation. While reading an entry, scrolling down slides the top bars away and compacts the tab bar to icons; scrolling up, the top or the end brings both back. Labels show as a horizontally scrolling chip strip — never a top tab strip or a page-title switcher sheet on phones.**
+- **App navigation: on desktop (`> 820px`) a `52px` top masthead — wordmark, `Today · Days · Context · Agents · Attention` ui-sdk `Tabs` rendered as route links with a sliding underline, then `Labels` and `Correspondents` popovers, `Archive ⌘K` and Preferences on the right; below `1040px` (iPad portrait, narrow windows) those tools drop their words and keep their icons, with an active label's name and a missed-run count still shown. Never a left rail or collapsible sidebar. On phones (`≤ 820px`) keep the floating bottom tab bar (`Today · Days · Context · Agents · Attention` + the round capture button), drawn as Liquid Glass: a translucent blurred capsule with a lit top rim, equal columns with the icon over a small label, and the selected tab tinted with the accent on its own glass pill, which slides to the new tab on navigation. While reading an entry, scrolling down slides the top bars away and compacts the tab bar to icons; scrolling up, the top or the end brings both back. Labels show as a horizontally scrolling chip strip — never a top tab strip or a page-title switcher sheet on phones.**
 - **Sections switch with ⌘1…⌘5 (Ctrl elsewhere), never arrow keys: arrows belong to the page (days, the score), so the masthead tabs use manual activation and a mouse click hands focus back to the page. Holding ⌘ alone for ~450ms turns each tab's icon into its `⌘n` badge in place (fade and slight scale, no layout shift); releasing, clicking or any other key hides them.**
   Why (inferred; approved with "write all"): the top masthead gives every desktop page the full width, and on phones the sections stay where the thumb reaches.
   <!-- 2026-12-04: "could we explore tab based navigations?" → "like for now masthead but on mobile not that good. iterate" → "mobile thumb its okay in this case. so we could combine the two right?" -->
@@ -91,6 +95,10 @@ Project-level design taste rules for `web/`, distilled from design reviews.
 - **Edit in place, never in a form: the reader's property strip cells (Due, Labels) open their picker in a `Popover` from the value itself, and title and text edit inside the reading measure (`e`). Content an agent rewrites on its next keyed post (title, text, labels, due, kind) is shown read-only with a one-line hint pointing to the margin, never offered as an edit that will be lost.**
   Why: "small on my side" means short, not frozen, and an edit that silently disappears on the agent's next run is worse than no edit.
   <!-- 2026-12-05: "Make them read only first" -->
+
+- **Selecting text in an entry's body shows a citation bubble above the selection once the pointer lifts (below it on touch, clear of the system menu): an inverted ink plate on `--radius-sm` with the uppercase mono label `CITE FOR AGENT │ C`, which turns into `✓ CITED`. It copies the passage as a markdown quote followed by the entry's reference line. `C` copies the citation while text is selected and the reference otherwise. No bubble while editing or viewing a diff.**
+  Why: quoting the exact passage is the common case when handing an entry to an agent; the bubble sits where the selection is, and the mono label matches the rest of the Ledger chrome.
+  <!-- 2026-12-14: "i think bubble its better Ux, but lets iterate the UI" → "go with ink mono" -->
 
 - **The command palette (⌘K) shows a preview pane of the highlighted result beside the results list on desktop (an entry's excerpt and labels, the entries under a label, an agent's recent dispatches); phones (`≤ 820px`) drop the preview and keep the list.**
   Why: you can confirm it's the right entry before opening it, without leaving the palette.

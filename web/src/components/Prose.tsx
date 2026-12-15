@@ -1,4 +1,12 @@
-import { useMemo } from 'react'
+import { useNavigate } from '@tanstack/react-router'
+import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
+import { Close } from './Icons'
+import { applyQuoteMarks, clearQuoteMarks, type ProseQuote } from '../lib/quote-match'
+import { Button } from '../design-system/primitives/Button/Button'
 
 export interface TocHeading {
   id: string
@@ -51,27 +59,318 @@ export function prepareProse(rawHtml: string): { html: string; headings: TocHead
   return { html: doc.body.innerHTML, headings }
 }
 
+interface CodePortal {
+  id: string
+  host: HTMLElement
+  code: string
+}
+
+interface HeadingPortal {
+  id: string
+  host: HTMLElement
+  headingId: string
+  label: string
+}
+
+function CodeCopyButton({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  function copy() {
+    navigator.clipboard
+      ?.writeText(code)
+      .then(() => {
+        setCopied(true)
+        if (timer.current !== null) window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setCopied(false), 1600)
+      })
+      .catch(() => {})
+  }
+
+  return (
+    <BaseButton
+      className="prose-copy-btn"
+      data-copied={copied || undefined}
+      aria-label={copied ? 'Copied code' : 'Copy code'}
+      onClick={copy}
+    >
+      {copied ? 'Copied' : 'Copy'}
+    </BaseButton>
+  )
+}
+
+function HeadingAnchorButton({
+  headingId,
+  label,
+  onCopied,
+}: {
+  headingId: string
+  label: string
+  onCopied?: () => void
+}) {
+  const [copied, setCopied] = useState(false)
+  const timer = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current)
+    },
+    [],
+  )
+
+  function copy() {
+    const url = `${window.location.origin}${window.location.pathname}${window.location.search}#${headingId}`
+    navigator.clipboard
+      ?.writeText(url)
+      .then(() => {
+        setCopied(true)
+        onCopied?.()
+        if (timer.current !== null) window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setCopied(false), 1600)
+      })
+      .catch(() => {})
+  }
+
+  return (
+    <BaseButton
+      className="prose-anchor-btn"
+      data-copied={copied || undefined}
+      aria-label={copied ? `Copied link to ${label}` : `Copy link to ${label}`}
+      title={copied ? 'Link copied' : 'Copy section link'}
+      onClick={copy}
+    >
+      {copied ? '✓' : '#'}
+    </BaseButton>
+  )
+}
+
+function sameIdSet(a: Set<number>, b: Set<number>) {
+  if (a.size !== b.size) return false
+  for (const v of a) if (!b.has(v)) return false
+  return true
+}
+
 // Sanitized HTML from the server. In-page links (footnotes) scroll within the page;
 // every other link opens in a new tab, as the server set it.
 export function Prose({
   html,
   className = '',
   prepared,
+  onToggleCheckbox,
+  showCopyAffordances,
+  onCopyHeadingLink,
+  quotes,
+  onMatchedQuotes,
 }: {
   html: string
   className?: string
   prepared?: boolean
+  onToggleCheckbox?: (index: number) => void
+  showCopyAffordances?: boolean
+  onCopyHeadingLink?: () => void
+  quotes?: ProseQuote[]
+  onMatchedQuotes?: (ids: Set<number>) => void
 }) {
   const rendered = useMemo(() => (prepared ? html : prepareProse(html).html), [html, prepared])
+  const containerRef = useRef<HTMLDivElement>(null)
+  const navigate = useNavigate()
+  const [codePortals, setCodePortals] = useState<CodePortal[]>([])
+  const [headingPortals, setHeadingPortals] = useState<HeadingPortal[]>([])
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
+  const lastMatchedRef = useRef<Set<number>>(new Set())
+
+  const onMatchedRef = useRef(onMatchedQuotes)
+  onMatchedRef.current = onMatchedQuotes
+
+  // Sync checkbox interactivity whenever the rendered HTML or editability changes.
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const boxes = el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    boxes.forEach((box, idx) => {
+      box.dataset.checkboxIdx = String(idx)
+      if (onToggleCheckbox) {
+        box.disabled = false
+        box.dataset.interactive = ''
+      } else {
+        box.disabled = true
+        delete box.dataset.interactive
+      }
+    })
+  }, [rendered, onToggleCheckbox])
+
+  // Mount portal hosts for code copy buttons and heading anchor links.
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el || !showCopyAffordances) {
+      setCodePortals([])
+      setHeadingPortals([])
+      return
+    }
+
+    const nextCode: CodePortal[] = []
+    el.querySelectorAll('pre').forEach((pre, idx) => {
+      const codeEl = pre.querySelector('code')
+      const codeText = (codeEl ?? pre).textContent ?? ''
+      if (!codeText.trim()) return
+      pre.classList.add('prose-pre-copyable')
+      const host = document.createElement('span')
+      host.className = 'prose-code-actions'
+      pre.appendChild(host)
+      nextCode.push({ id: `code-${idx}`, host, code: codeText })
+    })
+
+    const nextHeadings: HeadingPortal[] = []
+    el.querySelectorAll<HTMLElement>('h1[id^="sec-"], h2[id^="sec-"], h3[id^="sec-"]').forEach((h, idx) => {
+      const headingId = h.getAttribute('id')
+      const label = h.textContent?.trim() ?? ''
+      if (!headingId || !label) return
+      h.classList.add('prose-heading-copyable')
+      const host = document.createElement('span')
+      host.className = 'prose-heading-anchor'
+      h.appendChild(host)
+      nextHeadings.push({ id: `sec-${idx}-${headingId}`, host, headingId, label })
+    })
+
+    setCodePortals(nextCode)
+    setHeadingPortals(nextHeadings)
+
+    return () => {
+      nextCode.forEach((p) => p.host.remove())
+      nextHeadings.forEach((p) => p.host.remove())
+    }
+  }, [rendered, showCopyAffordances])
+
+  // Highlight passages referenced by quoted margin notes.
+  useLayoutEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    if (!quotes || quotes.length === 0) {
+      clearQuoteMarks(el)
+      if (lastMatchedRef.current.size > 0) {
+        lastMatchedRef.current = new Set()
+        onMatchedRef.current?.(new Set())
+      }
+      return
+    }
+
+    const matched = applyQuoteMarks(el, quotes)
+    if (!sameIdSet(matched, lastMatchedRef.current)) {
+      lastMatchedRef.current = matched
+      onMatchedRef.current?.(matched)
+    }
+
+    return () => {
+      clearQuoteMarks(el)
+    }
+  }, [rendered, quotes])
 
   function onClick(e: React.MouseEvent<HTMLDivElement>) {
-    const link = (e.target as HTMLElement).closest('a')
+    const target = e.target as HTMLElement
+    const img = target.closest('img')
+    if (img && !target.closest('a')) {
+      const src = img.getAttribute('src')
+      if (src) {
+        e.preventDefault()
+        setLightbox({ src, alt: img.getAttribute('alt')?.trim() || 'Attachment' })
+        return
+      }
+    }
+
+    const link = target.closest('a')
     const href = link?.getAttribute('href')
-    if (!href?.startsWith('#')) return
-    e.preventDefault()
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    document.getElementById(href.slice(1))?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+    if (href?.startsWith('#')) {
+      e.preventDefault()
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      document.getElementById(href.slice(1))?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' })
+      return
+    }
+    if (
+      href?.startsWith('/entries/') &&
+      e.button === 0 &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.shiftKey &&
+      !e.altKey
+    ) {
+      const match = /^\/entries\/(\d+)(?:\?([^#]*))?(?:#(.*))?$/.exec(href)
+      if (match) {
+        e.preventDefault()
+        const id = match[1]!
+        const qs = match[2] ? new URLSearchParams(match[2]) : null
+        const hash = match[3]
+        navigate({
+          to: '/entries/$id',
+          params: { id },
+          search: qs?.get('deleted') === '1' ? { deleted: '1' } : {},
+          hash: hash || undefined,
+        })
+      }
+    }
   }
 
-  return <div className={`prose ${className}`} dir="auto" onClick={onClick} dangerouslySetInnerHTML={{ __html: rendered }} />
+  function onChange(e: React.ChangeEvent<HTMLDivElement>) {
+    if (!onToggleCheckbox) return
+    const target = e.target
+    if (target instanceof HTMLInputElement && target.type === 'checkbox' && target.dataset.checkboxIdx !== undefined) {
+      const idx = Number(target.dataset.checkboxIdx)
+      if (Number.isFinite(idx)) onToggleCheckbox(idx)
+    }
+  }
+
+  return (
+    <>
+      <div
+        ref={containerRef}
+        className={`prose ${className}`}
+        dir="auto"
+        onClick={onClick}
+        onChange={onChange}
+        dangerouslySetInnerHTML={{ __html: rendered }}
+      />
+      {codePortals.map((p) => createPortal(<CodeCopyButton code={p.code} />, p.host, p.id))}
+      {headingPortals.map((p) =>
+        createPortal(
+          <HeadingAnchorButton headingId={p.headingId} label={p.label} onCopied={onCopyHeadingLink} />,
+          p.host,
+          p.id,
+        ),
+      )}
+      <Dialog open={lightbox !== null} onOpenChange={(open) => !open && setLightbox(null)}>
+        <DialogBackdrop className="prose-lightbox-backdrop" />
+        <DialogContent className="prose-lightbox-content">
+          {lightbox && (
+            <>
+              <div className="prose-lightbox-head">
+                <DialogTitle className="prose-lightbox-title">{lightbox.alt}</DialogTitle>
+                <div className="prose-lightbox-actions">
+                  <a
+                    href={lightbox.src}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="prose-lightbox-open"
+                  >
+                    Open original
+                  </a>
+                  <DialogClose className="prose-lightbox-close" render={<Button variant="quiet" iconOnly />} aria-label="Close image preview">
+                    <Close size={16} />
+                  </DialogClose>
+                </div>
+              </div>
+              <div className="prose-lightbox-body">
+                <img src={lightbox.src} alt={lightbox.alt} className="prose-lightbox-img" />
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  )
 }
