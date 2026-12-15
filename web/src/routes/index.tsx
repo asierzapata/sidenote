@@ -15,6 +15,7 @@ import { CaptureLine } from '../components/CaptureLine'
 import { DuePopover } from '../components/DuePopover'
 import { ArrowDown, Calendar, Check, Clock, Search, Sliders } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
+import { PageLabelFilter } from '../components/LabelFilterMenu'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
@@ -196,17 +197,6 @@ function HomeScreen() {
             <span className="lg-title-long">{longDate(home.date)}</span>
             <span className="lg-title-short">{shortDate(home.date)}</span>
           </PageHeaderTitle>
-          {label && (
-            <BaseButton
-              className="lg-active-filter"
-              aria-label={`Clear #${label} filter`}
-              title={`#${label}`}
-              onClick={() => navigate({ search: { label: undefined }, replace: true })}
-            >
-              <span className="lg-active-filter-text">#{label}</span>
-              <span aria-hidden="true">×</span>
-            </BaseButton>
-          )}
         </PageHeaderLeading>
         <PageHeaderActions>
           {feed.length > 0 && (
@@ -229,6 +219,7 @@ function HomeScreen() {
               <ArrowDown size={11} />
             </BaseButton>
           )}
+          <PageLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
           {/* Phones: Today's header is the top bar, so it carries the shell's two tools. */}
           <Button iconOnly className="lg-phone-tool" aria-label="Jump or search" onClick={shell.openPalette}>
             <Search size={16} />

@@ -23,7 +23,8 @@ export function PageHeaderMeta({ className, ...props }: ComponentProps<'span'>) 
   return <span {...props} className={join('page-header-meta', className)} />
 }
 
-/** The right side: filters and actions for the whole page. Never shrinks. */
+/** The right side: filters and actions for the whole page. Never shrinks. Mark a button's caption
+ * `data-label-collapse` and it hides below a 720px header, leaving the icon. */
 export function PageHeaderActions({ className, ...props }: ComponentProps<'div'>) {
   return <div {...props} className={join('page-header-actions', className)} />
 }

@@ -1,40 +1,30 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
+import { useEffect, useRef, useState } from 'react'
+
 import { Button } from '../design-system/primitives/Button/Button'
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
-import { Tabs, TabsIndicator, TabsList, TabsTab } from '@ui-sdk/react/tabs'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-
+import { AgentsIcon, AttentionIcon, Calendar, CompassIcon, Desk, Search, Sliders } from '../design-system/icons/Icons'
 import { CaptureLine } from '../components/CaptureLine'
 import { CommandPalette } from '../components/CommandPalette'
 import { ErrorBoundary } from '../components/ErrorBoundary'
-import { AgentsIcon, AttentionIcon, Calendar, Chevron, CompassIcon, Desk, Hash, Plus, Search, Sliders } from '../design-system/icons/Icons'
+import { Logo } from '../components/Logo'
+import { Masthead, type NavItem } from '../components/Masthead'
 import { PreferencesDrawer } from '../components/PreferencesDrawer'
 import { ShortcutsDialog } from '../components/ShortcutsDialog'
+import { TabBar } from '../components/TabBar'
 import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { ownerKey, useOwnerKey } from '../lib/auth'
 import { readBreakMode } from '../lib/breakFixtures'
-import { ago } from '../lib/format'
-import { hasOpenOverlay, useKeys } from '../lib/keyboard'
+import { hasOpenOverlay, MOD, useKeys, useSectionKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
 import { useConnection } from '../lib/offline'
+import { keys, useHome } from '../lib/queries'
 import { takeShareOpen } from '../lib/share'
-import { useUpdateWatcher } from '../lib/update'
-import { keys, useHome, useLabels } from '../lib/queries'
-import { MOD, useSectionKeys } from '../lib/keyboard'
 import { ShellContext } from '../lib/shell'
-import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
-import { Kbd } from '../design-system/primitives/Kbd/Kbd'
-
+import { useUpdateWatcher } from '../lib/update'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   beforeLoad: ({ location }) => {
@@ -90,18 +80,14 @@ function useTimezoneSync() {
   }, [client])
 }
 
-const count = new Intl.NumberFormat()
-
-function compactAgo(iso: string | null) {
-  return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
-}
+type SectionPath = '/' | '/days' | '/context' | '/agents' | '/attention'
+const SECTIONS: string[] = ['/', '/days', '/context', '/agents', '/attention']
 
 function SignedIn() {
   useTimezoneSync()
   useLiveUpdates()
   useUpdateWatcher()
   const { data: home } = useHome()
-  const { data: labels } = useLabels()
   const navigate = useNavigate()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const label = useRouterState({ select: (s) => (s.location.search as { label?: string }).label })
@@ -110,8 +96,6 @@ function SignedIn() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [prefsOpen, setPrefsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [labelsOpen, setLabelsOpen] = useState(false)
-  const [peopleOpen, setPeopleOpen] = useState(false)
 
   const urgentElsewhere = path !== '/' && urgentWaiting(home?.feed)
   const missed = home?.agents.filter((a) => a.quiet).length ?? 0
@@ -139,28 +123,39 @@ function SignedIn() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const navItems = [
-    { to: '/' as const, label: 'Today', dot: urgentElsewhere, icon: <Desk size={15} /> },
-    { to: '/days' as const, label: 'Days', dot: false, icon: <Calendar size={15} /> },
-    { to: '/context' as const, label: 'Context', dot: false, icon: <CompassIcon size={15} /> },
-    { to: '/agents' as const, label: 'Agents', dot: false, icon: <AgentsIcon size={15} /> },
-    { to: '/attention' as const, label: 'Attention', dot: false, icon: <AttentionIcon size={15} /> },
-  ]
+  const sectionSearch = (to: string) => (to === '/agents' || to === '/context' || to === '/attention' ? {} : { label })
+  const navItems: (NavItem & { to: SectionPath })[] = [
+    { to: '/', id: '/', label: 'Today', icon: <Desk size={15} />, dot: urgentElsewhere ? 'urgent' : undefined, dotLabel: 'Something urgent is waiting' },
+    { to: '/days', id: '/days', label: 'Days', icon: <Calendar size={15} /> },
+    { to: '/context', id: '/context', label: 'Context', icon: <CompassIcon size={15} /> },
+    { to: '/agents', id: '/agents', label: 'Agents', icon: <AgentsIcon size={15} />, dot: missed > 0 ? 'needs' : undefined, dotLabel: `${missed} missed a run` },
+    { to: '/attention', id: '/attention', label: 'Attention', icon: <AttentionIcon size={15} /> },
+  ].map((t) => ({ ...(t as NavItem & { to: SectionPath }), render: <Link to={t.to} search={sectionSearch(t.to)} /> }))
 
   // A tab clicked with the mouse would keep focus and swallow the arrow keys the page
   // uses (days, the score), so a pointer navigation hands focus back to the page.
   const pointed = useRef(false)
   useEffect(() => {
     const el = document.activeElement
-    if (pointed.current && el instanceof HTMLElement && el.closest('.lg-mast-tabs')) el.blur()
+    if (pointed.current && el instanceof HTMLElement && el.closest('.lg-tab')) el.blur()
     pointed.current = false
   }, [path])
 
-  const keyHints = useSectionKeys(navItems.map((t) => () => navigate({ to: t.to, search: t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label } })))
+  const goSection = (i: number) => {
+    const t = navItems[i]
+    if (t) navigate({ to: t.to, search: sectionSearch(t.to) })
+  }
+  const keyHints = useSectionKeys(navItems.map((_, i) => () => goSection(i)))
 
-  const activeTab = navItems.findIndex((t) =>
-    t.to === '/' ? path === '/' : path === t.to || path.startsWith(`${t.to}/`),
-  )
+  const activeTab = navItems.findIndex((t) => t.id === section)
+
+  // Switching section, the new page arrives from the side of the tab you moved toward.
+  const [switched, setSwitched] = useState({ section, dir: 0 })
+  if (switched.section !== section) {
+    const from = SECTIONS.indexOf(switched.section ?? '')
+    const to = SECTIONS.indexOf(section ?? '')
+    setSwitched({ section, dir: from >= 0 && to >= 0 ? Math.sign(to - from) : 0 })
+  }
 
   // Today, Days, Entry Detail, Agents, Context, Labels and Search sit on the framed sheet.
   const onSheet =
@@ -186,143 +181,25 @@ function SignedIn() {
             {connection === 'offline' ? 'Offline · saved copy' : 'Reconnecting…'}
           </p>
         )}
-        <header className="lg-masthead" data-key-hints={keyHints || undefined}>
-          <Link to="/" className="lg-wordmark">
-            Sidenote
-          </Link>
-
-          {/* Manual activation: arrow keys belong to the page (days, the score), so a tab
-              left focused by a click never navigates on its own. */}
-          <Tabs value={section} activation="manual">
-            <TabsList aria-label="Sections" className="lg-mast-tabs" onPointerDown={() => (pointed.current = true)}>
-              {navItems.map((t, i) => (
-                <TabsTab
-                  key={t.to}
-                  value={t.to}
-                  className="lg-mast-tab"
-                  render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }} />}
-                >
-                  {t.icon}
-                  <Kbd  className="lg-mast-key" aria-hidden="true">
-                    {MOD}
-                    {i + 1}
-                  </Kbd>
-                  <span>{t.label}</span>
-                  {t.dot && <span className="urgent-dot lg-mast-dot" aria-label="Something urgent is waiting" />}
-                </TabsTab>
-              ))}
-              <TabsIndicator className="lg-mast-indicator" />
-            </TabsList>
-          </Tabs>
-
-          <div className="lg-mast-tools">
-            {labels && labels.length > 0 && (
-              <Popover open={labelsOpen} onOpenChange={setLabelsOpen}>
-                <PopoverTrigger
-                  className="lg-mast-tool"
-                  data-on={label ? '' : undefined}
-                  aria-label={label ? `Label filter: #${label}` : 'Label filter: all labels'}
-                  title={label ? `#${label}` : undefined}
-                >
-                  <Hash size={13} />
-                  <span className="lg-mast-tool-text">{label ?? 'All labels'}</span>
-                  <Chevron open={labelsOpen} />
-                </PopoverTrigger>
-                <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
-                  <PopoverTitle className="lg-mast-pop-title">
-                    <Eyebrow tone="secondary">Labels</Eyebrow>
-                    <Link to="/labels" className="lg-mast-pop-link" onClick={() => setLabelsOpen(false)}>
-                      Manage
-                    </Link>
-                  </PopoverTitle>
-                  <SegmentedControl
-                    orientation="vertical"
-                    aria-label="Filter by label"
-                    className="lg-rail-seg"
-                    value={label ?? '__all__'}
-                    onValueChange={(val) => {
-                      const next = val === '__all__' || !val ? undefined : val
-                      setLabelsOpen(false)
-                      if (path.startsWith('/days') || path === '/search') {
-                        navigate({ to: '.', search: (s: Record<string, unknown>) => ({ ...s, label: next }) })
-                      } else {
-                        navigate({ to: '/', search: { label: next } })
-                      }
-                    }}
-                  >
-                    <SegmentedControlIndicator className="lg-rail-indicator" />
-                    <SegmentedControlItem value="__all__" className="lg-rail-chip">
-                      <span className="lg-rail-chip-text">All entries</span>
-                    </SegmentedControlItem>
-                    {labels.map((l) => (
-                      <SegmentedControlItem key={l.id} value={l.name} className="lg-rail-chip" title={`#${l.name}`}>
-                        <Hash size={12} />
-                        <span className="lg-rail-chip-text">{l.name}</span>
-                        <span className="lg-mast-count">{count.format(l.count)}</span>
-                      </SegmentedControlItem>
-                    ))}
-                  </SegmentedControl>
-                </PopoverContent>
-              </Popover>
-            )}
-
-            {home && home.agents.length > 0 && (
-              <Popover open={peopleOpen} onOpenChange={setPeopleOpen}>
-                <PopoverTrigger
-                  className="lg-mast-tool"
-                  aria-label={`Correspondents${missed ? `, ${missed} missed a run` : ''}`}
-                >
-                  <span className="lg-mast-stack" aria-hidden="true">
-                    {home.agents.slice(0, 4).map((a) => (
-                      <span key={a.id} className="dot" style={{ background: a.color }} />
-                    ))}
-                  </span>
-                  {missed > 0 ? <span className="lg-mast-missed">{missed} missed</span> : <span className="lg-mast-tool-word">Correspondents</span>}
-                </PopoverTrigger>
-                <PopoverContent side="bottom" align="end" sideOffset={6} className="lg-mast-pop">
-                  <PopoverTitle className="lg-mast-pop-title">
-                    <Eyebrow tone="secondary">Correspondents</Eyebrow>
-                    <Link to="/agents" className="lg-mast-pop-link" onClick={() => setPeopleOpen(false)}>
-                      All
-                    </Link>
-                  </PopoverTitle>
-                  <ul className="lg-rail-list">
-                    {home.agents.map((a) => (
-                      <li key={a.id}>
-                        <Link
-                          to="/search"
-                          search={{ author: a.name }}
-                          className="lg-agent"
-                          title={a.name}
-                          onClick={() => setPeopleOpen(false)}
-                        >
-                          <span className="dot" style={{ background: a.color }} aria-hidden="true" />
-                          <span className="lg-agent-name">{a.name}</span>
-                          <span className="lg-agent-meta" data-quiet={a.quiet || undefined}>
-                            {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </PopoverContent>
-              </Popover>
-            )}
-
-            <BaseButton className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
-              <Search size={13} />
-              <span className="lg-mast-tool-word">Archive</span>
-              <Kbd  className="lg-mast-tool-word">⌘K</Kbd>
-            </BaseButton>
-            <Button variant="quiet" iconOnly aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
-              <Sliders size={15} />
-            </Button>
-          </div>
-        </header>
+        <Masthead
+          items={navItems}
+          value={section}
+          keyHints={keyHints}
+          shortcutLabel={MOD}
+          resetKey={path}
+          home={
+            <Link to="/" className="lg-logo" aria-label="Sidenote, back to Today">
+              <Logo />
+            </Link>
+          }
+          onSearch={() => setPaletteOpen(true)}
+          onPreferences={() => setPrefsOpen(true)}
+          onTabPointerDown={() => (pointed.current = true)}
+        />
 
         <header className="mobile-bar">
-          <Link to="/" className="wordmark">
-            Sidenote
+          <Link to="/" className="lg-logo" aria-label="Sidenote, back to Today">
+            <Logo size={26} />
           </Link>
           <div className="mobile-bar-actions">
             <Button iconOnly aria-label="Jump or search" onClick={() => setPaletteOpen(true)}>
@@ -335,43 +212,19 @@ function SignedIn() {
         </header>
 
         <div className="lg-stage">
-          <div className="lg-canvas" data-sheet={onSheet || undefined}>
+          <div
+            className="lg-canvas"
+            key={section ?? 'page'}
+            data-sheet={onSheet || undefined}
+            data-switch={switched.dir > 0 ? 'next' : switched.dir < 0 ? 'prev' : undefined}
+          >
             <ErrorBoundary resetKey={path}>
               <Outlet />
             </ErrorBoundary>
           </div>
         </div>
 
-        <div className="tabbar-wrap">
-          <nav className="tabbar" aria-label="Sections">
-            <span
-              className="tabbar-ind"
-              aria-hidden="true"
-              data-hidden={activeTab < 0 || undefined}
-              style={{ '--tab-i': Math.max(activeTab, 0) } as CSSProperties}
-            />
-            {navItems.map((t) => (
-              <Link
-                key={t.to}
-                to={t.to}
-                search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }}
-                className="tabbar-item"
-                activeOptions={{ exact: t.to === '/', includeSearch: false }}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-                {t.dot && <span className="urgent-dot" aria-label="Something urgent is waiting" />}
-              </Link>
-            ))}
-          </nav>
-          <BaseButton
-            className="tabbar-add"
-            aria-label="Write something down"
-            onClick={() => setCapturing(true)}
-          >
-            <Plus size={22} />
-          </BaseButton>
-        </div>
+        <TabBar items={navItems} active={activeTab} onSelect={goSection} onCapture={() => setCapturing(true)} />
 
         <Dialog open={capturing} onOpenChange={setCapturing} presentation="sheet">
           <DialogBackdrop />

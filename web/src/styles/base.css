@@ -707,9 +707,12 @@ code {
     border-top: 1px solid color-mix(in srgb, var(--color-hairline) 70%, transparent);
   }
 
+  /* Columns get labels under their icons when each has room (a 300px bar is 5 × ~58px). */
   .tabbar {
+    container: tabbar / inline-size;
     position: relative;
     pointer-events: auto;
+    touch-action: none; /* a horizontal drag scrubs the sections (TabBar.tsx) */
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
@@ -725,7 +728,7 @@ code {
     box-shadow: none;
   }
 
-  /* Icon-only equal columns; text labels stay available to screen readers. */
+  /* Equal columns: the icon, then its label when there is room for it. */
   .tabbar-item {
     position: relative;
     z-index: 1;
@@ -733,11 +736,14 @@ code {
     min-width: 0;
     height: var(--control-touch);
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
+    gap: 2px;
+    border-radius: var(--radius-sm);
     color: var(--color-text-secondary);
     text-decoration: none;
+    -webkit-user-drag: none;
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -753,7 +759,7 @@ code {
     height: 20px;
   }
 
-  .tabbar-item span:not(.urgent-dot) {
+  .tabbar-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -762,28 +768,62 @@ code {
     white-space: nowrap;
   }
 
+  @container tabbar (min-width: 300px) {
+    .tabbar-item svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .tabbar-label {
+      position: static;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      clip-path: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font: var(--type-caption);
+      font-size: var(--type-label-size);
+      line-height: var(--type-label-line);
+      font-weight: 500;
+    }
+  }
+
   .tabbar-item:active {
     transform: scale(var(--motion-press-scale));
   }
 
-  .tabbar-item[data-status='active'] {
+  .tabbar-item[data-active],
+  .tabbar-item[data-scrub] {
     color: var(--color-text);
   }
 
+  .tabbar-item[data-active] svg {
+    color: var(--color-accent);
+  }
+
+  /* While scrubbing, the tab under the finger leads, not the one you left. */
+  .tabbar[data-dragging] .tabbar-item[data-active]:not([data-scrub]) {
+    color: var(--color-text-secondary);
+  }
+
+  /* Position and width come from TabBar's springs (Motion), so it can follow a drag. */
   .tabbar-ind {
     position: absolute;
-    top: 4px;
-    bottom: 4px;
+    top: 0;
+    bottom: 0;
     left: 0;
-    width: calc((100% - 4 * 4px) / 5);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--color-surface-active);
     box-shadow: inset 0 0 0 1px var(--color-hairline);
-    transform: translateX(calc(var(--tab-i, 0) * (100% + 4px)));
-    transition:
-      transform var(--motion-base) var(--ease-out),
-      opacity var(--motion-fast) var(--ease-out);
+    transition: opacity var(--motion-fast) var(--ease-out);
     pointer-events: none;
+  }
+
+  .tabbar[data-dragging] .tabbar-ind {
+    box-shadow:
+      inset 0 0 0 1px var(--color-hairline-strong),
+      var(--shadow-pill);
   }
 
   .tabbar-ind[data-hidden] {
@@ -793,7 +833,7 @@ code {
 
   .tabbar-item .urgent-dot {
     position: absolute;
-    top: 9px;
+    top: 5px;
     right: calc(50% - 14px);
     transition:
       opacity var(--motion-base) var(--ease-out),
@@ -883,10 +923,6 @@ code {
     .tabbar-item .urgent-dot {
       transform: none;
     }
-  }
-
-  .tabbar-ind {
-    transition: opacity var(--motion-fast) var(--ease-out);
   }
 
   /* Presses keep their colour change and drop the scale. */

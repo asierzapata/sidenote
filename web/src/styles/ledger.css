@@ -14,91 +14,220 @@ body::before {
 }
 
 /* Sticky so it stays in view on pages that scroll the document; the pages that scroll
- * inside the sheet (Today, Search, Agents, an entry) never move it anyway. */
+ * inside the sheet (Today, Search, Agents, an entry) never move it anyway. The sections
+ * sit in the middle column, centred on the window whatever the sides hold. */
 .lg-masthead {
+  container: masthead / inline-size;
   position: sticky;
   top: 0;
   z-index: var(--layer-chrome);
   flex-shrink: 0;
   height: var(--masthead-height);
-  background: var(--color-background);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-24);
+  gap: var(--space-16);
   padding: env(safe-area-inset-top) calc(var(--space-16) + env(safe-area-inset-right)) 0
     calc(var(--space-20) + env(safe-area-inset-left));
+  background: var(--color-background);
 }
 
-.lg-wordmark {
-  flex-shrink: 0;
-  font: var(--type-wordmark);
-  letter-spacing: var(--type-wordmark-tracking);
-  text-transform: uppercase;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
-.lg-mast-tabs {
-  position: relative;
-  height: 52px;
+.lg-mast-start,
+.lg-mast-end {
+  min-width: 0;
   display: flex;
-  align-items: stretch;
-  gap: 2px;
+  align-items: center;
+}
+
+.lg-mast-end {
+  justify-content: flex-end;
+}
+
+/* The app icon at 28px keeps its own squircle; the focus ring follows it. */
+.lg-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 7px; /* raw: the icon's squircle at 28px */
+  transition: transform var(--motion-press) var(--ease-out);
+}
+.lg-logo:active {
+  transform: scale(var(--motion-press-scale));
+}
+.logo {
+  display: block;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The hanging tab. 32px items sit 10px below the top edge, so they centre on the 52px row;
+ * 6px to the sides and bottom lets the 12px bottom corners hold the items' 6px (12 − 6). */
+.lg-tab {
+  align-self: start;
+  margin-top: env(safe-area-inset-top);
+  height: 48px; /* raw: 10 + 32 + 6, the items and the padding around them */
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 10px 6px 6px; /* raw: centres the items on the row; 12px corner − 6px item radius */
+  border: 1px solid transparent;
+  border-top: 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: transparent;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
+}
+
+/* Once the page scrolls, the tab drops from the edge as a material over the sheet. */
+.lg-masthead[data-scrolled] .lg-tab {
+  border-color: var(--color-hairline);
+  background: var(--color-chrome);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-pill);
+}
+
+.lg-tab-items {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
-.lg-mast-tab {
+.lg-tab-item {
+  --tab-pad: var(--space-12);
   position: relative;
-  height: 100%;
-  padding: 0 var(--space-12);
+  z-index: 1;
+  height: var(--control-md);
+  padding: 0 var(--tab-pad);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-8);
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-secondary);
   text-decoration: none;
-  font-size: var(--type-footnote-size);
+  font: var(--type-footnote);
   font-weight: 500;
-  letter-spacing: var(--type-footnote-tracking);
+  white-space: nowrap;
+  cursor: pointer;
   transition:
     color var(--motion-fast) var(--ease-out),
+    padding var(--motion-spring) var(--ease-spring),
     transform var(--motion-press) var(--ease-out);
 }
 
-.lg-mast-tab:focus-visible {
-  outline-offset: -8px;
-  border-radius: 8px;
+.lg-tab-item svg {
+  flex-shrink: 0;
 }
 
-.lg-mast-tab:active {
+.lg-tab-item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Feedback on the press itself, not on release. */
+.lg-tab-item:active {
   transform: scale(var(--motion-press-scale));
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lg-mast-tab:hover {
+  .lg-tab-item:hover {
     color: var(--color-text);
   }
 }
 
-.lg-mast-tab[data-selected] {
+.lg-tab-item[data-selected] {
   color: var(--color-text);
   font-weight: 600;
 }
 
-.lg-mast-tab[data-selected] svg {
+.lg-tab-item[data-selected] svg {
   color: var(--color-accent);
 }
 
+/* The label folds to nothing (0fr → 1fr animates its width without measuring text), when
+ * the page is scrolled down or the bar is too narrow for every label. */
+.lg-tab-label {
+  display: grid;
+  grid-template-columns: 1fr;
+  transition:
+    grid-template-columns var(--motion-spring) var(--ease-spring),
+    opacity var(--motion-fast) var(--ease-out);
+}
+
+.lg-tab-label > span {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--space-8);
+  transition: padding var(--motion-spring) var(--ease-spring);
+}
+
+.lg-masthead[data-folded] .lg-tab-label {
+  grid-template-columns: 0fr;
+  opacity: 0;
+}
+
+.lg-masthead[data-folded] .lg-tab-label > span {
+  padding-left: 0;
+}
+
+.lg-masthead[data-folded] .lg-tab-item {
+  --tab-pad: var(--space-8);
+}
+
+/* Every label needs about 740px of bar (logo and Preferences included); below that the
+ * sections keep their icons and the names stay with screen readers and the tooltip. */
+@container masthead (max-width: 740px) {
+  .lg-tab-label {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+
+  .lg-tab-label > span {
+    padding-left: 0;
+  }
+
+  .lg-tab-item {
+    --tab-pad: var(--space-8);
+  }
+}
+
+/* The selected item's plate, sliding on a spring between tabs. */
+.lg-tab-ind {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: var(--active-tab-width);
+  transform: translateX(var(--active-tab-left));
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-active);
+  transition:
+    transform var(--motion-spring) var(--ease-spring),
+    width var(--motion-spring) var(--ease-spring);
+}
+
+.lg-tab-ind:not([data-visible]) {
+  opacity: 0;
+}
+
+.lg-tab-ind[data-activation-direction='none'] {
+  transition: none;
+}
+
 /* Hold ⌘ and each tab's icon turns into its shortcut, in place, so nothing moves. */
-.lg-mast-tab svg {
+.lg-tab-item svg {
   transition: opacity var(--motion-press) var(--ease-out);
 }
-.lg-mast-key {
+
+.lg-tab-key {
   position: absolute;
-  left: calc(10px + 7.5px);
+  left: calc(var(--tab-pad) + 7.5px); /* raw: the centre of the 15px icon */
   top: 50%;
   translate: -50% -50%;
   opacity: 0;
@@ -108,189 +237,67 @@ body::before {
     opacity var(--motion-press) var(--ease-out),
     scale var(--motion-fast) var(--ease-out);
 }
-.lg-masthead[data-key-hints] .lg-mast-key {
+
+.lg-masthead[data-key-hints] .lg-tab-key {
   opacity: 1;
   scale: 1;
 }
-.lg-masthead[data-key-hints] .lg-mast-tab svg {
+
+.lg-masthead[data-key-hints] .lg-tab-items .lg-tab-item svg {
   opacity: 0;
 }
-.lg-mast-tab[data-selected] .lg-mast-key {
+
+.lg-tab-item[data-selected] .lg-tab-key {
   color: var(--color-text);
   border-color: var(--color-text);
 }
-@media (prefers-reduced-motion: reduce) {
-  .lg-mast-key {
-    scale: 1;
-  }
-}
 
-.lg-mast-dot {
+.lg-tab-dot {
   position: absolute;
-  top: 14px;
-  right: 3px;
+  top: 6px;
+  right: 6px;
   width: 6px;
   height: 6px;
 }
 
-/* A full-width bar clipped to the active tab, so the slide never touches layout. */
-.lg-mast-indicator {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  background: var(--color-text);
-  clip-path: inset(
-    0 calc(100% - var(--active-tab-left) - var(--active-tab-width)) 0 var(--active-tab-left)
-  );
-  transition: clip-path var(--motion-base) var(--ease-out);
+.urgent-dot[data-tone='needs'] {
+  background: var(--color-needs);
+  box-shadow: 0 0 0 2px var(--color-needs-muted);
 }
 
-.lg-mast-indicator:not([data-visible]) {
-  opacity: 0;
-}
-
-.lg-mast-indicator[data-activation-direction='none'] {
-  transition: none;
-}
-
-.lg-mast-tools {
-  margin-left: auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
-.lg-mast-tool {
-  height: var(--control-md);
-  min-width: 0;
-  padding: 0 var(--space-12);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-text-secondary);
-  font-size: var(--type-footnote-size);
-  white-space: nowrap;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-press) var(--ease-out);
-}
-
-.lg-mast-tool:active {
-  transform: scale(var(--motion-press-scale));
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lg-mast-tool:hover {
-    border-color: var(--color-text-tertiary);
-    color: var(--color-text);
-  }
-}
-
-.lg-mast-tool[data-on] {
-  background: var(--color-text);
-  border-color: var(--color-text);
-  color: var(--color-on-accent);
-}
-
-.lg-mast-tool svg {
+.lg-tab-sep {
   flex-shrink: 0;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-4);
+  background: var(--color-hairline-strong);
 }
 
-.lg-mast-tool svg:last-child:not(:first-child) {
+/* ---- Label filter on a page header (Today, Days) ------------------------------ */
+
+.label-menu-text {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label-menu-trigger svg:last-child:not(:first-child) {
   width: 11px;
   height: 11px;
 }
 
-.lg-mast-tool-text {
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lg-mast-search {
-  background: var(--color-surface);
-}
-
-/* The full masthead needs about 1040px (wordmark and tabs 571px, tools 428px). Between
- * that and the phone layout (iPad portrait, a narrow window) the tools drop their words
- * and keep their icons, so they never squash into each other. An active label and a
- * missed-run count still show: they are state, not a caption. */
-@media (max-width: 1040px) {
-  .lg-mast-tool-word,
-  .lg-mast-tool:not([data-on]) .lg-mast-tool-text {
-    display: none;
-  }
-
-  /* The active label is the only one that may give way, by truncating its name. */
-  .lg-mast-tool:not([data-on]) {
-    flex-shrink: 0;
-  }
-
-  .lg-mast-tool-text {
-    max-width: 72px;
-  }
-
-  .lg-mast-search {
-    width: 30px;
-    padding: 0;
-    justify-content: center;
-  }
-}
-
-.lg-mast-stack {
-  display: inline-flex;
-}
-
-.lg-mast-stack .dot {
-  box-shadow: 0 0 0 2px var(--color-background);
-}
-
-.lg-mast-stack .dot + .dot {
-  margin-left: -1px;
-}
-
-.lg-mast-missed {
-  font: var(--type-data-small);
-  font-weight: 600;
-  color: var(--color-needs);
-}
-
-.lg-mast-pop {
-  margin: 0;
+.label-menu {
   width: 240px;
   max-height: var(--available-height);
   padding: var(--space-8);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  background: var(--color-chrome);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  color: var(--color-text);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-raised);
   overflow-y: auto;
-  transform-origin: var(--transform-origin);
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
 }
 
-.lg-mast-pop:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: scale(0.97);
-}
-
-.lg-mast-pop-title {
+.label-menu-title {
   margin: 0;
   padding: 2px var(--space-8);
   display: flex;
@@ -299,26 +306,19 @@ body::before {
   font: inherit;
 }
 
-.lg-mast-pop-link {
+.label-menu-link {
   font-size: var(--type-caption-size);
   color: var(--color-text-tertiary);
   text-decoration: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lg-mast-pop-link:hover {
+  .label-menu-link:hover {
     color: var(--color-accent);
   }
 }
 
-.lg-mast-count {
-  margin-left: auto;
-  font: var(--type-data-small);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-tertiary);
-}
-
-.lg-rail-seg {
+.label-menu-seg {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -331,34 +331,28 @@ body::before {
   isolation: isolate;
 }
 
-.lg-rail-indicator {
+.label-menu-indicator {
   position: absolute;
   z-index: -1;
   top: 0;
   left: 0;
   width: var(--segmented-control-indicator-width);
   height: var(--segmented-control-indicator-height);
-  transform: translate3d(
-    var(--segmented-control-indicator-left),
-    var(--segmented-control-indicator-top),
-    0
-  );
-  border: 0;
+  transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
   border-radius: var(--radius-sm);
   background: var(--color-accent-muted);
-  box-shadow: none;
-  transition: transform var(--motion-base) var(--ease-in-out);
+  transition: transform var(--motion-spring) var(--ease-spring);
 }
 
-.lg-rail-indicator:not([data-visible]) {
+.label-menu-indicator:not([data-visible]) {
   opacity: 0;
 }
 
-.lg-rail-indicator[data-activation-direction='none'] {
+.label-menu-indicator[data-activation-direction='none'] {
   transition: none;
 }
 
-.lg-rail-chip {
+.label-menu-item {
   width: 100%;
   height: var(--control-sm);
   padding: 0 var(--space-8);
@@ -376,71 +370,98 @@ body::before {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .lg-rail-chip:hover {
+  .label-menu-item:hover {
     color: var(--color-text);
   }
 }
 
-.lg-rail-chip[data-checked] {
+.label-menu-item[data-checked] {
   color: var(--color-accent);
   font-weight: 600;
 }
 
-.lg-rail-chip svg {
+.label-menu-item svg {
   flex-shrink: 0;
 }
 
-.lg-rail-chip-text {
+.label-menu-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.lg-rail-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.label-menu-count {
+  margin-left: auto;
+  font: var(--type-data-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 
-.lg-agent {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  padding: var(--space-4) var(--space-8);
-  border-radius: var(--radius-sm);
-  font-size: var(--type-footnote-size);
+/* On the checked row's tinted plate, tertiary ink falls under 4.5:1 in dark. */
+.label-menu-item[data-checked] .label-menu-count {
   color: var(--color-text-secondary);
-  text-decoration: none;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .lg-agent:hover {
-    background: color-mix(in srgb, var(--color-text) 5%, transparent);
-    color: var(--color-text);
+/* ---- Switching section --------------------------------------------------------- */
+
+/* The new page arrives from the side of the tab you moved toward; the sheet stays put. */
+.lg-canvas[data-switch='next'] > * {
+  animation: lg-switch-next var(--motion-base) var(--ease-out);
+}
+
+.lg-canvas[data-switch='prev'] > * {
+  animation: lg-switch-prev var(--motion-base) var(--ease-out);
+}
+
+@keyframes lg-switch-next {
+  from {
+    opacity: 0;
+    transform: translateX(var(--space-12));
   }
 }
 
-.lg-agent-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@keyframes lg-switch-prev {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-12)));
+  }
 }
 
-.lg-agent-meta {
-  font: var(--type-data-small);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
+@media (prefers-reduced-motion: reduce) {
+  .lg-canvas[data-switch] > * {
+    animation-name: lg-switch-fade;
+  }
+
+  .lg-tab-item,
+  .lg-tab-label,
+  .lg-tab-label > span,
+  .lg-tab-ind,
+  .lg-logo {
+    transition-duration: 0ms;
+  }
+
+  .lg-tab-item:active,
+  .lg-logo:active {
+    transform: none;
+  }
+
+  .lg-tab-key {
+    scale: 1;
+  }
 }
 
-.lg-agent-meta[data-quiet] {
-  color: var(--color-needs);
-  font-weight: 600;
+@keyframes lg-switch-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .lg-masthead[data-scrolled] .lg-tab {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* ---- Framed Canvas Stage ----------------------------------------------------- */
@@ -524,27 +545,6 @@ body:has(.lg-home:not(.dy)) {
   display: none;
 }
 
-.lg-active-filter {
-  height: 22px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--color-text);
-  border-radius: 5px;
-  background: var(--color-text);
-  color: var(--color-on-accent);
-  font-size: var(--type-caption-size);
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  max-width: 180px;
-}
-
-.lg-active-filter-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .lg-keys-hint {
   font-size: var(--type-caption-size);
   color: var(--color-text-secondary);
@@ -588,16 +588,8 @@ body:has(.lg-home:not(.dy)) {
   }
 }
 
-.lg-status-pill:active,
-.lg-active-filter:active {
+.lg-status-pill:active {
   transform: scale(0.97);
-}
-
-.lg-active-filter {
-  transition:
-    background var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
 }
 
 .lg-status-pill[data-urgent] {
@@ -1370,7 +1362,7 @@ body:has(.lg-home:not(.dy)) {
 
   .lg-masthead,
   .lg-capture-wrap,
-  .lg-active-filter {
+  .label-menu-trigger {
     display: none;
   }
 
@@ -1699,19 +1691,14 @@ body:has(.lg-home:not(.dy)) {
 @media (prefers-reduced-motion: reduce) {
   .lg-mobile-label-item,
   .lg-mobile-switch-item,
-  .lg-rail-indicator,
+  .label-menu-indicator,
   .lg-mobile-label-ind,
   .lg-mobile-switch-ind,
   .lg-done-panel,
-  .lg-status-pill,
-  .lg-active-filter,
-  .lg-mast-tab,
-  .lg-mast-tool,
-  .lg-mast-indicator {
+  .lg-status-pill {
     transition-duration: 0ms;
   }
 
-  .lg-mast-pop,
   .snooze-popover,
   .toast,
   .lg-task-slot {

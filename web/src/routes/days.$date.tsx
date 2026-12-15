@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import { DuePopover } from '../components/DuePopover'
 import { Calendar, Chevron, Clock } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
+import { PageLabelFilter } from '../components/LabelFilterMenu'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
 import type { Author, Entry, EntryEvent, Happened } from '../lib/api'
@@ -85,22 +86,13 @@ function DayScreen() {
             <Eyebrow>{date < today ? 'What happened' : date > today ? 'What’s ahead' : 'Today so far'}</Eyebrow>
             <PageHeaderTitle>{longDate(date)}</PageHeaderTitle>
           </div>
-          {label && (
-            <BaseButton
-              className="lg-active-filter"
-              aria-label={`Clear #${label} filter`}
-              onClick={() => navigate({ search: { label: undefined }, replace: true })}
-            >
-              <span>#{label}</span>
-              <span aria-hidden="true">×</span>
-            </BaseButton>
-          )}
         </PageHeaderLeading>
         <PageHeaderActions>
           <span className="lg-keys-hint" aria-hidden="true">
             <Kbd>←</Kbd>
             <Kbd>→</Kbd> day · <Kbd>T</Kbd> today
           </span>
+          <PageLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
           <div className="dy-step">
             <Button variant="quiet" iconOnly aria-label="Previous day" onClick={() => go(addDays(date, -1))}>‹</Button>
             <Button variant="quiet" iconOnly aria-label="Next day" onClick={() => go(addDays(date, 1))}>›</Button>

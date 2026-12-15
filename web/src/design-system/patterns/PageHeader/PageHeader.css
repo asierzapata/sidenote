@@ -1,5 +1,6 @@
 @layer design-system {
   .page-header {
+    container: page-header / inline-size;
     display: flex;
     flex-shrink: 0;
     flex-wrap: nowrap;
@@ -55,6 +56,14 @@
     .page-header-title {
       font: var(--type-title);
       letter-spacing: var(--type-title-tracking);
+    }
+  }
+
+  /* A button's caption marked data-label-collapse gives way when the header runs out of
+   * room, so the button keeps its icon instead of squeezing the title. */
+  @container page-header (max-width: 720px) {
+    .page-header-actions [data-label-collapse] {
+      display: none;
     }
   }
 }

@@ -1,6 +1,7 @@
 import { expect } from 'storybook/test'
 import preview from '../../../../.storybook/preview'
 import { Button } from '../../primitives/Button/Button'
+import { Plus } from '../../icons/Icons'
 import { SegmentedControl, SegmentedControlItem } from '../../primitives/SegmentedControl/SegmentedControl'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from './PageHeader'
 
@@ -55,5 +56,45 @@ export const LongTitleTruncates = meta.story({
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole('button', { name: 'New' })).toBeVisible()
+  },
+})
+
+const writeButton = (
+  <Button variant="primary" size="sm" aria-label="Write">
+    <Plus size={14} />
+    <span data-label-collapse="">Write</span>
+  </Button>
+)
+
+/** With room, a button keeps its caption. */
+export const CaptionWithRoom = meta.story({
+  decorators: [(Story) => <div style={{ width: 900 }}><Story /></div>],
+  args: {
+    children: [
+      <PageHeaderLeading key="leading">
+        <PageHeaderTitle>Tuesday, 15 December</PageHeaderTitle>
+      </PageHeaderLeading>,
+      <PageHeaderActions key="actions">{writeButton}</PageHeaderActions>,
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Write')).toBeVisible()
+  },
+})
+
+/** In a narrow header a caption marked data-label-collapse gives way and the icon stays. */
+export const CaptionCollapsesWhenNarrow = meta.story({
+  decorators: [(Story) => <div style={{ width: 420 }}><Story /></div>],
+  args: {
+    children: [
+      <PageHeaderLeading key="leading">
+        <PageHeaderTitle>Tuesday, 15 December</PageHeaderTitle>
+      </PageHeaderLeading>,
+      <PageHeaderActions key="actions">{writeButton}</PageHeaderActions>,
+    ],
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Write' })).toBeVisible()
+    await expect(canvas.getByText('Write')).not.toBeVisible()
   },
 })
