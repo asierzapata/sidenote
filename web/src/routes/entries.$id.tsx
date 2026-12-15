@@ -11,11 +11,11 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
-import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
+  ArrowDown,
   Back,
   Calendar,
   Check,
@@ -79,6 +79,7 @@ import {
 } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading } from '../design-system/patterns/PageHeader/PageHeader'
+import { EdgeOutline, type EdgeOutlineItem } from '../design-system/patterns/EdgeOutline/EdgeOutline'
 import { IMAGE_ACCEPT, imageFilesFromDataTransfer, insertMarkdownAtCursor, useImageUpload } from '../lib/uploads'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Badge } from '../design-system/primitives/Badge/Badge'
@@ -126,6 +127,10 @@ function saveReaderPrefs(prefs: ReaderPrefs) {
     // ignore storage failures in private browsing
   }
 }
+
+/** Where the outline and the keys jump to at the end of the page. */
+const NOTES_ID = 'en-notes'
+const HISTORY_ID = 'en-history'
 
 const KIND_LABEL: Record<Kind, string> = { note: 'Note', task: 'Task', report: 'Report' }
 
@@ -258,11 +263,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const { html: preparedHtml, headings } = useMemo(() => prepareProse(shown.html), [shown.html])
   const hasToc = headings.length >= 2
   const [prefs, setPrefs] = useState<ReaderPrefs>(loadReaderPrefs)
-  const [sideTab, setSideTab] = useState<'outline' | 'margin' | 'history'>(() =>
-    hasToc && entry.notes.length === 0 ? 'outline' : 'margin',
-  )
-  const [instantTab, setInstantTab] = useState(false)
-  const [mobileView, setMobileView] = useState<'brief' | 'margin' | 'history'>('brief')
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [tocPopoverOpen, setTocPopoverOpen] = useState(false)
@@ -340,7 +341,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   function startEditing() {
     if (!editable) return
-    setMobileView('brief')
     setEditing({ title: entry.title, body: entry.body })
   }
 
@@ -454,7 +454,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   function showChanges(which: 'live' | 'unseen' | number | null) {
     setHunk(0)
     setViewing(which)
-    if (which !== null) setMobileView('brief')
   }
 
   function loadLatest(andMarkSeen = false) {
@@ -501,19 +500,16 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     setDraft(nextDraft)
     setSelectionQuote(null)
     window.getSelection()?.removeAllRanges()
-    setInstantTab(true)
-    setSideTab('margin')
-    setMobileView('margin')
     window.requestAnimationFrame(() => {
       const ta = noteRef.current
       if (!ta) return
-      ta.focus()
+      ta.focus({ preventScroll: true })
       ta.setSelectionRange(nextDraft.length, nextDraft.length)
+      scrollToId(NOTES_ID)
     })
   }
 
   function jumpToQuote(noteId: number) {
-    setMobileView('brief')
     window.requestAnimationFrame(() => {
       const marks = mainRef.current?.querySelectorAll<HTMLElement>(`mark.prose-quote-mark[data-quote-note="${noteId}"]`)
       if (!marks?.length) return
@@ -663,7 +659,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     }
   }, [editing, preparedHtml])
 
-  // Phones: the floating top bars' height (shell bar + entry bar + view switch), which
+  // Phones: the floating top bars' height (shell bar + entry bar), which
   // the reading pane pads by so its first lines start below them.
   const chromeRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -691,8 +687,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   useEffect(() => {
     const el = mainRef.current
     const root = document.documentElement
-    // Only the reading view hides them; Margin and History keep the bars in place.
-    if (!el || mobileView !== 'brief') return
+    if (!el) return
     const phone = window.matchMedia(PHONE)
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let lastY = el.scrollTop
@@ -725,28 +720,77 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       cancelAnimationFrame(frame)
       set(false)
     }
-  }, [entry.id, mobileView])
+  }, [entry.id])
 
+  // The outline: the body's headings, then the end of the page (notes, history).
+  const outline = useMemo<EdgeOutlineItem[]>(
+    () => [
+      ...headings.map((h) => ({ id: h.id, label: h.text })),
+      { id: NOTES_ID, label: 'Your notes', trailing: true },
+      ...(events.length ? [{ id: HISTORY_ID, label: 'History', trailing: true }] : []),
+    ],
+    [headings, events.length],
+  )
+
+  // The item I'm reading: the last one whose top has passed a line 30% down the pane. At the
+  // bottom of the page the end sections never reach that line, so the line drops to the bottom.
   useEffect(() => {
-    if (!hasToc || !mainRef.current) return
     const root = mainRef.current
-    const els = headings
-      .map((h) => root.querySelector<HTMLElement>(`#${CSS.escape(h.id)}`))
-      .filter((el): el is HTMLElement => !!el)
-    if (!els.length) return
+    if (!hasToc || !root) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const top = root.getBoundingClientRect().top
+      const atEnd = root.scrollHeight - root.clientHeight - root.scrollTop < 4
+      const line = root.clientHeight * (atEnd ? 1 : 0.3)
+      let current: string | null = outline[0]?.id ?? null
+      for (const item of outline) {
+        const el = root.querySelector<HTMLElement>(`#${CSS.escape(item.id)}`)
+        if (el && el.getBoundingClientRect().top - top <= line) current = item.id
+      }
+      setActiveHeading(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    root.addEventListener('scroll', onScroll, { passive: true })
+    // Content that grows or shrinks (history opening, a note saved) moves the items too.
+    const resize = new ResizeObserver(onScroll)
+    if (root.firstElementChild) resize.observe(root.firstElementChild)
+    return () => {
+      root.removeEventListener('scroll', onScroll)
+      resize.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [hasToc, outline, preparedHtml])
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.find((e) => e.isIntersecting)
-        if (visible?.target.id) setActiveHeading(visible.target.id)
-      },
-      { root, rootMargin: '-12% 0px -72% 0px', threshold: 0 },
+  function scrollToId(id: string, block: ScrollLogicalPosition = 'start') {
+    const target = mainRef.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    target?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block })
+  }
+
+  // A closed history has no height yet, so jumping to it waits until it has opened.
+  const jumpOnHistoryOpen = useRef(false)
+
+  function jumpTo(id: string) {
+    setActiveHeading(id)
+    setTocPopoverOpen(false)
+    if (id === HISTORY_ID && !historyOpen) {
+      jumpOnHistoryOpen.current = true
+      setHistoryOpen(true)
+      return
+    }
+    window.requestAnimationFrame(() => scrollToId(id))
+  }
+
+  function setRead(read: boolean) {
+    action.mutate(
+      { kind: read ? 'read' : 'unread', id: entry.id },
+      { onSuccess: () => toast({ message: read ? 'Marked read' : 'Marked unread' }) },
     )
-    els.forEach((el) => observer.observe(el))
-    return () => observer.disconnect()
-  }, [hasToc, headings, preparedHtml])
-
-  const effectiveSideTab = sideTab === 'outline' && !hasToc ? 'margin' : sideTab
+  }
 
   useKeys({
     j: () => {
@@ -769,22 +813,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
         quoteSelection(selectionQuote.text)
         return
       }
-      setInstantTab(true)
-      setSideTab('margin')
-      setMobileView('margin')
-      window.requestAnimationFrame(() => noteRef.current?.focus())
+      noteRef.current?.focus({ preventScroll: true })
+      scrollToId(NOTES_ID)
     },
     h: () => {
-      if (hasOpenOverlay()) return
-      setInstantTab(true)
-      setSideTab('history')
-      setMobileView('history')
-    },
-    o: () => {
-      if (!hasOpenOverlay() && hasToc) {
-        setInstantTab(true)
-        setSideTab('outline')
-      }
+      if (!hasOpenOverlay() && events.length > 0) jumpTo(HISTORY_ID)
     },
     s: () => {
       if (!editing && (snoozeOpen || !hasOpenOverlay())) setSnoozeOpen((v) => !v)
@@ -811,17 +844,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       const next = { ...prev, ...patch }
       saveReaderPrefs(next)
       return next
-    })
-  }
-
-  function jumpToHeading(id: string) {
-    setActiveHeading(id)
-    setMobileView('brief')
-    setTocPopoverOpen(false)
-    window.requestAnimationFrame(() => {
-      const target = mainRef.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      target?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
     })
   }
 
@@ -856,457 +878,190 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   const badge = stateBadge(entry)
   const dueInfo = entry.due_on ? due(entry.due_on) : null
-  const unreadEditsCount = unseen?.events.length ?? 0
+  // The end of the page asks only when something is left to decide.
+  const decide = entry.deleted_at
+    ? null
+    : entry.kind === 'task' && !entry.done_at
+      ? 'task'
+      : entry.asking && !entry.done_at
+        ? 'asking'
+        : null
+  const latest = events[0]
 
   return (
-    <main className="en-root" data-mobile-view={mobileView}>
-      {/* On phones the top bars float over the reading pane, so hiding them moves only them. */}
+    <main className="en-root">
+      {/* On phones the top bar floats over the reading pane, so hiding it moves only it. */}
       <div className="en-chrome" ref={chromeRef}>
-      <PageHeader className="en-bar">
-        <PageHeaderLeading>
-          <BaseButton className="en-back-btn" onClick={onBack}>
-            <Back />
-            <span>Back</span>
-          </BaseButton>
-          <span className="en-bar-sep" aria-hidden="true">/</span>
-          <BaseButton
-            className="en-bar-id"
-            title={`${entry.key ? `#${entry.id} · ${entry.key}` : `#${entry.id}`} · Copy a reference for an agent (C)`}
-            aria-label={`Copy a reference to #${entry.id} for an agent`}
-            onClick={() => copyReference(entry)}
-          >
-            #{entry.id}
-            {entry.key ? ` · ${entry.key}` : ''}
-          </BaseButton>
-        </PageHeaderLeading>
+        <PageHeader className="en-bar">
+          <PageHeaderLeading>
+            <BaseButton className="en-back-btn" onClick={onBack}>
+              <Back />
+              <span>Back</span>
+            </BaseButton>
+          </PageHeaderLeading>
 
-        <PageHeaderActions className="en-bar-actions">
-          {navIdx >= 0 && navList && (
-            <div className="en-nav-group" title={navList.label}>
-              <span className="en-nav-count">
-                {formatCount(navIdx + 1)} of {formatCount(navList.ids.length)}
-              </span>
-              <BaseButton
-                className="en-nav-btn"
-                disabled={prevId === null}
-                aria-label="Previous entry (k)"
-                onClick={() => prevId !== null && goToEntry(prevId)}
-              >
-                ↑
-              </BaseButton>
-              <BaseButton
-                className="en-nav-btn"
-                disabled={nextId === null}
-                aria-label="Next entry (j)"
-                onClick={() => nextId !== null && goToEntry(nextId)}
-              >
-                ↓
-              </BaseButton>
-            </div>
-          )}
+          <PageHeaderActions className="en-bar-actions">
+            {navIdx >= 0 && navList && (
+              <div className="en-nav-group" title={navList.label}>
+                <span className="en-nav-count">
+                  {formatCount(navIdx + 1)} of {formatCount(navList.ids.length)}
+                </span>
+                <BaseButton
+                  className="en-nav-btn"
+                  disabled={prevId === null}
+                  aria-label="Previous entry (k)"
+                  onClick={() => prevId !== null && goToEntry(prevId)}
+                >
+                  ↑
+                </BaseButton>
+                <BaseButton
+                  className="en-nav-btn"
+                  disabled={nextId === null}
+                  aria-label="Next entry (j)"
+                  onClick={() => nextId !== null && goToEntry(nextId)}
+                >
+                  ↓
+                </BaseButton>
+              </div>
+            )}
 
-          <ReaderPrefsPopover prefs={prefs} onChange={updatePrefs} />
+            {hasToc && (
+              <Popover open={tocPopoverOpen} onOpenChange={setTocPopoverOpen} presentation="auto">
+                <PopoverTrigger render={<Button variant="quiet" iconOnly />} className="en-contents-btn" aria-label="Contents">
+                  <ListIcon size={15} />
+                </PopoverTrigger>
+                <PopoverContent align="end" className="en-toc-popover">
+                  <PopoverTitle render={<Eyebrow render={<h2 />} />}>On this page</PopoverTitle>
+                  <TocList headings={headings} activeId={activeHeading} onJump={jumpTo} />
+                </PopoverContent>
+              </Popover>
+            )}
 
-          {!entry.deleted_at && entry.kind === 'task' && (
-            <Button
-              size="sm" className="en-action-btn"
-              data-done={entry.done_at ? true : undefined}
-              onClick={() => attention.setDone(entry, !entry.done_at)}
+            <ReaderPrefsPopover prefs={prefs} onChange={updatePrefs} />
+
+            {!entry.deleted_at && (
+              <SnoozePopover
+                entryTitle={entry.title}
+                size="sm"
+                align="end"
+                open={snoozeOpen}
+                onOpenChange={setSnoozeOpen}
+                onPick={(until) => attention.snooze(entry, until)}
+              />
+            )}
+
+            <Menu
+              presentation="auto"
+              onAction={(val) => {
+                if (val === 'dismiss') attention.dismiss(entry)
+                if (val === 'unread' || val === 'read') setRead(val === 'read')
+                if (val === 'copy-reference') copyReference(entry)
+                if (val === 'delete') handleDelete()
+                if (val === 'edit') startEditing()
+                if (val === 'flag') toggleFlag()
+                if (val === 'copy-link') copyLink()
+                if (val === 'copy-md') copyMarkdown()
+                if (val === 'note' || val === 'task' || val === 'report') setKind(val)
+              }}
             >
-              <Check size={12} />
-              <span>{entry.done_at ? 'Reopen' : 'Done'}</span>
-            </Button>
-          )}
-
-          {!entry.deleted_at && (
-            <SnoozePopover
-              entryTitle={entry.title}
-              size="sm"
-              align="end"
-              open={snoozeOpen}
-              onOpenChange={setSnoozeOpen}
-              onPick={(until) => attention.snooze(entry, until)}
-            />
-          )}
-
-          {!entry.deleted_at && entry.asking && (
-            <Button
-              variant="quiet" size="sm" className="en-action-btn en-hide-mobile"
-              onClick={() => attention.dismiss(entry)}
-            >
-              Dismiss
-            </Button>
-          )}
-
-          <Menu
-            presentation="auto"
-            onAction={(val) => {
-              if (val === 'dismiss') attention.dismiss(entry)
-              if (val === 'unread' || val === 'read') {
-                action.mutate(
-                  { kind: val, id: entry.id },
-                  { onSuccess: () => toast({ message: val === 'read' ? 'Marked read' : 'Marked unread' }) },
-                )
-              }
-              if (val === 'copy-reference') copyReference(entry)
-              if (val === 'delete') handleDelete()
-              if (val === 'edit') startEditing()
-              if (val === 'flag') toggleFlag()
-              if (val === 'copy-link') copyLink()
-              if (val === 'copy-md') copyMarkdown()
-              if (val === 'note' || val === 'task' || val === 'report') setKind(val)
-            }}
-          >
-            <MenuTrigger render={<Button variant="quiet" iconOnly />} aria-label="More entry actions">
-              <MoreIcon size={16} />
-            </MenuTrigger>
-            <MenuContent side="bottom" align="end" sideOffset={6}>
-              {editable && (
-                <MenuItem value="edit">
-                  <MenuItemIcon>
-                    <Pencil size={14} />
-                  </MenuItemIcon>
-                  <span>Edit title and text</span>
-                </MenuItem>
-              )}
-              {!entry.done_at && (
-                <MenuItem value="flag">
-                  <span>{flagged ? 'Remove my flag' : 'Flag: needs you'}</span>
-                </MenuItem>
-              )}
-              {editable &&
-                kindsFor(entry)
-                  .filter((k) => k !== entry.kind)
-                  .map((k) => (
-                    <MenuItem key={k} value={k}>
-                      <span>Make it a {k}</span>
-                    </MenuItem>
-                  ))}
-              <MenuSeparator />
-              {entry.asking && (
-                <MenuItem value="dismiss" className="en-only-mobile-item">
-                  <span>Dismiss</span>
-                </MenuItem>
-              )}
-              <MenuItem value={entry.read_at ? 'unread' : 'read'}>
-                <MenuItemIcon>
-                  <MailUnreadIcon size={14} />
-                </MenuItemIcon>
-                <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
-              </MenuItem>
-              <MenuItem value="copy-reference">
-                <MenuItemIcon>
-                  <LinkIcon size={14} />
-                </MenuItemIcon>
-                <span>Copy reference for an agent</span>
-              </MenuItem>
-              <MenuItem value="copy-link">
-                <MenuItemIcon>
-                  <LinkIcon size={14} />
-                </MenuItemIcon>
-                <span>Copy link</span>
-              </MenuItem>
-              <MenuItem value="copy-md">
-                <MenuItemIcon>
-                  <CopyIcon size={14} />
-                </MenuItemIcon>
-                <span>Copy as markdown</span>
-              </MenuItem>
-              {!entry.deleted_at && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem value="delete" destructive>
-                    <MenuItemIcon>
-                      <TrashIcon size={14} />
-                    </MenuItemIcon>
-                    <span>Delete entry</span>
-                  </MenuItem>
-                </>
-              )}
-            </MenuContent>
-          </Menu>
-        </PageHeaderActions>
-      </PageHeader>
-
-      {showProgress && mobileView === 'brief' && (
-        <div className="en-progress" aria-hidden="true">
-          <div className="en-progress-fill" style={{ transform: `scaleX(${progress})` }} />
-        </div>
-      )}
-
-      <section className="en-prop-strip" aria-label="Entry properties">
-        <div className="en-prop">
-          <span className="en-prop-k">From</span>
-          <span className="en-prop-v">
-            <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
-            <span className="en-prop-author" title={authorName(entry.author)}>
-              {authorName(entry.author)}
-            </span>
-          </span>
-        </div>
-
-        <div className="en-prop">
-          <span className="en-prop-k">Kind</span>
-          {editable ? (
-            <Menu presentation="auto" onAction={(v) => (v === 'note' || v === 'task' || v === 'report') && setKind(v)}>
-              <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
-                {KIND_LABEL[entry.kind]}
+              <MenuTrigger render={<Button variant="quiet" iconOnly />} aria-label="More entry actions">
+                <MoreIcon size={16} />
               </MenuTrigger>
-              <MenuContent side="bottom" align="start" sideOffset={6}>
-                {kindsFor(entry).map((k) => (
-                  <MenuItem key={k} value={k}>
-                    {k === entry.kind && (
-                      <MenuItemIcon>
-                        <Check size={13} />
-                      </MenuItemIcon>
-                    )}
-                    <span>{KIND_LABEL[k]}</span>
+              <MenuContent side="bottom" align="end" sideOffset={6}>
+                {editable && (
+                  <MenuItem value="edit">
+                    <MenuItemIcon>
+                      <Pencil size={14} />
+                    </MenuItemIcon>
+                    <span>Edit title and text</span>
                   </MenuItem>
-                ))}
+                )}
+                {!entry.done_at && (
+                  <MenuItem value="flag">
+                    <span>{flagged ? 'Remove my flag' : 'Flag: needs you'}</span>
+                  </MenuItem>
+                )}
+                {editable &&
+                  kindsFor(entry)
+                    .filter((k) => k !== entry.kind)
+                    .map((k) => (
+                      <MenuItem key={k} value={k}>
+                        <span>Make it a {k}</span>
+                      </MenuItem>
+                    ))}
+                <MenuSeparator />
+                {entry.asking && !entry.deleted_at && (
+                  <MenuItem value="dismiss">
+                    <span>Dismiss</span>
+                  </MenuItem>
+                )}
+                <MenuItem value={entry.read_at ? 'unread' : 'read'}>
+                  <MenuItemIcon>
+                    <MailUnreadIcon size={14} />
+                  </MenuItemIcon>
+                  <span>{entry.read_at ? 'Mark unread' : 'Mark read'}</span>
+                </MenuItem>
+                <MenuItem value="copy-reference">
+                  <MenuItemIcon>
+                    <LinkIcon size={14} />
+                  </MenuItemIcon>
+                  <span>Copy reference for an agent</span>
+                </MenuItem>
+                <MenuItem value="copy-link">
+                  <MenuItemIcon>
+                    <LinkIcon size={14} />
+                  </MenuItemIcon>
+                  <span>Copy link</span>
+                </MenuItem>
+                <MenuItem value="copy-md">
+                  <MenuItemIcon>
+                    <CopyIcon size={14} />
+                  </MenuItemIcon>
+                  <span>Copy as markdown</span>
+                </MenuItem>
+                {!entry.deleted_at && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem value="delete" destructive>
+                      <MenuItemIcon>
+                        <TrashIcon size={14} />
+                      </MenuItemIcon>
+                      <span>Delete entry</span>
+                    </MenuItem>
+                  </>
+                )}
               </MenuContent>
             </Menu>
-          ) : (
-            <span className="en-prop-v">{KIND_LABEL[entry.kind]}</span>
-          )}
-        </div>
+          </PageHeaderActions>
+        </PageHeader>
 
-        <div className="en-prop">
-          <span className="en-prop-k">Status</span>
-          <span className="en-prop-v">
-            {badge ? (
-              <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>
-                {badge.label}
-              </Badge>
-            ) : (
-              <span className="en-meta-quiet">—</span>
-            )}
-          </span>
-        </div>
-
-        {editable && (entry.kind === 'task' || dueInfo) ? (
-          <div className="en-prop">
-            <span className="en-prop-k">Due</span>
-            <DuePopover
-              title={entry.title}
-              value={entry.due_on}
-              onPick={setDue}
-              triggerClassName="en-prop-v en-prop-edit en-prop-due"
-            >
-              <Calendar size={12} />
-              {dueInfo ? (
-                <span data-late={dueInfo.late || undefined}>{dueInfo.label}</span>
-              ) : (
-                <span className="en-meta-quiet">Add</span>
-              )}
-            </DuePopover>
-          </div>
-        ) : (
-          dueInfo && (
-            <div className="en-prop">
-              <span className="en-prop-k">Due</span>
-              <span className="en-prop-v en-prop-due" data-late={dueInfo.late || undefined}>
-                <Calendar size={12} />
-                <span>{dueInfo.label}</span>
-              </span>
-            </div>
-          )
-        )}
-
-        <div className="en-prop">
-          <span className="en-prop-k">Updated</span>
-          <time className="en-prop-v en-meta-mono">{when(entry.updated_at)}</time>
-        </div>
-
-        {(entry.labels.length > 0 || editable) && (
-          <div className="en-prop en-prop-labels">
-            <span className="en-prop-k">Labels</span>
-            <span className="en-prop-v en-labels">
-              {editable && (
-                <LabelsPopover
-                  title={entry.title}
-                  value={entry.labels}
-                  onChange={setLabels}
-                  open={labelsOpen}
-                  onOpenChange={setLabelsOpen}
-                  triggerClassName="en-prop-edit en-label-edit"
-                >
-                  {entry.labels.length ? <Pencil size={11} /> : <span className="en-meta-quiet">Add</span>}
-                </LabelsPopover>
-              )}
-              {entry.labels.slice(0, 5).map((l) => (
-                <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
-                  <span className="en-label-text">#{l}</span>
-                </Link>
-              ))}
-              {entry.labels.length > 5 && (
-                <span
-                  className="en-label-more"
-                  title={entry.labels
-                    .slice(5)
-                    .map((l) => `#${l}`)
-                    .join(', ')}
-                >
-                  +{formatCount(entry.labels.length - 5)}
-                </span>
-              )}
-            </span>
+        {showProgress && (
+          <div className="en-progress" aria-hidden="true">
+            <div className="en-progress-fill" style={{ transform: `scaleX(${progress})` }} />
           </div>
         )}
-        {rewriter && (
-          <p className="en-prop en-prop-hint">
-            {rewriter} rewrites this on its next run, so add a margin note instead of editing it.
-          </p>
+      </div>
+
+      <div className="en-frame">
+        {hasToc && (
+          <EdgeOutline
+            className="en-outline"
+            aria-label="On this page"
+            items={outline}
+            activeId={activeHeading}
+            onSelect={jumpTo}
+          />
         )}
-      </section>
 
-      <div className="lg-mobile-switch-wrap">
-        <SegmentedControl
-          aria-label="Entry sections"
-          className="lg-mobile-switch en-mobile-switch"
-          value={mobileView}
-          onValueChange={(val) => {
-            if (val === 'brief' || val === 'margin' || val === 'history') {
-              setMobileView(val)
-              if (val === 'margin' || val === 'history') setSideTab(val)
-            }
-          }}
-        >
-          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
-          <SegmentedControlItem value="brief" className="lg-mobile-switch-item">
-            {KIND_LABEL[entry.kind]}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="margin" className="lg-mobile-switch-item">
-            Margin{entry.notes.length > 0 ? ` · ${formatCount(entry.notes.length)}` : ''}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="history" className="lg-mobile-switch-item">
-            History{events.length > 0 ? ` · ${formatCount(events.length)}` : ''}
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </div>
-      </div>
-
-      <div className="en-split">
         <article
           ref={mainRef}
           className="en-main"
+          data-outline={hasToc || undefined}
           data-width={prefs.width}
           data-size={prefs.size}
           data-font={prefs.font}
         >
           <div className="en-measure">
-            <div className="en-mobile-meta-wrap">
-              <div className="en-mobile-meta-row">
-                <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
-                <span className="en-mobile-author" title={authorName(entry.author)}>
-                  {authorName(entry.author)}
-                </span>
-                {badge && (
-                  <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>
-                    {badge.label}
-                  </Badge>
-                )}
-                {editable && (entry.kind === 'task' || dueInfo) ? (
-                  <DuePopover
-                    title={entry.title}
-                    value={entry.due_on}
-                    onPick={setDue}
-                    triggerClassName="en-prop-edit en-mobile-due"
-                  >
-                    <span data-late={dueInfo?.late || undefined}>{dueInfo ? dueInfo.label : 'Add due'}</span>
-                  </DuePopover>
-                ) : (
-                  dueInfo && (
-                    <span className="en-mobile-due" data-late={dueInfo.late || undefined}>
-                      {dueInfo.label}
-                    </span>
-                  )
-                )}
-                <time className="en-meta-mono en-mobile-time">{when(entry.updated_at)}</time>
-              </div>
-
-              <div className="en-mobile-tools">
-                {hasToc && (
-                  <Popover open={tocPopoverOpen} onOpenChange={setTocPopoverOpen} presentation="auto">
-                    <PopoverTrigger className="en-mobile-tool-btn">
-                      <ListIcon size={13} />
-                      <span>Contents</span>
-                    </PopoverTrigger>
-                    <PopoverContent side="bottom" align="start" sideOffset={6} className="en-toc-popover">
-                      <PopoverTitle render={<Eyebrow render={<h2 />} />}>On this page</PopoverTitle>
-                      <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
-                    </PopoverContent>
-                  </Popover>
-                )}
-
-                <Collapsible className="en-mobile-details">
-                  <CollapsibleTrigger className="en-mobile-tool-btn">
-                    {(s) => (
-                      <>
-                        <span>Details</span>
-                        <Chevron open={s.open} />
-                      </>
-                    )}
-                  </CollapsibleTrigger>
-                  <CollapsiblePanel className="en-mobile-details-panel">
-                    <div className="en-mobile-details-body">
-                      {rewriter && (
-                        <p className="en-mobile-hint">
-                          {rewriter} rewrites this on its next run, so add a margin note instead of editing it.
-                        </p>
-                      )}
-                      {(entry.labels.length > 0 || editable) && (
-                        <div className="en-labels">
-                          {editable && (
-                            <LabelsPopover
-                              title={entry.title}
-                              value={entry.labels}
-                              onChange={setLabels}
-                              triggerClassName="en-prop-edit en-label-edit"
-                            >
-                              {entry.labels.length ? <Pencil size={11} /> : <span>Add labels</span>}
-                            </LabelsPopover>
-                          )}
-                          {entry.labels.map((l) => (
-                            <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
-                              <span className="en-label-text">#{l}</span>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                      {editable && (
-                        <div className="en-mobile-detail-kv">
-                          <span className="en-prop-k">Kind</span>
-                          <Menu presentation="auto" onAction={(v) => (v === 'note' || v === 'task' || v === 'report') && setKind(v)}>
-                            <MenuTrigger className="en-prop-v en-prop-edit" aria-label={`Kind: ${KIND_LABEL[entry.kind]}. Change it`}>
-                              {KIND_LABEL[entry.kind]}
-                            </MenuTrigger>
-                            <MenuContent side="bottom" align="start" sideOffset={6}>
-                              {kindsFor(entry).map((k) => (
-                                <MenuItem key={k} value={k}>
-                                  {k === entry.kind && (
-                                    <MenuItemIcon>
-                                      <Check size={13} />
-                                    </MenuItemIcon>
-                                  )}
-                                  <span>{KIND_LABEL[k]}</span>
-                                </MenuItem>
-                              ))}
-                            </MenuContent>
-                          </Menu>
-                        </div>
-                      )}
-                      {entry.key && (
-                        <div className="en-mobile-detail-kv">
-                          <span className="en-prop-k">Key</span>
-                          <code className="en-mobile-key">{entry.key}</code>
-                        </div>
-                      )}
-                    </div>
-                  </CollapsiblePanel>
-                </Collapsible>
-              </div>
-            </div>
-
             <div className="en-title-row">
               {entry.kind === 'task' && (
                 <Checkbox
@@ -1342,6 +1097,109 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   {shown.title ? <DiffText parts={shown.title} /> : displayTitle || 'Untitled'}
                 </h1>
               )}
+            </div>
+
+            {/* The meta line: who wrote it and where it stands, each part editable in place. */}
+            <div className="en-meta">
+              <Popover presentation="auto">
+                <PopoverTrigger className="en-meta-edit en-author" aria-label={`Details: from ${authorName(entry.author)}`}>
+                  <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                  <span className="en-author-name">{authorName(entry.author)}</span>
+                  <Chevron open={false} />
+                </PopoverTrigger>
+                <PopoverContent align="start" className="en-details-popover">
+                  <PopoverTitle render={<Eyebrow render={<h2 />} />}>Details</PopoverTitle>
+                  <dl className="en-details">
+                    <dt>From</dt>
+                    <dd>{authorName(entry.author)}</dd>
+                    <dt>Kind</dt>
+                    <dd>{KIND_LABEL[entry.kind]}</dd>
+                    <dt>Entry</dt>
+                    <dd className="en-meta-mono">
+                      <BaseButton
+                        className="en-copy-ref"
+                        title="Copy a reference for an agent (C)"
+                        aria-label={`Copy a reference to #${entry.id} for an agent`}
+                        onClick={() => copyReference(entry)}
+                      >
+                        #{entry.id}
+                        {entry.key ? ` · ${entry.key}` : ''}
+                      </BaseButton>
+                    </dd>
+                    <dt>Updated</dt>
+                    <dd className="en-meta-mono">{when(entry.updated_at)}</dd>
+                  </dl>
+                  {rewriter && (
+                    <p className="en-details-hint">
+                      {rewriter} rewrites this on its next run, so add a note instead of editing it.
+                    </p>
+                  )}
+                </PopoverContent>
+              </Popover>
+
+              {badge && <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>{badge.label}</Badge>}
+
+              {editable && (entry.kind === 'task' || dueInfo) ? (
+                <DuePopover title={entry.title} value={entry.due_on} onPick={setDue} triggerClassName="en-meta-edit en-due">
+                  <Calendar size={12} />
+                  {dueInfo ? (
+                    <span data-late={dueInfo.late || undefined}>{dueInfo.label}</span>
+                  ) : (
+                    <span className="en-meta-quiet">Due date</span>
+                  )}
+                </DuePopover>
+              ) : (
+                dueInfo && (
+                  <span className="en-due" data-late={dueInfo.late || undefined}>
+                    <Calendar size={12} />
+                    <span>{dueInfo.label}</span>
+                  </span>
+                )
+              )}
+
+              <time className="en-meta-mono" dateTime={entry.updated_at}>
+                {when(entry.updated_at)}
+              </time>
+
+              {(entry.labels.length > 0 || editable) && (
+                <span className="en-labels">
+                  {entry.labels.slice(0, 3).map((l) => (
+                    <Link key={l} to="/search" search={{ label: l }} className="en-label-link" title={`#${l}`}>
+                      <span className="en-label-text">#{l}</span>
+                    </Link>
+                  ))}
+                  {entry.labels.length > 3 && (
+                    <span
+                      className="en-label-more"
+                      title={entry.labels
+                        .slice(3)
+                        .map((l) => `#${l}`)
+                        .join(', ')}
+                    >
+                      +{formatCount(entry.labels.length - 3)}
+                    </span>
+                  )}
+                  {editable && (
+                    <LabelsPopover
+                      title={entry.title}
+                      value={entry.labels}
+                      onChange={setLabels}
+                      open={labelsOpen}
+                      onOpenChange={setLabelsOpen}
+                      triggerClassName="en-meta-edit en-label-edit"
+                    >
+                      {entry.labels.length ? <Pencil size={11} /> : <span>Add label</span>}
+                    </LabelsPopover>
+                  )}
+                </span>
+              )}
+
+              <BaseButton className="en-meta-edit en-jump" onClick={() => jumpTo(NOTES_ID)}>
+                {formatCount(entry.notes.length)} {entry.notes.length === 1 ? 'note' : 'notes'}
+                {events.length > 0 && ` · ${formatCount(events.length)} ${events.length === 1 ? 'change' : 'changes'}`}
+                {unseen && <span className="en-unseen-dot" aria-label="with changes you haven't seen" />}
+                <ArrowDown size={11} />
+              </BaseButton>
             </div>
 
             {entry.deleted_at && (
@@ -1486,58 +1344,54 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             ) : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>
             )}
-          </div>
-        </article>
 
-        <aside className="en-side" aria-label="Entry inspector">
-          <Tabs
-            className="en-tabs"
-            value={effectiveSideTab}
-            onValueChange={(val, details) => {
-              if (val === 'outline' || val === 'margin' || val === 'history') {
-                setInstantTab(details.source === 'keyboard')
-                setSideTab(val)
-              }
-            }}
-          >
-            <TabsList
-              aria-label="Inspector sections"
-              className="en-tabs-list"
-              data-count={hasToc ? 3 : 2}
-            >
-              {hasToc && (
-                <TabsTab value="outline" className="en-tab">
-                  <span>Outline</span>
-                </TabsTab>
-              )}
-              <TabsTab value="margin" className="en-tab">
-                <span>Margin</span>
-                {entry.notes.length > 0 && <Badge size="sm">{formatCount(entry.notes.length)}</Badge>}
-              </TabsTab>
-              <TabsTab value="history" className="en-tab">
-                <span>History</span>
-                <Badge size="sm" tone={unreadEditsCount > 0 ? 'accent' : 'neutral'}>
-                  {formatCount(events.length)}
-                </Badge>
-              </TabsTab>
-              <TabsIndicator className="en-tabs-indicator" data-instant={instantTab || undefined} />
-            </TabsList>
+            {/* The end of the page: what's left to decide, my notes, what links here, then what changed. */}
+            <div className="en-end-mark" aria-hidden="true">
+              <span />
+              <span className="en-end-mark-text">End of {entry.kind}</span>
+              <span />
+            </div>
 
-            {hasToc && (
-              <TabsPanel value="outline" className="en-tab-panel">
-                <Eyebrow>On this page</Eyebrow>
-                <TocList headings={headings} activeId={activeHeading} onJump={jumpToHeading} />
-              </TabsPanel>
+            {decide && (
+              <section className="en-decide" aria-label="Decide">
+                <p className="en-decide-question">
+                  {decide === 'task' ? 'Done with this task?' : `${askingLabel(entry)}. Anything left to do?`}
+                </p>
+                <div className="en-decide-actions">
+                  {decide === 'task' ? (
+                    <Button variant="primary" onClick={() => attention.setDone(entry, true)}>
+                      <Check size={12} /> Done
+                    </Button>
+                  ) : (
+                    <Button variant="primary" onClick={() => attention.dismiss(entry)}>
+                      Dismiss
+                    </Button>
+                  )}
+                  <SnoozePopover
+                    entryTitle={entry.title}
+                    size="md"
+                    align="start"
+                    onPick={(until) => attention.snooze(entry, until)}
+                  />
+                  {decide === 'asking' && entry.read_at && (
+                    <Button variant="quiet" onClick={() => setRead(false)}>
+                      Keep unread
+                    </Button>
+                  )}
+                </div>
+              </section>
             )}
 
-            <TabsPanel value="margin" keepMounted className="en-tab-panel">
-              <div className="en-margin-list">
-                {entry.notes.length === 0 ? (
-                  <p className="en-rail-empty">
-                    No margin notes yet. Only you write here — agents can read your notes, never reply.
-                  </p>
-                ) : (
-                  entry.notes.map((n) => (
+            <section className="en-notes" id={NOTES_ID} aria-labelledby="en-notes-title">
+              <h2 className="en-notes-title" id="en-notes-title">
+                Your notes
+                {entry.notes.length > 0 && <span className="en-notes-count">{formatCount(entry.notes.length)}</span>}
+              </h2>
+              <p className="en-notes-sub">Only you write here. Agents read your notes, and never reply.</p>
+
+              {entry.notes.length > 0 && (
+                <div className="en-margin-list">
+                  {entry.notes.map((n) => (
                     <MarginNote
                       key={n.id}
                       note={n}
@@ -1547,9 +1401,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                       onJumpToQuote={() => jumpToQuote(n.id)}
                       onSettled={() => setNewNoteId(null)}
                     />
-                  ))
-                )}
-              </div>
+                  ))}
+                </div>
+              )}
 
               <div
                 className="en-composer"
@@ -1586,7 +1440,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   }}
                 />
                 <Field>
-                  <FieldLabel className="visually-hidden">Add a note in your margin</FieldLabel>
+                  <FieldLabel className="visually-hidden">Add a note</FieldLabel>
                   <Textarea
                     ref={noteRef}
                     className="en-textarea"
@@ -1607,9 +1461,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   />
                 </Field>
                 <div className="en-composer-foot">
-                  <span className="en-composer-help">
-                    {noteUpload.uploading ? 'Uploading image…' : 'Private · agents read, never reply'}
-                  </span>
+                  <span className="en-composer-help">{noteUpload.uploading ? 'Uploading image…' : ''}</span>
                   <div className="en-composer-actions">
                     <Button
                       variant="quiet" iconOnly className="en-attach-btn"
@@ -1625,63 +1477,79 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                       disabled={!draft.trim() || addNote.isPending || noteUpload.uploading}
                       onClick={() => submitNote()}
                     >
-                      Save
+                      Save note
                     </Button>
                   </div>
                 </div>
               </div>
-            </TabsPanel>
+            </section>
 
-            <TabsPanel value="history" className="en-tab-panel">
-              {entry.mentioned_in && entry.mentioned_in.length > 0 && (
-                <section className="en-backlinks" aria-label="Mentioned in">
-                  <span className="en-backlinks-label">Mentioned in</span>
-                  <ul className="en-backlinks-list">
-                    {entry.mentioned_in.map((ref) => (
-                      <li key={ref.id} className="en-backlink-item">
-                        <Link
-                          to="/entries/$id"
-                          params={{ id: String(ref.id) }}
-                          className="en-backlink-link"
-                        >
-                          <span className="en-backlink-title" dir="auto">
-                            {ref.title || `#${ref.id}`}
-                          </span>
-                          <span className="en-backlink-meta">
-                            <span
-                              className="dot"
-                              style={{ background: authorColor(ref.author) }}
-                              aria-hidden="true"
-                            />
-                            <span className="en-backlink-author">{authorName(ref.author)}</span>
-                            <span aria-hidden="true">·</span>
-                            <time dateTime={ref.created_at}>{when(ref.created_at)}</time>
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {events.length === 0 ? (
-                <p className="en-rail-empty">No history recorded yet.</p>
-              ) : (
-                <ol className="en-history-list">
-                  {events.map((ev) => (
-                    <HistoryItem
-                      key={ev.id}
-                      event={ev}
-                      unseen={unseenIds.has(ev.id)}
-                      showing={viewing === ev.id}
-                      onShow={() => showChanges(viewing === ev.id ? null : ev.id)}
-                      onRevert={() => revertEvent(ev)}
-                    />
+            {entry.mentioned_in && entry.mentioned_in.length > 0 && (
+              <section className="en-backlinks" aria-label="Mentioned in">
+                <span className="en-backlinks-label">Mentioned in</span>
+                <ul className="en-backlinks-list">
+                  {entry.mentioned_in.map((ref) => (
+                    <li key={ref.id} className="en-backlink-item">
+                      <Link to="/entries/$id" params={{ id: String(ref.id) }} className="en-backlink-link">
+                        <span className="en-backlink-title" dir="auto">
+                          {ref.title || `#${ref.id}`}
+                        </span>
+                        <span className="en-backlink-meta">
+                          <span className="dot" style={{ background: authorColor(ref.author) }} aria-hidden="true" />
+                          <span className="en-backlink-author">{authorName(ref.author)}</span>
+                          <span aria-hidden="true">·</span>
+                          <time dateTime={ref.created_at}>{when(ref.created_at)}</time>
+                        </span>
+                      </Link>
+                    </li>
                   ))}
-                </ol>
-              )}
-            </TabsPanel>
-          </Tabs>
-        </aside>
+                </ul>
+              </section>
+            )}
+
+            {latest && (
+              <Collapsible
+                className="en-history"
+                id={HISTORY_ID}
+                open={historyOpen}
+                onOpenChange={setHistoryOpen}
+                onOpenChangeComplete={(open) => {
+                  if (open && jumpOnHistoryOpen.current) scrollToId(HISTORY_ID)
+                  jumpOnHistoryOpen.current = false
+                }}
+              >
+                <CollapsibleTrigger className="en-history-trigger">
+                  {(s) => (
+                    <>
+                      <Chevron open={s.open} />
+                      <span>
+                        History · {formatCount(events.length)} {events.length === 1 ? 'change' : 'changes'}
+                      </span>
+                      {unseenIds.size > 0 && <span className="en-unseen-dot" aria-label="some you haven't seen" />}
+                      <span className="en-history-hint">
+                        Latest: {authorName(latest.actor)} {describe(latest)}, {when(latest.at)}
+                      </span>
+                    </>
+                  )}
+                </CollapsibleTrigger>
+                <CollapsiblePanel className="en-history-panel">
+                  <ol className="en-history-list">
+                    {events.map((ev) => (
+                      <HistoryItem
+                        key={ev.id}
+                        event={ev}
+                        unseen={unseenIds.has(ev.id)}
+                        showing={viewing === ev.id}
+                        onShow={() => showChanges(viewing === ev.id ? null : ev.id)}
+                        onRevert={() => revertEvent(ev)}
+                      />
+                    ))}
+                  </ol>
+                </CollapsiblePanel>
+              </Collapsible>
+            )}
+          </div>
+        </article>
       </div>
 
       {selectionQuote && (

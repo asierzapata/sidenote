@@ -60,9 +60,9 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: keeps daily surfaces dense in the best way possible and quick to scan without card-soup visual noise.
   <!-- 2026-12-03: "folio fully discarded. Ledger is by far the best when it comes to desktop, its dense in the best way possible and quick to scan." -->
 
-- **Desktop detail screens use the Dossier layout inside the framed `--color-surface` canvas: a flat top hairline property strip and a tabbed right sidecar (`Outline | Margin | History`) beside the reading canvas, rather than burying history below prose or hiding side context behind drawers.**
-  Why: keeps metadata scannable at a glance and lets you compare diffs, outline, and margin notes side-by-side with the prose without losing reading position.
-  <!-- 2026-12-04: "i like the dossier" -->
+- **Detail screens are one document in one column, on every width: a single top bar (Back, then actions), the title, one meta line under it, the text, and an end section. The meta line is the interface: the author opens a Details popover (kind, entry id and key, the rewrite hint), due and labels edit in place, and a "notes · changes ↓" link jumps to the end. The end section starts with an "End of …" mark, asks a question only when something is left to decide (an open task: Done / Snooze; an entry asking: Dismiss / Snooze / Keep unread), then "Your notes" with its composer, then "Mentioned in" when other entries link here, then History folded into one line. No property strip, no sidecar, no phone view switch.**
+  Why: four stacked header bands and a sidebar that couldn't be closed buried the document; reading top to bottom ends where the decisions and notes are.
+  <!-- 2026-12-15: four rounds of prototypes; "End matter much better" -> picked "Rhythm" -->
 
 - **Desktop directory/management screens (Agents, Context, Labels) use the Roster master-detail layout inside the framed `--color-surface` canvas: a flat hairline-divided list with a tabular monospace status/time gutter paired with a recessed `--color-surface-slip` right inspector pane (inline create/edit/secret handoff rather than modal dialogs); on phones (`≤ 820px`), tapping a row opens that inspector in a mobile-only bottom `Drawer`.**
 - **Attention is a score, not a dashboard: one staff per thread across the day (you as solid or outlined bars, agents waiting as a hatched band, running as a thin line, time away hatched), with the day's notes written under it as prose computed from the derivation. A sentence about a moment gets a numbered mark on the score; hovering or picking either lights the other, and picking zooms to it. The score opens on the whole day and zooms (brush, pinch, ⌘ scroll, keys), keeping the same hours when the day changes. Days are a filmstrip of fingerprints: down the left on a desk, across the top on phones, with the score sticky under it. No KPI tiles, no charts of totals.**
@@ -73,13 +73,9 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: dedicating the full sheet width to aligned columns maximizes scan density across historical entries without duplicating sidebar facets or cramping rows beside a preview pane.
   <!-- 2026-12-04: "like catalog" -->
 
-- **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`, `Brief | Margin | History`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
+- **On phones (`≤ 820px`), fold the desktop left time/date gutter right-aligned into each row's top metadata line, and switch between primary and secondary views (e.g., `Feed | Tasks`) with a top `SegmentedControl` rather than stacking collapsible drawers above the feed or pushing secondary panes below the fold.**
   Why: preserves Ledger's scan density and horizontal reading width on 320–390px screens while keeping secondary lists one tap away.
   <!-- 2026-12-03: "The problem is that on phones not so much. How could we improve it?" -> "yes, go A" -->
-
-- **On phones (`≤ 820px`), collapse desktop detail property strips into a single compact metadata line with on-demand disclosure (`Details` collapsible / `Contents` sheet) so the title and reading body start immediately above the fold.**
-  Why: multi-row property grids feel too heavy and show too much chrome on small screens.
-  <!-- 2026-12-04: "maybe in mobile its too heavy/shows too much" -->
 
 - **On phones (`≤ 820px`), Today's own header is the top bar: the date takes the wordmark's place (same serif, same 56px bar and material as `.mobile-bar`), followed on the right by the Urgent pill, search and Preferences. The shell's `.mobile-bar` is hidden on Today and stays on every other page. Below 360px the Urgent pill shows only its dot and arrow.**
   Why: two stacked bars (wordmark, then date) spent a row above the feed on the screen opened most; the wordmark adds nothing on the home screen.
@@ -96,11 +92,11 @@ Project-level design taste rules for `web/`, distilled from design reviews.
   Why: keeps keyboard navigation, focus management, ARIA, mobile sheet presentation (`presentation="auto"`), strict CSP compatibility, and agent readiness consistent across every page. Check: `scripts/check-ui-sdk.sh`.
   <!-- 2026-12-03: "rebuild the prototypes with ui sdk" -->
 
-- **Long-form reading screens provide a persisted reading-view popover (`Width: Normal | Wide`, `Text size`, `Typeface`) and an automatic Table of Contents (`Outline` tab on desktop, `Contents` popover/sheet on mobile) whenever the document has 2+ headings.**
+- **Long-form reading screens provide a persisted reading-view popover (`Width: Normal | Wide`, `Text size`, `Typeface`) and an automatic outline whenever the document has 2+ headings: on desktop an `EdgeOutline` (a mark per heading on the pane's left edge, opening to labels on hover or focus, with dotted marks for Your notes and History), on phones a `Contents` popover/sheet from the top bar.**
   Why: entries range from quick notes to wide, data-heavy reports, so reading measure, typography, and section jumping need to adapt to the document.
   <!-- 2026-12-04: "the reading experience i would want to adapt it a bit, like wider or normal and this kinds of things" + "also i would need a table of contents for sure" -->
 
-- **Edit in place, never in a form: the reader's property strip cells (Due, Labels) open their picker in a `Popover` from the value itself, and title and text edit inside the reading measure (`e`). Content an agent rewrites on its next keyed post (title, text, labels, due, kind) is shown read-only with a one-line hint pointing to the margin, never offered as an edit that will be lost.**
+- **Edit in place, never in a form: the meta line's values (Due, Labels) open their picker in a `Popover` from the value itself, and title and text edit inside the reading measure (`e`). Content an agent rewrites on its next keyed post (title, text, labels, due, kind) is shown read-only with a one-line hint (in the Details popover) pointing to your notes, never offered as an edit that will be lost.**
   Why: "small on my side" means short, not frozen, and an edit that silently disappears on the agent's next run is worse than no edit.
   <!-- 2026-12-05: "Make them read only first" -->
 
