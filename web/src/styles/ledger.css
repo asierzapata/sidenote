@@ -6,13 +6,22 @@ body::before {
 
 /* ---- Masthead (desktop) ------------------------------------------------------- */
 
+/* An installed iPad app draws the status bar over the page (black-translucent), so the
+ * masthead grows by the top inset; it is 0 in a browser tab and on the desktop. Sticky
+ * parts of a page that scrolls the document (Days, Attention) sit below it. */
+.shell {
+  --masthead-height: calc(52px + env(safe-area-inset-top));
+}
+
+/* Sticky so it stays in view on pages that scroll the document; the pages that scroll
+ * inside the sheet (Today, Search, Agents, an entry) never move it anyway. */
 .lg-masthead {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: var(--layer-chrome);
   flex-shrink: 0;
-  /* An installed iPad app draws the status bar over the page (black-translucent), so the
-   * masthead grows by the top inset; it is 0 in a browser tab and on the desktop. */
-  height: calc(52px + env(safe-area-inset-top));
+  height: var(--masthead-height);
+  background: var(--color-background);
   display: flex;
   align-items: center;
   gap: var(--space-24);
@@ -1355,6 +1364,10 @@ body:has(.lg-home:not(.dy)) {
 /* ---- Mobile PWA (Option A: Feed | Tasks Segmented Switch) -------------------- */
 
 @media (max-width: 820px) {
+  .shell {
+    --masthead-height: 0px;
+  }
+
   .lg-masthead,
   .lg-capture-wrap,
   .lg-active-filter {

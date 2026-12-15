@@ -37,7 +37,7 @@
 
 .dy-cal {
   position: sticky;
-  top: 0;
+  top: var(--masthead-height);
   padding: var(--space-20) var(--space-20) var(--space-20);
 }
 
