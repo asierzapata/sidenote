@@ -19,7 +19,7 @@ import { useMemo, useState } from 'react'
 import { localDay } from '../lib/format'
 import { useDayHours } from '../lib/queries'
 import { parseSnooze, presets, type Preset } from '../lib/snooze'
-import { Calendar, Clock } from './Icons'
+import { Calendar, Clock } from '../design-system/icons/Icons'
 
 export function SnoozePopover({
   entryTitle,

@@ -9,27 +9,16 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
 import {
   SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { Separator } from '@ui-sdk/react/separator'
-import { Textarea } from '@ui-sdk/react/textarea'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { Check, Close, Plus } from '../components/Icons'
+import { Check, Close, Plus } from '../design-system/icons/Icons'
 import { Prose } from '../components/Prose'
 import { useToast } from '../components/Toast'
 import type {
@@ -57,6 +46,9 @@ import {
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
+import { Field, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input, Textarea } from '../design-system/primitives/Input/Input'
 
 export const Route = createFileRoute('/context')({
   validateSearch: (search: Record<string, unknown>): { item?: number } => {
@@ -792,11 +784,11 @@ function ObservationInspector({
             onVerdict('corrected', note.trim(), 'Corrected. Agents will read what you wrote')
           }}
         >
-          <Field className="ag-field">
-            <FieldLabel className="ag-field-label">What’s actually true?</FieldLabel>
+          <Field>
+            <FieldLabel>What’s actually true?</FieldLabel>
             <Textarea
               autoFocus
-              className="ag-input cx-body-input"
+              className="cx-body-input"
               rows={2}
               autoResize
               value={note}
@@ -1157,11 +1149,11 @@ function ItemForm({
       )}
       {mode === 'create' && <p className="ag-pane-lede">{s.hint}.</p>}
 
-      <Field className="ag-field">
-        <FieldLabel className="ag-field-label">In a line</FieldLabel>
+      <Field>
+        <FieldLabel>In a line</FieldLabel>
         <Textarea
           autoFocus={autoFocus}
-          className="ag-input cx-title-input"
+          className="cx-title-input"
           rows={1}
           autoResize
           value={draft.title}
@@ -1177,8 +1169,7 @@ function ItemForm({
       </Field>
 
       {s.statuses && (
-        <div className="ag-field">
-          <span className="ag-field-label">{draft.section === 'project' ? 'Health' : 'Kind'}</span>
+        <FieldGroup label={draft.section === 'project' ? 'Health' : 'Kind'}>
           <SegmentedControl
             aria-label={draft.section === 'project' ? 'Health' : 'Kind'}
             className="cx-status-seg"
@@ -1191,25 +1182,25 @@ function ItemForm({
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-        </div>
+        </FieldGroup>
       )}
 
       {(s.date || s.label || s.agent) && (
         <div className="cx-field-row">
           {s.date && (
-            <Field className="ag-field">
-              <FieldLabel className="ag-field-label">{s.date}</FieldLabel>
+            <Field>
+              <FieldLabel>{s.date}</FieldLabel>
               <Input
                 type="date"
-                className="ag-input cx-date"
+                className="cx-date"
                 value={draft.due_on ?? ''}
                 onValueChange={(v) => set({ due_on: v || null })}
               />
             </Field>
           )}
           {s.label && (
-            <Field className="ag-field">
-              <FieldLabel className="ag-field-label">Label</FieldLabel>
+            <Field>
+              <FieldLabel>Label</FieldLabel>
               <Picker
                 items={labelItems}
                 value={draft.label ?? NO_LABEL}
@@ -1218,8 +1209,8 @@ function ItemForm({
             </Field>
           )}
           {s.agent && (
-            <Field className="ag-field">
-              <FieldLabel className="ag-field-label">For</FieldLabel>
+            <Field>
+              <FieldLabel>For</FieldLabel>
               <Picker
                 items={agentItems}
                 value={draft.agent_id ? String(draft.agent_id) : ALL_AGENTS}
@@ -1230,10 +1221,10 @@ function ItemForm({
         </div>
       )}
 
-      <Field className="ag-field">
-        <FieldLabel className="ag-field-label">Why, and what else agents should know</FieldLabel>
+      <Field>
+        <FieldLabel>Why, and what else agents should know</FieldLabel>
         <Textarea
-          className="ag-input cx-body-input"
+          className="cx-body-input"
           rows={3}
           autoResize
           value={draft.body}
@@ -1243,8 +1234,8 @@ function ItemForm({
       </Field>
 
       {mode === 'edit' && (
-        <Field className="ag-field">
-          <FieldLabel className="ag-field-label">Section</FieldLabel>
+        <Field>
+          <FieldLabel>Section</FieldLabel>
           <Picker
             items={SECTIONS.map((o) => ({ value: o.id, label: o.title }))}
             value={draft.section}
@@ -1279,18 +1270,11 @@ function Picker({
   onChange: (value: string) => void
 }) {
   return (
-    <Select items={items} value={value} onValueChange={(v) => v != null && onChange(String(v))} presentation="auto">
-      <SelectTrigger className="ag-select-trigger">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+    <Select items={items} value={value} onValueChange={(v) => v != null && onChange(String(v))}>
+      <SelectTrigger />
+      <SelectContent>
         {items.map((o) => (
-          <SelectItem key={o.value} value={o.value} className="ag-select-item">
-            <span>{o.label}</span>
-            <SelectItemIndicator className="ag-select-check">
-              <Check size={12} />
-            </SelectItemIndicator>
-          </SelectItem>
+          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
         ))}
       </SelectContent>
     </Select>

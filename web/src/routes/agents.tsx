@@ -17,26 +17,16 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
-import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
 import {
   SegmentedControl as BaseSegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { Check, Close, Plus } from '../components/Icons'
+import { Close, Plus } from '../design-system/icons/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent, AgentScope } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
@@ -47,6 +37,9 @@ import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
+import { Field, FieldError, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 
 type Lives = 'machine' | 'chat'
 
@@ -827,11 +820,11 @@ function AgentFormFields({
 
   return (
     <div className="ag-form-stack">
-      <Field className="ag-field" invalid={!!error}>
-        <FieldLabel className="ag-field-label">Name</FieldLabel>
+      <Field invalid={!!error}>
+        <FieldLabel>Name</FieldLabel>
         <Input
           autoFocus={autoFocus}
-          className="ag-input"
+         
           value={name}
           autoCapitalize="off"
           spellCheck={false}
@@ -841,18 +834,17 @@ function AgentFormFields({
         {error && <FieldError match>{error}</FieldError>}
       </Field>
 
-      <Field className="ag-field">
-        <FieldLabel className="ag-field-label">Description</FieldLabel>
+      <Field>
+        <FieldLabel>Description</FieldLabel>
         <Input
-          className="ag-input"
+         
           value={description}
           placeholder="Watches checkout latency"
           onValueChange={setDescription}
         />
       </Field>
 
-      <div className="ag-field">
-        <span className="ag-field-label">Access</span>
+      <FieldGroup label="Access">
         <SegmentedControl
           aria-label="Access"
           value={scope}
@@ -867,10 +859,9 @@ function AgentFormFields({
             Read only
           </SegmentedControlItem>
         </SegmentedControl>
-      </div>
+      </FieldGroup>
 
-      <div className="ag-field">
-        <span className="ag-field-label">Colour</span>
+      <FieldGroup label="Colour">
         <div className="ag-swatches" role="group" aria-label="Agent colour">
           {AGENT_COLORS.map((c) => (
             <BaseButton
@@ -884,11 +875,11 @@ function AgentFormFields({
             />
           ))}
         </div>
-      </div>
+      </FieldGroup>
 
       {cadence && (
-        <Field className="ag-field">
-          <FieldLabel className="ag-field-label">Expected cadence</FieldLabel>
+        <Field>
+          <FieldLabel>Expected cadence</FieldLabel>
           <Select
             items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
             value={selectedCadenceValue}
@@ -896,19 +887,11 @@ function AgentFormFields({
               const match = cadenceItems.find((o) => o.value === next)
               setInterval(match ? match.minutes : null)
             }}
-            presentation="auto"
           >
-            <SelectTrigger className="ag-select-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+            <SelectTrigger />
+            <SelectContent>
               {cadenceItems.map((o) => (
-                <SelectItem key={o.value} value={o.value} className="ag-select-item">
-                  <span>{o.label}</span>
-                  <SelectItemIndicator className="ag-select-check">
-                    <Check size={12} />
-                  </SelectItemIndicator>
-                </SelectItem>
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -935,8 +918,7 @@ function ChatConnect() {
         A chat app like Gemini connects itself over MCP. You approve it in Sidenote, it becomes an agent here, and it
         files what you ask it to in the chat.
       </p>
-      <div className="ag-field">
-        <span className="ag-field-label">Connector URL</span>
+      <FieldGroup label="Connector URL">
         <div className="ag-chat-url">
           <code className="ag-token-code">{url}</code>
           <Button
@@ -951,7 +933,7 @@ function ChatConnect() {
             {copied ? 'Copied' : 'Copy URL'}
           </Button>
         </div>
-      </div>
+      </FieldGroup>
       <ol className="ag-chat-steps">
         <li>Paste the URL as a custom connector in the chat app.</li>
         <li>It opens Sidenote to ask which agent it connects as. Keep the suggested name or pick an agent.</li>

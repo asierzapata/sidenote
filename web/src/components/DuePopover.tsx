@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
 import { dayDate, localDay, relativeDay, shortDate } from '../lib/format'
-import { Calendar, Close } from './Icons'
+import { Calendar, Close } from '../design-system/icons/Icons'
 
 interface DueOption {
   label: string

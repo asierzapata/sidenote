@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { DuePopover } from '../components/DuePopover'
-import { ArrowDown, Calendar, Check, Clock, Search, Sliders } from '../components/Icons'
+import { ArrowDown, Calendar, Check, Clock, Search, Sliders } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useToast } from '../components/Toast'

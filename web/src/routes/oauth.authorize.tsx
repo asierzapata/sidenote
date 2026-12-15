@@ -1,22 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button } from '../design-system/primitives/Button/Button'
-import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { useEffect, useState } from 'react'
 
-import { Check } from '../components/Icons'
 import { api, ApiError } from '../lib/api'
 import { useAgents } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
+import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 
 // A chat app (Gemini, ChatGPT, claude.ai) sends me here to approve its connection to /mcp.
 // Approving picks the agent it will act as. See docs/mcp.md.
@@ -113,30 +105,23 @@ function Consent() {
           Context.
         </p>
 
-        <Field className="ag-field">
-          <FieldLabel className="ag-field-label">Connect as</FieldLabel>
-          <Select items={items} value={choice} onValueChange={(v) => v && setChoice(String(v))} presentation="auto">
-            <SelectTrigger className="ag-select-trigger">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+        <Field>
+          <FieldLabel>Connect as</FieldLabel>
+          <Select items={items} value={choice} onValueChange={(v) => v && setChoice(String(v))}>
+            <SelectTrigger />
+            <SelectContent>
               {items.map((o) => (
-                <SelectItem key={o.value} value={o.value} className="ag-select-item">
-                  <span>{o.label}</span>
-                  <SelectItemIndicator className="ag-select-check">
-                    <Check size={12} />
-                  </SelectItemIndicator>
-                </SelectItem>
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
 
         {choice === NEW && (
-          <Field className="ag-field" invalid={!!error}>
-            <FieldLabel className="ag-field-label">Agent name</FieldLabel>
+          <Field invalid={!!error}>
+            <FieldLabel>Agent name</FieldLabel>
             <Input
-              className="ag-input"
+             
               value={name}
               autoCapitalize="off"
               spellCheck={false}

@@ -191,44 +191,6 @@ code {
   background: var(--color-accent);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.field-label {
-  padding: 0;
-  font: var(--type-footnote);
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
-.field input,
-.field select {
-  height: var(--control-lg);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-size: var(--type-body-size);
-}
-
-.field input:focus,
-.field select:focus {
-  outline: var(--focus-ring);
-  outline-offset: -1px;
-}
-
-.field-error {
-  margin: 0;
-  font: var(--type-footnote);
-  color: var(--color-danger);
-}
-
 .kbd {
   font: var(--type-data-small);
   padding: 1px var(--space-4);
@@ -708,7 +670,6 @@ code {
     align-items: center;
     gap: var(--space-8);
   }
-
 
   .page {
     padding: var(--space-20) max(var(--space-16), env(safe-area-inset-right)) var(--tabbar-clearance)

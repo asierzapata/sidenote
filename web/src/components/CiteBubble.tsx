@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTitle } from '@ui-sdk/react/popover'
 import { useEffect, useState, type RefObject } from 'react'
 
 import { citation } from '../lib/reference'
-import { Check } from './Icons'
+import { Check } from '../design-system/icons/Icons'
 import { useToast } from './Toast'
 
 type Referable = { id: number; title: string }

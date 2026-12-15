@@ -12,20 +12,10 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
-import { Field, FieldError, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useState } from 'react'
 
-import { Check, Close } from '../components/Icons'
+import { Close } from '../design-system/icons/Icons'
 import { useToast } from '../components/Toast'
 import type { Label } from '../lib/api'
 import { formatCount } from '../lib/format'
@@ -36,6 +26,9 @@ import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { PageHeader, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
+import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
@@ -226,10 +219,10 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
           )
         }}
       >
-        <Field className="ag-field" invalid={!!rename.error}>
-          <FieldLabel className="ag-field-label">Name</FieldLabel>
+        <Field invalid={!!rename.error}>
+          <FieldLabel>Name</FieldLabel>
           <Input
-            className="ag-input"
+           
             value={name}
             autoCapitalize="off"
             autoCorrect="off"
@@ -269,26 +262,19 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
               )
             }}
           >
-            <Field className="ag-field" invalid={!!merge.error}>
-              <FieldLabel className="ag-field-label">Merge into</FieldLabel>
+            <Field invalid={!!merge.error}>
+              <FieldLabel>Merge into</FieldLabel>
               <Select
                 items={others.map((l) => ({ value: String(l.id), label: `#${l.name}` }))}
                 value={into}
                 onValueChange={(v) => setInto(v ?? null)}
                 placeholder="Choose a label"
-                presentation="auto"
               >
-                <SelectTrigger className="ag-select-trigger">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content">
+                <SelectTrigger />
+                <SelectContent>
                   {others.map((l) => (
-                    <SelectItem key={l.id} value={String(l.id)} className="ag-select-item">
-                      <span className="lb-select-name">#{l.name}</span>
-                      <span className="lb-select-count">{formatCount(l.count)}</span>
-                      <SelectItemIndicator className="ag-select-check">
-                        <Check size={12} />
-                      </SelectItemIndicator>
+                    <SelectItem key={l.id} value={String(l.id)} meta={formatCount(l.count)}>
+                      #{l.name}
                     </SelectItem>
                   ))}
                 </SelectContent>

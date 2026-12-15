@@ -42,7 +42,7 @@ import {
   Pencil,
   TrashIcon,
   UndoIcon,
-} from '../components/Icons'
+} from '../design-system/icons/Icons'
 import { CiteBubble, useCitation } from '../components/CiteBubble'
 import { DuePopover } from '../components/DuePopover'
 import { LabelsPopover } from '../components/LabelsPopover'

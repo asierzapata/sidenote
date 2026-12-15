@@ -412,10 +412,16 @@ const RETIRED = {
     "ag-bar-actions", "sr-bar", "sr-bar-left", "sr-bar-meta", "sr-bar-right", "en-bar-left"],
   "ListRow": ["ag-rows", "ag-row", "ag-row-wrap", "ag-row-body", "ag-row-top", "ag-row-name", "ag-row-sub"],
   "EmptyState": ["ag-empty", "sr-empty", "sr-empty-title", "sr-empty-sub"],
+  "Field": ["ag-field", "ag-field-label"],
+  "Input": ["ag-input"],
+  "Select": ["ag-select-trigger", "ag-select-content", "ag-select-item", "ag-select-check", "sr-select-trigger",
+    "sr-select-content", "sr-select-item", "sr-select-item-text", "sr-select-count"],
 };
-// ui-sdk entries the design system wraps: the app imports the wrapper. Button may be
-// imported for an unstyled button, but only as BaseButton, so `Button` always means ours.
-const WRAPPED = {};
+// ui-sdk entries the design system wraps: the app imports the wrapper. Field, Input and
+// Textarea stay importable for text surfaces with their own look (the capture line, the
+// title editor); the form look is ours. Button may be imported for an unstyled button, but
+// only as BaseButton, so `Button` always means ours.
+const WRAPPED = { select: "Select" };
 {
   const src = path.join(root, "web/src");
   const retired = new Map(Object.entries(RETIRED).flatMap(([by, list]) => list.map((c) => [c, by])));

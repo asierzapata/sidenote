@@ -21,7 +21,7 @@ import { MOD } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { useCopyReference } from '../lib/reference'
-import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, LinkIcon, Plus, Search, Sliders } from './Icons'
+import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 
 type Props = {

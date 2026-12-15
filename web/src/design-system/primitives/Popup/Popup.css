@@ -1,0 +1,68 @@
+@layer design-system {
+  /* The floating surface every popup shares: select lists, popovers and menus. On phones a
+     popup with presentation="auto" becomes a bottom sheet. */
+  .popup {
+    margin: 0;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-hairline-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-raised);
+    --sheet-backdrop: var(--color-scrim);
+  }
+
+  .popup:not([data-presentation='sheet']) {
+    transform-origin: var(--transform-origin);
+    transition:
+      opacity var(--motion-base) var(--ease-out),
+      transform var(--motion-base) var(--ease-out);
+  }
+
+  .popup:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .popup[data-presentation='sheet'] {
+    width: 100%;
+    max-width: none;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: 0;
+    padding: var(--space-12) var(--space-8) calc(var(--space-20) + env(safe-area-inset-bottom));
+  }
+
+  /* A row in a popup: select options and menu items. */
+  .popup-item {
+    min-height: var(--control-md);
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-sm);
+    font-size: var(--type-footnote-size);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    cursor: pointer;
+  }
+
+  .popup-item[data-highlighted] {
+    background: var(--color-surface-raised);
+  }
+
+  .popup-item[data-disabled] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .popup:not([data-presentation='sheet']) {
+      transition-property: opacity;
+      transition-duration: var(--motion-fast);
+      transition-timing-function: var(--ease-out);
+    }
+
+    .popup:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
+      transform: none;
+    }
+  }
+}

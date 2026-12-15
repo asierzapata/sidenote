@@ -9,7 +9,7 @@ import { useDraft } from '../lib/drafts'
 import { dayDate, relativeDay, when } from '../lib/format'
 import { previewCapture, useCapture } from '../lib/queries'
 import { IMAGE_ACCEPT, imageFilesFromDataTransfer, useImageUpload } from '../lib/uploads'
-import { ImageIcon, Plus } from './Icons'
+import { ImageIcon, Plus } from '../design-system/icons/Icons'
 import { useToast } from './Toast'
 
 function chipLabel(token: Token, parsed: Parsed) {

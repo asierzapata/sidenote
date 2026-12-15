@@ -4,7 +4,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-import { Close } from './Icons'
+import { Close } from '../design-system/icons/Icons'
 import { applyQuoteMarks, clearQuoteMarks, type ProseQuote } from '../lib/quote-match'
 import { Button } from '../design-system/primitives/Button/Button'
 

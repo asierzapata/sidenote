@@ -1,0 +1,25 @@
+@layer design-system {
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .field-label {
+    font-size: var(--type-caption-size);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+  }
+
+  .field-description {
+    margin: 0;
+    font: var(--type-footnote);
+    color: var(--color-text-secondary);
+  }
+
+  .field-error {
+    margin: 0;
+    font: var(--type-footnote);
+    color: var(--color-danger);
+  }
+}

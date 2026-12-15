@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { ApiError, checkKey } from '../lib/api'
 import { saveKey } from '../lib/auth'
 import { Button } from '../design-system/primitives/Button/Button'
+import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 
 export const Route = createFileRoute('/key')({
   validateSearch: (search: Record<string, unknown>): { next?: string } =>
@@ -51,26 +53,25 @@ function KeyScreen() {
         <p className="key-lede">
           {next ? 'Sign in with your owner key to connect a chat app.' : 'Sign in with your owner key.'}
         </p>
-        <label className="field">
-          <span className="field-label">Owner key</span>
-          <input
+        <Field invalid={!!error}>
+          <FieldLabel>Owner key</FieldLabel>
+          <Input
+            size="lg"
             type="password"
             autoComplete="current-password"
             autoCapitalize="off"
             spellCheck={false}
             autoFocus
             value={key}
-            onChange={(e) => setKey(e.target.value)}
+            onValueChange={setKey}
             placeholder="sn_…"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'key-error' : undefined}
           />
-        </label>
-        {error && (
-          <p id="key-error" className="field-error" role="alert">
-            {error}
-          </p>
-        )}
+          {error && (
+            <FieldError match role="alert">
+              {error}
+            </FieldError>
+          )}
+        </Field>
         <Button type="submit" variant="primary" disabled={checking || !key.trim()}>
           {checking ? 'Checking…' : 'Sign in'}
         </Button>

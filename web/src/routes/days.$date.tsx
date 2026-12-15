@@ -11,7 +11,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react
 import { useEffect, useState } from 'react'
 
 import { DuePopover } from '../components/DuePopover'
-import { Calendar, Check, Chevron, Clock } from '../components/Icons'
+import { Calendar, Check, Chevron, Clock } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'

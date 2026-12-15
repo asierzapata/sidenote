@@ -167,7 +167,7 @@
   gap: var(--space-12);
 }
 
-.ag-input.cx-title-input {
+.input.cx-title-input {
   height: auto;
   min-height: var(--control-md);
   padding: var(--space-8) var(--space-12);
@@ -177,7 +177,7 @@
   resize: none;
 }
 
-.ag-input.cx-body-input {
+.input.cx-body-input {
   height: auto;
   min-height: 72px;
   padding: var(--space-8) var(--space-12);
@@ -185,7 +185,7 @@
   resize: none;
 }
 
-.ag-input.cx-date {
+.input.cx-date {
   font-variant-numeric: tabular-nums;
 }
 
@@ -511,11 +511,11 @@
 }
 
 /* Inputs under 16px make iOS zoom on focus, which jolts the open bottom drawer. These beat
-   the plain .ag-input sizes above on specificity, so they need their own touch rule. */
+   the plain .input sizes above on specificity, so they need their own touch rule. */
 @media (pointer: coarse), (max-width: 820px) {
-  .ag-input.cx-title-input,
-  .ag-input.cx-body-input,
-  .ag-input.cx-date {
+  .input.cx-title-input,
+  .input.cx-body-input,
+  .input.cx-date {
     font-size: var(--type-input-size);
   }
 }

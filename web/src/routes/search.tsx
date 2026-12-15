@@ -6,16 +6,10 @@ import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../design-system/primitives/Select/Select'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Check, Close, Search } from '../components/Icons'
+import { Check, Close, Search } from '../design-system/icons/Icons'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
 import { hasOpenOverlay } from '../lib/keyboard'
@@ -362,18 +356,15 @@ function SearchScreen() {
               onValueChange={(val) =>
                 set({ kind: !val || val === '__any__' ? undefined : (val as Kind) })
               }
-              presentation="auto"
             >
               <SelectTrigger
-                className="sr-select-trigger"
+                size="sm"
                 aria-label="Filter by kind"
-                data-active={params.kind ? true : undefined}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="sr-select-content" sideOffset={6}>
+                active={!!params.kind}
+              />
+              <SelectContent sideOffset={6}>
                 {KIND_ITEMS.map((it) => (
-                  <SelectItem key={it.value} value={it.value} className="sr-select-item">
+                  <SelectItem key={it.value} value={it.value}>
                     {it.label}
                   </SelectItem>
                 ))}
@@ -384,35 +375,38 @@ function SearchScreen() {
               items={authorItems}
               value={params.author ?? '__any__'}
               onValueChange={(val) => set({ author: !val || val === '__any__' ? undefined : val })}
-              presentation="auto"
             >
               <SelectTrigger
-                className="sr-select-trigger"
+                size="sm"
                 aria-label="Filter by author"
                 title={params.author ? (params.author === 'owner' ? 'You' : params.author) : undefined}
-                data-active={params.author ? true : undefined}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="sr-select-content" sideOffset={6}>
-                <SelectItem value="__any__" className="sr-select-item">
+                active={!!params.author}
+              />
+              <SelectContent sideOffset={6}>
+                <SelectItem value="__any__">
                   Any author
                 </SelectItem>
-                <SelectItem value="owner" className="sr-select-item">
-                  <span className="dot" style={{ background: 'var(--color-text-tertiary)' }} aria-hidden="true" />
-                  <span className="sr-select-item-text">You</span>
+                <SelectItem
+                  value="owner"
+                  icon={<span className="dot" style={{ background: 'var(--color-text-tertiary)' }} aria-hidden="true" />}
+                >
+                  You
                 </SelectItem>
                 {agents?.map((a) => (
-                  <SelectItem key={a.id} value={a.name} className="sr-select-item" title={a.name}>
-                    <span className="dot" style={{ background: a.color }} aria-hidden="true" />
-                    <span className="sr-select-item-text" dir="auto">{a.name}</span>
+                  <SelectItem
+                    key={a.id}
+                    value={a.name}
+                    title={a.name}
+                    icon={<span className="dot" style={{ background: a.color }} aria-hidden="true" />}
+                  >
+                    <span dir="auto">{a.name}</span>
                   </SelectItem>
                 ))}
                 {params.author &&
                   params.author !== 'owner' &&
                   !agents?.some((a) => a.name === params.author) && (
-                    <SelectItem value={params.author} className="sr-select-item" title={params.author}>
-                      <span className="sr-select-item-text" dir="auto">{params.author}</span>
+                    <SelectItem value={params.author} title={params.author}>
+                      <span dir="auto">{params.author}</span>
                     </SelectItem>
                   )}
               </SelectContent>
@@ -422,29 +416,25 @@ function SearchScreen() {
               items={labelItems}
               value={params.label ?? '__any__'}
               onValueChange={(val) => set({ label: !val || val === '__any__' ? undefined : val })}
-              presentation="auto"
             >
               <SelectTrigger
-                className="sr-select-trigger"
+                size="sm"
                 aria-label="Filter by label"
                 title={params.label ? `#${params.label}` : undefined}
-                data-active={params.label ? true : undefined}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="sr-select-content" sideOffset={6}>
-                <SelectItem value="__any__" className="sr-select-item">
+                active={!!params.label}
+              />
+              <SelectContent sideOffset={6}>
+                <SelectItem value="__any__">
                   Any label
                 </SelectItem>
                 {labels?.map((l) => (
-                  <SelectItem key={l.id} value={l.name} className="sr-select-item" title={`#${l.name}`}>
-                    <span className="sr-select-item-text">#{l.name}</span>
-                    <span className="sr-select-count">{formatCount(l.count)}</span>
+                  <SelectItem key={l.id} value={l.name} title={`#${l.name}`} meta={formatCount(l.count)}>
+                    #{l.name}
                   </SelectItem>
                 ))}
                 {params.label && !labels?.some((l) => l.name === params.label) && (
-                  <SelectItem value={params.label} className="sr-select-item" title={`#${params.label}`}>
-                    <span className="sr-select-item-text">#{params.label}</span>
+                  <SelectItem value={params.label} title={`#${params.label}`}>
+                    #{params.label}
                   </SelectItem>
                 )}
               </SelectContent>

@@ -3,7 +3,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/r
 import { useMemo, useState, type ReactNode } from 'react'
 
 import { useLabels } from '../lib/queries'
-import { Check, Hash, Plus } from './Icons'
+import { Check, Hash, Plus } from '../design-system/icons/Icons'
 
 /** What the server accepts as a label: `#Work` and `work` are the same. */
 export const slug = (raw: string) => raw.trim().replace(/^#+/, '').toLowerCase()

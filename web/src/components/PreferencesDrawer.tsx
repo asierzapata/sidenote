@@ -18,10 +18,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
-import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
-import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { useCallback, useEffect, useState } from 'react'
@@ -35,9 +32,12 @@ import { useDayHours, useDeviceKeyAction, useDeviceKeys, useMe, useSetDayHours, 
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
-import { Check, Close } from './Icons'
+import { Close } from '../design-system/icons/Icons'
 import { useToast } from './Toast'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
+import { Field, FieldDescription, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 
 type Props = {
   open: boolean
@@ -501,7 +501,7 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
         <Field className="pf-key-field">
           <FieldLabel className="visually-hidden">New capture key name</FieldLabel>
           <Input
-            className="ag-input"
+           
             value={name}
             placeholder="New capture key (e.g. iPhone Shortcuts)"
             onValueChange={setName}
@@ -594,19 +594,12 @@ function HourSelect({
         items={options.map((h) => ({ value: String(h), label: hourLabel(h) }))}
         value={String(value)}
         onValueChange={(next) => next != null && Number(next) !== value && onChange(Number(next))}
-        presentation="auto"
+       
       >
-        <SelectTrigger className="ag-select-trigger">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent side="bottom" align="start" sideOffset={4} className="ag-select-content pf-hour-list">
+        <SelectTrigger />
+        <SelectContent className="pf-hour-list">
           {options.map((h) => (
-            <SelectItem key={h} value={String(h)} className="ag-select-item">
-              <span>{hourLabel(h)}</span>
-              <SelectItemIndicator className="ag-select-check">
-                <Check size={12} />
-              </SelectItemIndicator>
-            </SelectItem>
+            <SelectItem key={h} value={String(h)}>{hourLabel(h)}</SelectItem>
           ))}
         </SelectContent>
       </Select>

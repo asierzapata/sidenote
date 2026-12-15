@@ -1,6 +1,6 @@
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from '@ui-sdk/react/dialog'
 
-import { Close } from './Icons'
+import { Close } from '../design-system/icons/Icons'
 import { Button } from '../design-system/primitives/Button/Button'
 
 interface ShortcutRow {
