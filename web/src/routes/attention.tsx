@@ -10,6 +10,7 @@ import { clock, dayLabel, dur, measures, median, threadName, toDays, type Day, t
 import { PHONE, WALL } from '../lib/breakpoints'
 import { useAttention } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 // Attention: where my time went, read from the Mac's activity events. The score is the
 // page and the day's notes are written onto it: each sentence about a moment gets a
@@ -287,7 +288,7 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
                         <div key={what}>
                           <dt>
                             {k.map((key) => (
-                              <kbd key={key}>{key}</kbd>
+                              <Kbd key={key} size="md">{key}</Kbd>
                             ))}
                           </dt>
                           <dd>{what}</dd>

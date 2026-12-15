@@ -6,12 +6,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
 
 import { DuePopover } from '../components/DuePopover'
-import { Calendar, Check, Chevron, Clock } from '../design-system/icons/Icons'
+import { Calendar, Chevron, Clock } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { useToast } from '../components/Toast'
 import { useAttention } from '../lib/actions'
@@ -35,6 +34,8 @@ import { setNavList } from '../lib/nav-list'
 import { keys, undoLast, useDay, useEntryAction, useMonth } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -96,8 +97,8 @@ function DayScreen() {
         </PageHeaderLeading>
         <PageHeaderActions>
           <span className="lg-keys-hint" aria-hidden="true">
-            <kbd>←</kbd>
-            <kbd>→</kbd> day · <kbd>T</kbd> today
+            <Kbd>←</Kbd>
+            <Kbd>→</Kbd> day · <Kbd>T</Kbd> today
           </span>
           <div className="dy-step">
             <Button variant="quiet" iconOnly aria-label="Previous day" onClick={() => go(addDays(date, -1))}>‹</Button>
@@ -319,15 +320,10 @@ function DueList({ tasks, onOpen }: { tasks: Entry[]; onOpen: () => void }) {
         return (
           <li key={t.id} className="lg-task" data-done={done || undefined}>
             <Checkbox
-              className="lg-check"
               checked={done}
               aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
               onCheckedChange={() => attention.setDone(t, !done)}
-            >
-              <CheckboxIndicator className="lg-check-ind">
-                <Check size={10} />
-              </CheckboxIndicator>
-            </Checkbox>
+            />
             <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn" onClick={onOpen}>
               <span className="lg-task-title dy-clamp" title={t.title}>{t.title}</span>
               {t.author.kind === 'agent' && !done && <span className="lg-task-due">{authorName(t.author)}</span>}

@@ -1,4 +1,5 @@
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 
 interface ShortcutRow {
@@ -75,9 +76,9 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
                     <span className="sc-label">{item.label}</span>
                     <span className="sc-keys">
                       {item.keys.map((k) => (
-                        <kbd key={k} className="sc-kbd">
+                        <Kbd key={k}  size="md">
                           {k}
-                        </kbd>
+                        </Kbd>
                       ))}
                     </span>
                   </li>

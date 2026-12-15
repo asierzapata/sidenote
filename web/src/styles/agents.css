@@ -72,21 +72,6 @@ body:has(.ag-root) {
   font-weight: 600;
 }
 
-.ag-status-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 19px;
-  padding: 0 var(--space-8);
-  border-radius: 999px;
-  background: var(--color-needs-muted);
-  color: var(--color-needs);
-  border: 1px solid var(--color-needs-line);
-  font-size: var(--type-label-size);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
 .ag-inline-seen {
   display: none;
   margin-left: auto;
@@ -406,7 +391,6 @@ body:has(.ag-root) {
     transform: none;
   }
 }
-
 
 .ag-score {
   display: flex;

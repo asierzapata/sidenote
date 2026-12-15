@@ -9,7 +9,6 @@ import {
   SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Plus } from '../design-system/icons/Icons'
@@ -26,6 +25,8 @@ import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTitle,
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldError, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
+import { Separator } from '../design-system/primitives/Separator/Separator'
+import { Badge } from '../design-system/primitives/Badge/Badge'
 
 type Lives = 'machine' | 'chat'
 
@@ -418,7 +419,7 @@ function AgentsScreen() {
                             {a.name}
                           </ListRowTitle>
                           {a.scope === 'read' && <span className="ag-scope-tag">read-only</span>}
-                          {a.quiet && <span className="ag-status-tag" data-quiet>Missed run</span>}
+                          {a.quiet && <Badge tone="needs" className="ag-status-tag">Missed run</Badge>}
                           <span className="ag-inline-seen" data-quiet={a.quiet || undefined}>
                             {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
                           </span>
@@ -641,7 +642,7 @@ function AgentInspector({
         )}
       </form>
 
-      <Separator className="lg-sep" />
+      <Separator />
 
       <div className="ag-danger-zone">
         <Eyebrow>Credentials</Eyebrow>
@@ -670,7 +671,7 @@ function AgentScorecard({ agentId }: { agentId: number }) {
   const v = (n: number | undefined) => (card && n !== undefined ? formatCount(n) : '—')
   return (
     <>
-      <Separator className="lg-sep" />
+      <Separator />
       <section className="ag-score" aria-labelledby={`score-${agentId}`} aria-busy={!card || undefined}>
         <Eyebrow render={<h3 />} id={`score-${agentId}`}>
           Last 30 days
@@ -732,7 +733,7 @@ function AgentPreferences({ agentId }: { agentId: number }) {
   )
   return (
     <>
-      <Separator className="lg-sep" />
+      <Separator />
       <section className="ag-prefs" aria-labelledby={`prefs-${agentId}`}>
         <div className="ag-prefs-head">
           <Eyebrow render={<h3 />} id={`prefs-${agentId}`}>
@@ -757,7 +758,7 @@ function AgentPreferences({ agentId }: { agentId: number }) {
           </ul>
         )}
       </section>
-      <Separator className="lg-sep" />
+      <Separator />
     </>
   )
 }

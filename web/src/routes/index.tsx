@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -10,7 +9,6 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
-import { Separator } from '@ui-sdk/react/separator'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
@@ -44,6 +42,9 @@ import {
 import { useCapture, useContextItems, useHome } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
+import { Separator } from '../design-system/primitives/Separator/Separator'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -210,8 +211,8 @@ function HomeScreen() {
         <PageHeaderActions>
           {feed.length > 0 && (
             <span className="lg-keys-hint" aria-hidden="true">
-              <kbd>J</kbd>
-              <kbd>K</kbd> move · <kbd>U</kbd> unread · <kbd>S</kbd> snooze · <kbd>D</kbd> dismiss
+              <Kbd>J</Kbd>
+              <Kbd>K</Kbd> move · <Kbd>U</Kbd> unread · <Kbd>S</Kbd> snooze · <Kbd>D</Kbd> dismiss
             </span>
           )}
           {asking.length > 0 && (
@@ -296,7 +297,7 @@ function HomeScreen() {
 
         <aside className="lg-side-pane" aria-label="Your tasks and upcoming">
           <NowBlock label={label} />
-          <Separator className="lg-sep" />
+          <Separator />
           <section className="lg-side-block" aria-labelledby="tasks-title">
             <div className="lg-side-head">
               <Eyebrow render={<h2 />} tone="secondary" id="tasks-title">
@@ -324,7 +325,7 @@ function HomeScreen() {
 
           {upcoming.length > 0 && (
             <>
-              <Separator className="lg-sep" />
+              <Separator />
               <section className="lg-side-block" aria-labelledby="upcoming-title">
                 <div className="lg-side-head">
                   <Eyebrow render={<h2 />} tone="secondary" id="upcoming-title">
@@ -483,15 +484,11 @@ function LedgerRow({
         <div className="lg-row-top">
           {entry.kind === 'task' && (
             <Checkbox
-              className="lg-check lg-row-check"
+              className="lg-row-check"
               checked={!!entry.done_at}
               aria-label={entry.done_at ? `Reopen ${entry.title}` : `Complete ${entry.title}`}
               onCheckedChange={() => attention.setDone(entry, !entry.done_at)}
-            >
-              <CheckboxIndicator className="lg-check-ind">
-                <Check size={10} />
-              </CheckboxIndicator>
-            </Checkbox>
+            />
           )}
 
           <Link to="/entries/$id" params={{ id: String(entry.id) }} className="lg-row-link" onClick={onOpenEntry}>
@@ -686,18 +683,13 @@ function TaskRow({
       <div className="lg-task-clip">
         <div className="lg-task" data-done={done || undefined}>
           <Checkbox
-            className="lg-check"
             checked={done}
             aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
             onCheckedChange={() => {
               onCompletingChange?.(t.id, !done)
               attention.setDone(t, !done)
             }}
-          >
-            <CheckboxIndicator className="lg-check-ind">
-              <Check size={10} />
-            </CheckboxIndicator>
-          </Checkbox>
+          />
           <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn" onClick={onOpen}>
             <span className="lg-task-title" dir="auto">{t.title}</span>
             {meta && !done && (

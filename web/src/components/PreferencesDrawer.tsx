@@ -6,7 +6,6 @@ import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, type DeviceKey, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
@@ -23,6 +22,7 @@ import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldDescription, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
+import { Switch } from '../design-system/primitives/Switch/Switch'
 
 type Props = {
   open: boolean
@@ -382,7 +382,6 @@ function WeeklyLookback() {
             <FieldDescription className="pf-desc">File a Sunday evening summary of the week</FieldDescription>
           </div>
           <Switch
-            className="pf-switch"
             checked={enabled}
             disabled={save.isPending || me?.kind !== 'owner'}
             onCheckedChange={(next) =>
@@ -390,9 +389,7 @@ function WeeklyLookback() {
                 onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }),
               })
             }
-          >
-            <SwitchThumb className="pf-switch-thumb" />
-          </Switch>
+          />
         </div>
       </Field>
     </section>

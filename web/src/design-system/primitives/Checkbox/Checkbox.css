@@ -1,0 +1,73 @@
+@layer design-system {
+  .checkbox {
+    position: relative;
+    flex-shrink: 0;
+    width: 17px;
+    height: 17px;
+    padding: 0;
+    border-radius: var(--radius-pill);
+    border: 1.5px solid color-mix(in srgb, var(--color-text) 34%, transparent);
+    background: var(--color-surface);
+    color: var(--color-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+      border-color var(--motion-fast) var(--ease-out),
+      background var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .checkbox:hover {
+      border-color: var(--color-accent);
+    }
+  }
+
+  .checkbox:active {
+    transform: scale(0.95);
+  }
+
+  /* Touch: keep the 17px circle, give the thumb a 41px target. */
+  @media (pointer: coarse) {
+    .checkbox::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * var(--space-12));
+    }
+  }
+
+  .checkbox[data-checked] {
+    border-color: var(--color-text);
+    background: var(--color-text);
+    color: var(--color-on-accent);
+  }
+
+  .checkbox-indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+      opacity var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out);
+  }
+
+  .checkbox-indicator:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .checkbox {
+      transition-duration: 0ms;
+    }
+
+    .checkbox-indicator {
+      transition-property: opacity;
+    }
+
+    .checkbox-indicator:is([data-starting-style], [data-ending-style]) {
+      transform: none;
+    }
+  }
+}

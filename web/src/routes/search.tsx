@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
@@ -33,6 +32,8 @@ import { useToast } from '../components/Toast'
 import { useAgents, useEntryAction, useLabels, useSearchPages, type SearchParams } from '../lib/queries'
 import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 const SCOPES: readonly SearchScope[] = ['all', 'asking', 'open', 'unread', 'deleted']
 const isScope = (v: unknown): v is SearchScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
@@ -482,8 +483,8 @@ function SearchScreen() {
 
           <div className="sr-tokens-right">
             <span className="lg-keys-hint sr-keys-hint" aria-hidden="true">
-              <kbd>/</kbd> search · <kbd>J</kbd>
-              <kbd>K</kbd> move · <kbd>↵</kbd> open
+              <Kbd>/</Kbd> search · <Kbd>J</Kbd>
+              <Kbd>K</Kbd> move · <Kbd>↵</Kbd> open
             </span>
             <Link to="/labels" className="sr-manage-link">
               Manage labels
@@ -605,15 +606,11 @@ function SearchScreen() {
                 <div className="sr-col-entry">
                   {entry.kind === 'task' && !entry.deleted_at && (
                     <Checkbox
-                      className="lg-check lg-row-check"
+                      className="lg-row-check"
                       checked={!!entry.done_at}
                       aria-label={entry.done_at ? `Reopen ${entry.title}` : `Complete ${entry.title}`}
                       onCheckedChange={() => attention.setDone(entry, !entry.done_at)}
-                    >
-                      <CheckboxIndicator className="lg-check-ind">
-                        <Check size={10} />
-                      </CheckboxIndicator>
-                    </Checkbox>
+                    />
                   )}
                   {entry.deleted_at ? (
                     <Link

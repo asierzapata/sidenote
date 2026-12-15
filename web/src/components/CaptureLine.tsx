@@ -11,6 +11,7 @@ import { previewCapture, useCapture } from '../lib/queries'
 import { IMAGE_ACCEPT, imageFilesFromDataTransfer, useImageUpload } from '../lib/uploads'
 import { ImageIcon, Plus } from '../design-system/icons/Icons'
 import { useToast } from './Toast'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 function chipLabel(token: Token, parsed: Parsed) {
   switch (token.kind) {
@@ -243,7 +244,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
               Save ↵
             </Button>
           ) : (
-            !focused && <kbd className="lg-kbd">N</kbd>
+            !focused && <Kbd >N</Kbd>
           )}
         </div>
       )

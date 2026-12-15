@@ -23,6 +23,7 @@ import { useHome, useLabels, useSearch } from '../lib/queries'
 import { useCopyReference } from '../lib/reference'
 import { AgentsIcon, Calendar, CompassIcon, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 type Props = {
   open: boolean
@@ -324,7 +325,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
                       <span className="cp-row-title">
                         <Match text={action.title} query={query} />
                       </span>
-                      {action.shortcut && <kbd className="cp-kbd">{action.shortcut}</kbd>}
+                      {action.shortcut && <Kbd >{action.shortcut}</Kbd>}
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -384,19 +385,19 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
           <div className="cp-foot">
             <div className="cp-foot-keys">
               <span>
-                <kbd className="cp-kbd">↑</kbd>
-                <kbd className="cp-kbd">↓</kbd> inspect
+                <Kbd >↑</Kbd>
+                <Kbd >↓</Kbd> inspect
               </span>
               <span>
-                <kbd className="cp-kbd">↵</kbd> open
+                <Kbd >↵</Kbd> open
               </span>
               {preview?.kind === 'entry' && (
                 <span className="cp-foot-copy">
-                  <kbd className="cp-kbd">{MOD}↵</kbd> copy reference
+                  <Kbd >{MOD}↵</Kbd> copy reference
                 </span>
               )}
               <span>
-                <kbd className="cp-kbd">Esc</kbd> close
+                <Kbd >Esc</Kbd> close
               </span>
             </div>
             <span className="cp-foot-count">
@@ -453,7 +454,7 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
               <span>Copy reference</span>
             </Button>
             <span>
-              <kbd className="cp-kbd">↵</kbd> Open entry
+              <Kbd >↵</Kbd> Open entry
             </span>
           </div>
         </div>
@@ -545,7 +546,7 @@ function PaneFoot({ left, right }: { left: string; right: string }) {
     <div className="cp-pane-foot">
       <span>{left}</span>
       <span>
-        <kbd className="cp-kbd">↵</kbd> {right}
+        <Kbd >↵</Kbd> {right}
       </span>
     </div>
   )

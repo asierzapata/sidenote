@@ -1,0 +1,49 @@
+@layer design-system {
+  .badge {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 20px;
+    max-width: 220px;
+    padding: 0 var(--space-8);
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+    font-size: var(--type-label-size);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .badge[data-size='sm'] {
+    height: auto;
+    padding: 0 var(--space-4);
+    border: 0;
+    font: var(--type-data-small);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .badge[data-tone='needs'] {
+    background: var(--color-needs-muted);
+    color: var(--color-needs);
+    border-color: var(--color-needs-line);
+  }
+
+  .badge[data-tone='danger'] {
+    background: var(--color-danger-muted);
+    color: var(--color-danger);
+    border-color: var(--color-urgent-line);
+  }
+
+  .badge[data-tone='positive'] {
+    background: color-mix(in srgb, var(--color-positive) 14%, transparent);
+    color: var(--color-positive);
+  }
+
+  .badge[data-tone='accent'] {
+    background: var(--color-accent-muted);
+    color: var(--color-accent);
+  }
+}

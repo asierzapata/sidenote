@@ -33,6 +33,7 @@ import { keys, useHome, useLabels } from '../lib/queries'
 import { MOD, useSectionKeys } from '../lib/keyboard'
 import { ShellContext } from '../lib/shell'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -202,10 +203,10 @@ function SignedIn() {
                   render={<Link to={t.to} search={t.to === '/agents' || t.to === '/context' || t.to === '/attention' ? {} : { label }} />}
                 >
                   {t.icon}
-                  <kbd className="lg-kbd lg-mast-key" aria-hidden="true">
+                  <Kbd  className="lg-mast-key" aria-hidden="true">
                     {MOD}
                     {i + 1}
-                  </kbd>
+                  </Kbd>
                   <span>{t.label}</span>
                   {t.dot && <span className="urgent-dot lg-mast-dot" aria-label="Something urgent is waiting" />}
                 </TabsTab>
@@ -311,7 +312,7 @@ function SignedIn() {
             <BaseButton className="lg-mast-tool lg-mast-search" aria-label="Jump or search archive" onClick={() => setPaletteOpen(true)}>
               <Search size={13} />
               <span className="lg-mast-tool-word">Archive</span>
-              <kbd className="lg-kbd lg-mast-tool-word">⌘K</kbd>
+              <Kbd  className="lg-mast-tool-word">⌘K</Kbd>
             </BaseButton>
             <Button variant="quiet" iconOnly aria-label="Open preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
               <Sliders size={15} />

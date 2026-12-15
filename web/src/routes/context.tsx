@@ -8,7 +8,6 @@ import {
   SegmentedControlItem as BaseSegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
-import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Check, Plus } from '../design-system/icons/Icons'
@@ -42,6 +41,7 @@ import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTop } 
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input, Textarea } from '../design-system/primitives/Input/Input'
+import { Separator } from '../design-system/primitives/Separator/Separator'
 
 export const Route = createFileRoute('/context')({
   validateSearch: (search: Record<string, unknown>): { item?: number } => {
@@ -735,7 +735,7 @@ function ObservationInspector({
         </p>
       )}
 
-      <Separator className="lg-sep" />
+      <Separator />
 
       {o.verdict ? (
         <div className="cx-verdict">
@@ -926,7 +926,7 @@ function ItemInspector({
         onSubmit={(input) => onPatch(input, 'Saved')}
       />
 
-      <Separator className="lg-sep" />
+      <Separator />
 
       {!item.archived_at && (
         <div className="cx-review" data-stale={item.stale || undefined}>
@@ -972,7 +972,7 @@ function ItemInspector({
 
       {noticed.length > 0 && (
         <>
-          <Separator className="lg-sep" />
+          <Separator />
           <section className="cx-history" aria-label="What agents noticed about this">
             <Eyebrow>What agents noticed about this</Eyebrow>
             <ul className="cx-noticed-list">
@@ -992,7 +992,7 @@ function ItemInspector({
         </>
       )}
 
-      <Separator className="lg-sep" />
+      <Separator />
 
       <History item={item} onRestore={onRestore} busy={busy} />
     </div>

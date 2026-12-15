@@ -4,24 +4,6 @@ body::before {
   display: none;
 }
 
-.lg-sep {
-  height: 1px;
-  width: 100%;
-  background: var(--color-hairline);
-  border: 0;
-  flex-shrink: 0;
-}
-
-.lg-kbd {
-  font: var(--type-data-small);
-  padding: 1px var(--space-4);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: 4px;
-  color: var(--color-text-secondary);
-  background: var(--color-surface);
-  flex-shrink: 0;
-}
-
 /* ---- Masthead (desktop) ------------------------------------------------------- */
 
 .lg-masthead {
@@ -562,15 +544,6 @@ body:has(.lg-home:not(.dy)) {
   gap: var(--space-4);
 }
 
-.lg-keys-hint kbd {
-  font: var(--type-data-small);
-  padding: 1px var(--space-4);
-  border: 1px solid var(--color-hairline-strong);
-  border-bottom-width: 1px;
-  border-radius: 3px;
-  background: var(--color-surface-slip);
-}
-
 .lg-status-pill {
   height: var(--control-sm);
   padding: 0 var(--space-12);
@@ -1086,7 +1059,7 @@ body:has(.lg-home:not(.dy)) {
   margin: 0;
 }
 
-.lg-task .lg-check {
+.lg-task [data-slot='checkbox'] {
   margin-top: 2px;
 }
 
@@ -1192,69 +1165,13 @@ body:has(.lg-home:not(.dy)) {
   flex-shrink: 0;
 }
 
-/* ---- ui-sdk Checkbox, Snooze Popover, Dialog, Toast ------------------------- */
-
-.lg-check {
-  position: relative;
-  flex-shrink: 0;
-  width: 17px;
-  height: 17px;
-  padding: 0;
-  border-radius: 999px;
-  border: 1.5px solid color-mix(in srgb, var(--color-text) 34%, transparent);
-  background: var(--color-surface);
-  color: var(--color-surface);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    border-color var(--motion-fast) var(--ease-out),
-    background var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .lg-check:hover {
-    border-color: var(--color-accent);
-  }
-}
-
-.lg-check:active {
-  transform: scale(0.95);
-}
-
 /* Touch: keep the 17px circle, give the thumb a 43px target. Task rows get taller so
  * the target isn't clipped by .lg-task-clip and doesn't reach the next row. */
 @media (pointer: coarse) {
-  .lg-check::after {
-    content: '';
-    position: absolute;
-    inset: calc(-1 * var(--space-12));
-  }
 
   .lg-task {
     padding-block: var(--space-8);
   }
-}
-
-.lg-check[data-checked] {
-  border-color: var(--color-text);
-  background: var(--color-text);
-  color: var(--color-on-accent);
-}
-
-.lg-check-ind {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
-}
-
-.lg-check-ind:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: scale(0.9);
 }
 
 .snooze-popover {
@@ -1783,7 +1700,6 @@ body:has(.lg-home:not(.dy)) {
   .lg-mobile-label-ind,
   .lg-mobile-switch-ind,
   .lg-done-panel,
-  .lg-check,
   .lg-status-pill,
   .lg-active-filter,
   .lg-mast-tab,
@@ -1795,7 +1711,6 @@ body:has(.lg-home:not(.dy)) {
   .lg-mast-pop,
   .snooze-popover,
   .toast,
-  .lg-check-ind,
   .lg-task-slot {
     transition-property: opacity;
     transition-duration: var(--motion-fast);
@@ -1808,8 +1723,7 @@ body:has(.lg-home:not(.dy)) {
   }
 
   .snooze-popover:is([data-starting-style], [data-ending-style]),
-  .toast:is([data-starting-style], [data-ending-style]),
-  .lg-check-ind:is([data-starting-style], [data-ending-style]) {
+  .toast:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
     transform: none;
   }

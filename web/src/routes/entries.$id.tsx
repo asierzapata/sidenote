@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
-import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '../design-system/primitives/Menu/Menu'
@@ -81,6 +80,8 @@ import {
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading } from '../design-system/patterns/PageHeader/PageHeader'
 import { IMAGE_ACCEPT, imageFilesFromDataTransfer, insertMarkdownAtCursor, useImageUpload } from '../lib/uploads'
+import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
+import { Badge } from '../design-system/primitives/Badge/Badge'
 
 export const Route = createFileRoute('/entries/$id')({
   validateSearch: (raw: Record<string, unknown>): { deleted?: string } => ({
@@ -101,6 +102,8 @@ interface ReaderPrefs {
 
 const READER_KEY = 'sidenote.reader'
 const DEFAULT_PREFS: ReaderPrefs = { width: 'normal', size: 'md', font: 'serif' }
+
+const BADGE_TONE = { urgent: 'danger', normal: 'needs', done: 'positive' } as const
 
 function loadReaderPrefs(): ReaderPrefs {
   try {
@@ -1071,9 +1074,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           <span className="en-prop-k">Status</span>
           <span className="en-prop-v">
             {badge ? (
-              <span className="en-badge" data-level={badge.level}>
+              <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>
                 {badge.label}
-              </span>
+              </Badge>
             ) : (
               <span className="en-meta-quiet">—</span>
             )}
@@ -1198,9 +1201,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   {authorName(entry.author)}
                 </span>
                 {badge && (
-                  <span className="en-badge" data-level={badge.level}>
+                  <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>
                     {badge.label}
-                  </span>
+                  </Badge>
                 )}
                 {editable && (entry.kind === 'task' || dueInfo) ? (
                   <DuePopover
@@ -1307,15 +1310,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             <div className="en-title-row">
               {entry.kind === 'task' && (
                 <Checkbox
-                  className="lg-check en-title-check"
+                  className="en-title-check"
                   checked={!!entry.done_at}
                   aria-label={entry.done_at ? `Reopen ${entry.title}` : `Complete ${entry.title}`}
                   onCheckedChange={() => attention.setDone(entry, !entry.done_at)}
-                >
-                  <CheckboxIndicator className="lg-check-ind">
-                    <Check size={10} />
-                  </CheckboxIndicator>
-                </Checkbox>
+                />
               )}
               {editing ? (
                 <Field className="en-title-field">
@@ -1513,13 +1512,13 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               )}
               <TabsTab value="margin" className="en-tab">
                 <span>Margin</span>
-                {entry.notes.length > 0 && <span className="en-tab-count">{formatCount(entry.notes.length)}</span>}
+                {entry.notes.length > 0 && <Badge size="sm">{formatCount(entry.notes.length)}</Badge>}
               </TabsTab>
               <TabsTab value="history" className="en-tab">
                 <span>History</span>
-                <span className="en-tab-count" data-highlight={unreadEditsCount > 0 || undefined}>
+                <Badge size="sm" tone={unreadEditsCount > 0 ? 'accent' : 'neutral'}>
                   {formatCount(events.length)}
-                </span>
+                </Badge>
               </TabsTab>
               <TabsIndicator className="en-tabs-indicator" data-instant={instantTab || undefined} />
             </TabsList>

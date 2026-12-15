@@ -630,19 +630,6 @@
   font: var(--type-footnote);
   color: var(--color-text-secondary);
 }
-.an-keys kbd {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 var(--space-4);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--color-hairline-strong);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font: var(--type-data-small);
-  color: var(--color-text);
-}
 .an-keys:focus,
 .an-keys:focus-visible {
   outline: none;

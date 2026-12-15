@@ -90,42 +90,6 @@
   border-bottom: 1px solid var(--color-hairline);
 }
 
-.pf-switch {
-  position: relative;
-  flex-shrink: 0;
-  width: 36px;
-  height: 22px;
-  padding: 2px;
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  box-shadow: none;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-
-.pf-switch[data-checked] {
-  border-color: transparent;
-  background: var(--color-accent);
-}
-
-.pf-switch[data-disabled] {
-  opacity: 0.5;
-}
-
-.pf-switch-thumb {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--color-on-accent);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform var(--motion-fast) var(--ease-out);
-}
-
-.pf-switch-thumb[data-checked] {
-  transform: translateX(14px);
-}
-
 /* Space between the drawer's header, body and footer. */
 .pf-margin {
   gap: var(--space-16);
@@ -310,7 +274,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pf-switch-thumb,
   .pf-swatch-radio {
     transition: none;
   }

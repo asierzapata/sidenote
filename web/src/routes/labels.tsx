@@ -5,7 +5,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
-import { Separator } from '@ui-sdk/react/separator'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useToast } from '../components/Toast'
@@ -21,6 +20,7 @@ import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
+import { Separator } from '../design-system/primitives/Separator/Separator'
 
 export const Route = createFileRoute('/labels')({ component: LabelsScreen })
 
@@ -196,7 +196,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
         brings it back.
       </p>
 
-      <Separator className="lg-sep" />
+      <Separator />
 
       <form
         className="ag-form-stack"
@@ -235,7 +235,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
 
       {others.length > 0 && (
         <>
-          <Separator className="lg-sep" />
+          <Separator />
           <form
             className="ag-form-stack"
             onSubmit={(e) => {
@@ -284,7 +284,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
 
       {label.count === 0 && (
         <>
-          <Separator className="lg-sep" />
+          <Separator />
           <div className="ag-danger-zone">
             <Eyebrow>Unused label</Eyebrow>
             <div className="ag-cred-actions">

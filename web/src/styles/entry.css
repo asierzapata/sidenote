@@ -312,40 +312,6 @@ body:has(.en-root) {
   flex: 1 1 auto;
 }
 
-.en-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 var(--space-8);
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-radius: 999px;
-  font-size: var(--type-label-size);
-  font-weight: 600;
-  background: var(--color-surface-raised);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.en-badge[data-level='urgent'] {
-  background: var(--color-danger-muted);
-  color: var(--color-danger);
-  border: 1px solid var(--color-urgent-line);
-}
-
-.en-badge[data-level='normal'] {
-  background: var(--color-needs-muted);
-  color: var(--color-needs);
-  border: 1px solid var(--color-needs-line);
-}
-
-.en-badge[data-level='done'] {
-  background: color-mix(in srgb, var(--color-positive) 14%, transparent);
-  color: var(--color-positive);
-}
-
 .en-meta-quiet {
   color: var(--color-text-secondary);
 }
@@ -703,20 +669,6 @@ body:has(.en-root) {
 .en-tab[data-selected] {
   color: var(--color-text);
   font-weight: 600;
-}
-
-.en-tab-count {
-  font: var(--type-data-small);
-  padding: 0 var(--space-4);
-  border-radius: 999px;
-  background: var(--color-surface-raised);
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.en-tab-count[data-highlight] {
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
 }
 
 .en-tabs-indicator {
