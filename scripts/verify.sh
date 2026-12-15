@@ -45,9 +45,15 @@ run ui-sdk-roles scripts/check-ui-sdk.sh
 run design-tokens node scripts/design-tokens.mjs --check
 run token-docs node scripts/token-docs.mjs --check
 run storybook-build bash -c 'cd web && npm run build-storybook -- --quiet'
-# Every story renders, runs its play function, passes axe in light and dark, and matches its
-# screenshot (web/src/**/__screenshots__). After a deliberate visual change: npm run test-stories -- -u
+# Every story renders, runs its play function, passes axe in light and dark, and on macOS
+# matches its screenshot in web/.storybook/screenshots. After a deliberate visual change, on a
+# Mac: npm run test-stories -- -u
+# The references are macOS renders and verify.sh requires only those. The app's fonts are
+# system stacks, so Linux Chromium (a cloud session) draws other glyphs and no one image fits
+# both; there vite.config.ts turns the comparison off, -u records nothing, and a visual change
+# needs its references recorded on a Mac.
 run story-tests bash -c 'cd web && npm run test-stories'
+[ "$(uname -s)" = Darwin ] || echo "    story screenshots not compared: references are macOS renders"
 
 if [ "$smoke" = 1 ]; then
   # The binary embeds web/dist, so build it after the web build to smoke-test what ships.

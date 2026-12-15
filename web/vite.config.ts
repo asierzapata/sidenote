@@ -38,6 +38,12 @@ const workerFile: Plugin = {
   },
 }
 
+// Story screenshots are compared only on macOS, where every reference in .storybook/screenshots
+// was recorded: the app's fonts are system stacks, so Linux Chromium renders other glyphs and no
+// one reference fits both. Elsewhere stories still render and pass axe, and nothing is written.
+const platform = (globalThis as { process?: { platform?: string } }).process?.platform
+const compareScreenshots = platform === 'darwin'
+
 export default defineConfig({
   plugins: [tanstackRouter({ target: 'react', autoCodeSplitting: true }), react(), versionFile, workerFile],
   define: { __SIDENOTE_BUILD__: JSON.stringify(build) },
@@ -69,6 +75,7 @@ export default defineConfig({
           // server.host exposes the dev server to phones, which turns off Vitest's file
           // writes; the test browser stays on this machine, so it may write screenshots.
           api: { host: '127.0.0.1', allowWrite: true },
+          provide: { compareScreenshots },
           browser: {
             enabled: true,
             headless: true,
