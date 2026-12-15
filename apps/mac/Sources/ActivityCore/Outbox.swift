@@ -36,8 +36,8 @@ public final class Outbox: @unchecked Sendable {
             throw OutboxError.sqlite(code: rc, message: message)
         }
         db = handle
-        sqlite3_busy_timeout(handle, busyTimeoutMs)  // before any pragma: switching to WAL needs a lock too
-        try exec("PRAGMA journal_mode=WAL")
+        sqlite3_busy_timeout(handle, busyTimeoutMs)
+        try enableWAL(timeoutMs: busyTimeoutMs)
         try exec("PRAGMA synchronous=NORMAL")
         try exec("""
             CREATE TABLE IF NOT EXISTS events (
@@ -57,6 +57,21 @@ public final class Outbox: @unchecked Sendable {
     }
 
     deinit { sqlite3_close(db) }
+
+    /// Switching a file to WAL needs an exclusive lock, and SQLite returns SQLITE_BUSY at once
+    /// rather than calling the busy handler while another connection holds the file: two hooks
+    /// opening a brand-new outbox together lost an event that way. The mode is stored in the
+    /// file, so retry until it takes, within the same budget as the busy timeout.
+    private func enableWAL(timeoutMs: Int32) throws {
+        let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000)
+        while true {
+            do {
+                return try exec("PRAGMA journal_mode=WAL")
+            } catch OutboxError.sqlite(let code, _) where code == SQLITE_BUSY && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+        }
+    }
 
     // MARK: Writing
 
