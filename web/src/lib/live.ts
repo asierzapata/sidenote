@@ -11,6 +11,7 @@ import { useEffect } from 'react'
 import { forgetKey, ownerKey } from './auth'
 import { clientId } from './client'
 import { readBreakMode } from './breakFixtures'
+import { setStreamUp } from './offline'
 import { keys } from './queries'
 import { checkForUpdate } from './update'
 
@@ -30,6 +31,7 @@ export const isLive = () => connected
 function setConnected(next: boolean) {
   connected = next
   document.documentElement.dataset.live = next ? 'on' : 'off'
+  setStreamUp(next)
 }
 
 /** The server pings every 20 s; this long without a byte means the connection is dead

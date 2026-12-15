@@ -82,7 +82,7 @@ elif [ "$smoke" = 1 ]; then
       local name="$1" status="$2" path="$3" pattern="${4:-}" auth=(-H "authorization: Bearer $key")
       [ "$status" = 401 ] && auth=()
       local body got
-      body="$(curl -s -w '\n%{http_code}' "${auth[@]}" "$base$path")"
+      body="$(curl -s -w '\n%{http_code}' ${auth[@]+"${auth[@]}"} "$base$path")"
       got="${body##*$'\n'}"
       body="${body%$'\n'*}"
       printf '%-28s' "$name"

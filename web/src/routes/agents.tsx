@@ -36,10 +36,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Check, Close, Plus } from '../components/Icons'
 import { useToast } from '../components/Toast'
-import type { Agent } from '../lib/api'
+import type { Agent, AgentScope } from '../lib/api'
 import { ago, formatCount, when } from '../lib/format'
 import { useKeys } from '../lib/keyboard'
-import { useAgentAction, useAgents, useScorecard, type NewToken } from '../lib/queries'
+import { useAgentAction, useAgents, useContextItems, useScorecard, type NewToken } from '../lib/queries'
 
 type Lives = 'machine' | 'chat'
 
@@ -78,7 +78,7 @@ function compactAgo(iso: string | null) {
 }
 
 function AgentsScreen() {
-  const { data: agents = [], isPending, error } = useAgents()
+  const { data: agents = [], isPending, error, refetch } = useAgents()
   const action = useAgentAction()
   const toast = useToast()
 
@@ -92,6 +92,8 @@ function AgentsScreen() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
 
   const [newName, setNewName] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+  const [newScope, setNewScope] = useState<AgentScope>('write')
   const [newColor, setNewColor] = useState<string>(AGENT_COLORS[0].hex)
   const [newInterval, setNewInterval] = useState<number | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -120,6 +122,8 @@ function AgentsScreen() {
     setLives(kind)
     setFormError(null)
     setNewName('')
+    setNewDescription('')
+    setNewScope('write')
     setNewColor(AGENT_COLORS[agents.length % AGENT_COLORS.length]!.hex)
     setNewInterval(null)
     setMintedToken(null)
@@ -183,6 +187,9 @@ function AgentsScreen() {
     return (
       <main className="ag-error">
         <p className="quiet">{error.message}</p>
+        <Button className="pill pill-small" onClick={() => refetch()}>
+          Retry
+        </Button>
       </main>
     )
   }
@@ -197,6 +204,8 @@ function AgentsScreen() {
         kind: 'create',
         name: clean,
         color: newColor,
+        description: newDescription.trim(),
+        scope: newScope,
         ...(newInterval ? { expected_interval_minutes: newInterval } : {}),
       },
       {
@@ -285,6 +294,10 @@ function AgentsScreen() {
             autoFocus={!isMobile && creating}
             name={newName}
             setName={setNewName}
+            description={newDescription}
+            setDescription={setNewDescription}
+            scope={newScope}
+            setScope={setNewScope}
             color={newColor}
             setColor={setNewColor}
             interval={newInterval}
@@ -419,11 +432,17 @@ function AgentsScreen() {
                           <span className="ag-row-name" title={a.name} dir="auto">
                             {a.name}
                           </span>
+                          {a.scope === 'read' && <span className="ag-scope-tag">read-only</span>}
                           {a.quiet && <span className="ag-status-tag" data-quiet>Missed run</span>}
                           <span className="ag-inline-seen" data-quiet={a.quiet || undefined}>
                             {a.quiet ? 'missed' : compactAgo(a.last_seen_at)}
                           </span>
                         </span>
+                        {a.description && (
+                          <span className="ag-row-desc" dir="auto">
+                            {a.description}
+                          </span>
+                        )}
                         <span className="ag-row-sub">
                           {a.connected_app ?? cadenceLabel(a.expected_interval_minutes)} ·{' '}
                           {a.last_seen_at ? `last seen ${ago(a.last_seen_at)}` : 'never checked in'}
@@ -515,22 +534,36 @@ function AgentInspector({
 }: {
   agent: Agent
   busy: boolean
-  onSave: (patch: { name?: string; color?: string; expected_interval_minutes?: number | null }) => void
+  onSave: (patch: {
+    name?: string
+    color?: string
+    description?: string
+    scope?: AgentScope
+    expected_interval_minutes?: number | null
+  }) => void
   onAskRotate: () => void
   onAskRevoke: () => void
 }) {
   const [name, setName] = useState(agent.name)
+  const [description, setDescription] = useState(agent.description)
+  const [scope, setScope] = useState<AgentScope>(agent.scope)
   const [color, setColor] = useState(agent.color)
   const [interval, setInterval] = useState<number | null>(agent.expected_interval_minutes)
 
   useEffect(() => {
     setName(agent.name)
+    setDescription(agent.description)
+    setScope(agent.scope)
     setColor(agent.color)
     setInterval(agent.expected_interval_minutes)
   }, [agent])
 
   const dirty =
-    name.trim() !== agent.name || color !== agent.color || interval !== agent.expected_interval_minutes
+    name.trim() !== agent.name ||
+    description.trim() !== agent.description ||
+    scope !== agent.scope ||
+    color !== agent.color ||
+    interval !== agent.expected_interval_minutes
 
   return (
     <div className="ag-pane-section">
@@ -571,17 +604,29 @@ function AgentInspector({
 
       <AgentScorecard agentId={agent.id} />
 
+      <AgentPreferences agentId={agent.id} />
+
       <form
         className="ag-form-stack"
         onSubmit={(e) => {
           e.preventDefault()
           if (!dirty || !name.trim() || busy) return
-          onSave({ name: name.trim(), color, expected_interval_minutes: interval })
+          onSave({
+            name: name.trim(),
+            description: description.trim(),
+            scope,
+            color,
+            expected_interval_minutes: interval,
+          })
         }}
       >
         <AgentFormFields
           name={name}
           setName={setName}
+          description={description}
+          setDescription={setDescription}
+          scope={scope}
+          setScope={setScope}
           color={color}
           setColor={setColor}
           interval={interval}
@@ -594,6 +639,8 @@ function AgentInspector({
               className="pill pill-quiet pill-small"
               onClick={() => {
                 setName(agent.name)
+                setDescription(agent.description)
+                setScope(agent.scope)
                 setColor(agent.color)
                 setInterval(agent.expected_interval_minutes)
               }}
@@ -679,6 +726,50 @@ function AgentScorecard({ agentId }: { agentId: number }) {
           </dl>
         )}
       </section>
+    </>
+  )
+}
+
+function AgentPreferences({ agentId }: { agentId: number }) {
+  const { data } = useContextItems(false)
+  const prefs = useMemo(
+    () =>
+      (data?.items ?? []).filter(
+        (i) =>
+          i.section === 'preference' &&
+          !i.archived_at &&
+          !i.lapsed &&
+          (i.agent === null || i.agent.id === agentId),
+      ),
+    [data?.items, agentId],
+  )
+  return (
+    <>
+      <Separator className="lg-sep" />
+      <section className="ag-prefs" aria-labelledby={`prefs-${agentId}`}>
+        <div className="ag-prefs-head">
+          <h3 id={`prefs-${agentId}`} className="ag-eyebrow">
+            Working with me
+          </h3>
+          <Link to="/context" className="ag-link">
+            Context →
+          </Link>
+        </div>
+        {prefs.length === 0 ? (
+          <p className="ag-score-empty">No preferences set for this agent yet.</p>
+        ) : (
+          <ul className="ag-prefs-list">
+            {prefs.map((item) => (
+              <li key={item.id} className="ag-prefs-item">
+                <Link to="/context" search={{ item: item.id }} className="ag-prefs-link" dir="auto">
+                  <span>{item.title}</span>
+                  <span className="ag-prefs-scope">{item.agent ? 'this agent' : 'all agents'}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <Separator className="lg-sep" />
     </>
   )
@@ -687,6 +778,10 @@ function AgentScorecard({ agentId }: { agentId: number }) {
 function AgentFormFields({
   name,
   setName,
+  description,
+  setDescription,
+  scope,
+  setScope,
   color,
   setColor,
   interval,
@@ -698,6 +793,10 @@ function AgentFormFields({
   cadence?: boolean
   name: string
   setName: (v: string) => void
+  description: string
+  setDescription: (v: string) => void
+  scope: AgentScope
+  setScope: (v: AgentScope) => void
   color: string
   setColor: (v: string) => void
   interval: number | null
@@ -731,6 +830,36 @@ function AgentFormFields({
         />
         {error && <FieldError match>{error}</FieldError>}
       </Field>
+
+      <Field className="ag-field">
+        <FieldLabel className="ag-field-label">Description</FieldLabel>
+        <Input
+          className="ag-input"
+          value={description}
+          placeholder="Watches checkout latency"
+          onValueChange={setDescription}
+        />
+      </Field>
+
+      <div className="ag-field">
+        <span className="ag-field-label">Access</span>
+        <SegmentedControl
+          aria-label="Access"
+          className="ag-seg"
+          value={scope}
+          onValueChange={(v) => {
+            if (v === 'write' || v === 'read') setScope(v)
+          }}
+        >
+          <SegmentedControlIndicator className="ag-seg-ind" />
+          <SegmentedControlItem value="write" className="ag-seg-item">
+            Write
+          </SegmentedControlItem>
+          <SegmentedControlItem value="read" className="ag-seg-item">
+            Read only
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
 
       <div className="ag-field">
         <span className="ag-field-label">Colour</span>

@@ -14,15 +14,24 @@ export function LabelsPopover({
   value,
   onChange,
   triggerClassName,
+  open: controlledOpen,
+  onOpenChange,
   children,
 }: {
   title: string
   value: string[]
   onChange: (labels: string[]) => void
   triggerClassName: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen ?? internalOpen
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next)
+    onOpenChange?.(next)
+  }
   const [typed, setTyped] = useState('')
   const { data: all = [] } = useLabels()
 

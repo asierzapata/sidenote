@@ -8,11 +8,20 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 
 const PREFIX: &str = "sn_";
+const CAPTURE_PREFIX: &str = "sn_cap_";
 
 pub fn generate() -> String {
+    generate_with_prefix(PREFIX)
+}
+
+pub fn generate_capture() -> String {
+    generate_with_prefix(CAPTURE_PREFIX)
+}
+
+fn generate_with_prefix(prefix: &str) -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("the OS random source is available");
-    format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
+    format!("{prefix}{}", URL_SAFE_NO_PAD.encode(bytes))
 }
 
 pub fn hash(key: &str) -> String {

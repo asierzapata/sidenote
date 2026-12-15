@@ -444,3 +444,65 @@
   border-bottom: 0;
   padding-bottom: 0;
 }
+
+.pf-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-hairline);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.pf-toggle-field {
+  margin: 0;
+}
+
+.pf-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pf-key-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pf-key-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pf-token-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline-strong);
+}
+
+.pf-token-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pf-token-val {
+  display: block;
+  padding: 6px 8px;
+  background: var(--color-surface-slip);
+  border: 1px solid var(--color-hairline);
+  user-select: all;
+}
+
+.pf-token-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

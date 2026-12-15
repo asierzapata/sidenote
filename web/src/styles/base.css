@@ -523,6 +523,24 @@ code {
   opacity: 0.7;
 }
 
+.capture-box[data-dragging] {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface));
+}
+
+.capture-tray-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.capture-attach-btn {
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-tertiary);
+}
+
 .capture-input-row {
   display: flex;
   align-items: flex-start;
@@ -619,7 +637,8 @@ code {
   padding-right: 9px;
 }
 
-.chip[data-kind='due'] {
+.chip[data-kind='due'],
+.chip[data-kind='remind'] {
   background: var(--color-due-bg);
   border-color: transparent;
   color: var(--color-due-fg);
@@ -1079,4 +1098,68 @@ code {
 
 .consent-actions .pill {
   flex: 1;
+}
+
+/* ---- Connection note ------------------------------------------------------------ */
+
+.conn-note {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--color-hairline-strong);
+  border-top: 0;
+  background: var(--color-surface-slip);
+  color: var(--color-text-secondary);
+  font: 500 10px/14px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- Error boundary & query retry states --------------------------------------- */
+
+.eb-root {
+  padding: 40px 24px;
+}
+
+.eb-inner {
+  max-width: 480px;
+  padding: 20px 0;
+  border-top: 1px solid var(--color-hairline-strong);
+  border-bottom: 1px solid var(--color-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.eb-title {
+  margin: 0;
+  font: 500 18px/24px var(--font-serif);
+  color: var(--color-text);
+}
+
+.eb-message {
+  margin: 0;
+  font: 400 12.5px/18px var(--font-mono);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.eb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.lg-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }

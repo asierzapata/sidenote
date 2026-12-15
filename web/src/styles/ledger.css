@@ -692,6 +692,18 @@ body:has(.lg-home:not(.dy)) {
   opacity: 0.65;
 }
 
+.lg-capture[data-dragging] {
+  background: var(--color-accent-muted);
+  box-shadow: inset 0 -1.5px 0 var(--color-accent);
+}
+
+.lg-capture-attach {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+}
+
 .lg-capture-icon {
   color: var(--color-accent);
   margin-top: 3px;
@@ -1652,6 +1664,24 @@ body:has(.lg-home:not(.dy)) {
   .lg-mobile-label-item:active,
   .lg-mobile-switch-item:active {
     transform: scale(0.97);
+  }
+
+  .lg-mobile-labels {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .lg-mobile-label-manage {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 27px;
+    padding: 0 9px;
+    color: var(--color-text-tertiary);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
   }
 
   .lg-mobile-label-text {

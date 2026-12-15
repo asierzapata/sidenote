@@ -7,6 +7,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
+import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 
 import { useLabels } from '../lib/queries'
@@ -52,6 +53,9 @@ export function MobileLabelFilter({ label, onChange }: { label?: string; onChang
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
+      <Link to="/labels" className="lg-mobile-label-manage">
+        Manage
+      </Link>
     </div>
   )
 }

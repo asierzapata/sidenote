@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Agent, Entry, Label } from '../lib/api'
 import { ago, authorColor, authorName, snippet, when } from '../lib/format'
 import { MOD } from '../lib/keyboard'
+import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { useCopyReference } from '../lib/reference'
 import { AgentsIcon, Calendar, CompassIcon, Close, Desk, Hash, LinkIcon, Plus, Search, Sliders } from './Icons'
@@ -159,7 +160,9 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
       )
     : ACTIONS
   const labels = (allLabels ?? []).filter((l) => l.name.toLowerCase().includes(bare)).slice(0, 6)
-  const agents = (home?.agents ?? []).filter((a) => a.name.toLowerCase().includes(bare)).slice(0, 5)
+  const agents = (home?.agents ?? [])
+    .filter((a) => a.name.toLowerCase().includes(bare) || a.description.toLowerCase().includes(bare))
+    .slice(0, 5)
 
   // autoHighlight picks the first command without reporting it, so an unreported highlight means the first one.
   const values = [
@@ -214,7 +217,10 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
     }
     onClose()
     if (value === FULL_SEARCH) return navigate({ to: '/search', search: { q: debounced } })
-    if (kind === 'entry') return navigate({ to: '/entries/$id', params: { id: key } })
+    if (kind === 'entry') {
+      setNavList(entries.map((e) => e.id), debounced ? 'Search' : 'Recent')
+      return navigate({ to: '/entries/$id', params: { id: key } })
+    }
     if (kind === 'label') return navigate({ to: '/', search: { label: key } })
     if (kind === 'agent') return navigate({ to: '/search', search: { author: key } })
     switch (value) {
@@ -482,6 +488,11 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
             <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
             <h3 className="cp-heading">{preview.agent.name}</h3>
           </div>
+          {preview.agent.description && (
+            <p className="cp-excerpt" dir="auto">
+              {preview.agent.description}
+            </p>
+          )}
           <p className="cp-excerpt">Last dispatch {ago(preview.agent.last_seen_at)}.</p>
           {preview.entries.length > 0 && <MiniList entries={preview.entries} />}
           <PaneFoot left="Archive filter" right="View dispatches" />

@@ -22,7 +22,8 @@ import { Check, Close, Search } from '../components/Icons'
 import { SnoozePopover } from '../components/SnoozePopover'
 import { useAttention } from '../lib/actions'
 import { hasOpenOverlay } from '../lib/keyboard'
-import type { Entry, Kind } from '../lib/api'
+import { setNavList } from '../lib/nav-list'
+import type { Entry, Kind, SearchScope } from '../lib/api'
 import {
   askingLabel,
   authorColor,
@@ -38,9 +39,11 @@ import {
   when,
 } from '../lib/format'
 import { useToast } from '../components/Toast'
-import { useAgents, useEntryAction, useLabels, useSearch, type SearchParams } from '../lib/queries'
+import { useAgents, useEntryAction, useLabels, useSearchPages, type SearchParams } from '../lib/queries'
 
-type QuickScope = 'all' | 'asking' | 'open-tasks' | 'deleted'
+const SCOPES: readonly SearchScope[] = ['all', 'asking', 'open', 'unread', 'deleted']
+const isScope = (v: unknown): v is SearchScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 const KIND_ITEMS: { value: string; label: string }[] = [
   { value: '__any__', label: 'Any kind' },
@@ -53,11 +56,15 @@ export const Route = createFileRoute('/search')({
   validateSearch: (raw: Record<string, unknown>): SearchParams => {
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined)
     const kind = text(raw.kind)
+    const scope = isScope(raw.scope) && raw.scope !== 'all' ? raw.scope : undefined
     return {
       q: text(raw.q),
       label: text(raw.label),
       author: text(raw.author),
       kind: kind === 'note' || kind === 'task' || kind === 'report' ? kind : undefined,
+      scope,
+      from: isDate(raw.from) ? raw.from : undefined,
+      to: isDate(raw.to) ? raw.to : undefined,
     }
   },
   component: SearchScreen,
@@ -120,7 +127,8 @@ function SearchScreen() {
     navigate({ search: (old) => ({ ...old, ...patch }), replace: true })
 
   const [text, setText] = useState(params.q ?? '')
-  const [scope, setScope] = useState<QuickScope>('all')
+  const scope: SearchScope = params.scope ?? 'all'
+  const setScope = (val: SearchScope) => set({ scope: val === 'all' ? undefined : val })
   const [focusedIdx, setFocusedIdx] = useState(0)
   const [snoozeOpenId, setSnoozeOpenId] = useState<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -143,7 +151,18 @@ function SearchScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text])
 
-  const { data: results, isPending, error } = useSearch(scope === 'deleted' ? { ...params, deleted: true } : params)
+  const {
+    data: pagesData,
+    isPending,
+    error,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch,
+  } = useSearchPages({
+    ...params,
+    scope: scope === 'all' ? undefined : scope,
+  })
   const action = useEntryAction()
   const toast = useToast()
   const client = useQueryClient()
@@ -162,14 +181,10 @@ function SearchScreen() {
   const { data: labels } = useLabels()
   const today = localDay(new Date())
 
-  const rawEntries = results ?? []
-  const entries = useMemo(() => {
-    if (scope === 'asking') return rawEntries.filter((e) => e.asking)
-    if (scope === 'open-tasks') return rawEntries.filter((e) => e.kind === 'task' && !e.done_at)
-    return rawEntries
-  }, [rawEntries, scope])
+  const entries = useMemo(() => pagesData?.pages.flatMap((p) => p.entries) ?? [], [pagesData])
 
-  const filtered = !!(params.q || params.kind || params.label || params.author || scope !== 'all')
+  const navigableIds = useMemo(() => entries.filter((e) => !e.deleted_at).map((e) => e.id), [entries])
+  const filtered = !!(params.q || params.kind || params.label || params.author || params.from || params.to || scope !== 'all')
   const clampedFocus = entries.length > 0 ? Math.min(focusedIdx, entries.length - 1) : -1
 
   // Capture phase lets `/` focus the inline search box before the root shell opens CommandPalette.
@@ -194,9 +209,14 @@ function SearchScreen() {
         document.getElementById(`entry-${entries[next]!.id}`)?.scrollIntoView({ block: 'nearest' })
       } else if (e.key === 'Enter' && clampedFocus >= 0) {
         const entry = entries[clampedFocus]
-        if (entry && !entry.deleted_at) {
+        if (entry) {
           e.preventDefault()
-          navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
+          if (entry.deleted_at) {
+            navigate({ to: '/entries/$id', params: { id: String(entry.id) }, search: { deleted: '1' } })
+          } else {
+            setNavList(navigableIds, 'Search')
+            navigate({ to: '/entries/$id', params: { id: String(entry.id) } })
+          }
         }
       } else if (e.key === 'd' && clampedFocus >= 0) {
         const entry = entries[clampedFocus]
@@ -214,7 +234,7 @@ function SearchScreen() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [entries, clampedFocus, navigate, attention])
+  }, [entries, navigableIds, clampedFocus, navigate, attention])
 
   const authorItems = useMemo(() => {
     const base = [
@@ -240,16 +260,35 @@ function SearchScreen() {
   }, [labels, params.label])
 
   const resetAll = () => {
-    setScope('all')
     setText('')
     navigate({ search: {}, replace: true })
   }
 
-  const countText = isPending && !results
-    ? 'Searching…'
-    : scope === 'all' || scope === 'deleted'
-      ? `${formatCount(entries.length)} ${entries.length === 1 ? 'entry' : 'entries'}`
-      : `${formatCount(entries.length)} of ${formatCount(rawEntries.length)}`
+  const countText =
+    isPending && !pagesData
+      ? 'Searching…'
+      : `${formatCount(entries.length)}${hasNextPage ? '+' : ''} ${entries.length === 1 && !hasNextPage ? 'entry' : 'entries'}`
+
+  const scopeItems = (
+    <>
+      <SegmentedControlIndicator className="sr-seg-ind" />
+      <SegmentedControlItem value="all" className="sr-seg-item">
+        All
+      </SegmentedControlItem>
+      <SegmentedControlItem value="asking" className="sr-seg-item">
+        Needs you
+      </SegmentedControlItem>
+      <SegmentedControlItem value="open" className="sr-seg-item">
+        Open tasks
+      </SegmentedControlItem>
+      <SegmentedControlItem value="unread" className="sr-seg-item">
+        Unread
+      </SegmentedControlItem>
+      <SegmentedControlItem value="deleted" className="sr-seg-item">
+        Deleted
+      </SegmentedControlItem>
+    </>
+  )
 
   return (
     <main className="sr-root">
@@ -268,22 +307,10 @@ function SearchScreen() {
             className="sr-seg sr-scope-desktop"
             value={scope}
             onValueChange={(val) => {
-              if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
+              if (isScope(val)) setScope(val)
             }}
           >
-            <SegmentedControlIndicator className="sr-seg-ind" />
-            <SegmentedControlItem value="all" className="sr-seg-item">
-              All
-            </SegmentedControlItem>
-            <SegmentedControlItem value="asking" className="sr-seg-item">
-              Needs you
-            </SegmentedControlItem>
-            <SegmentedControlItem value="open-tasks" className="sr-seg-item">
-              Open tasks
-            </SegmentedControlItem>
-            <SegmentedControlItem value="deleted" className="sr-seg-item">
-              Deleted
-            </SegmentedControlItem>
+            {scopeItems}
           </SegmentedControl>
         </div>
       </header>
@@ -294,22 +321,10 @@ function SearchScreen() {
           className="sr-seg sr-scope-mobile"
           value={scope}
           onValueChange={(val) => {
-            if (val === 'all' || val === 'asking' || val === 'open-tasks' || val === 'deleted') setScope(val)
+            if (isScope(val)) setScope(val)
           }}
         >
-          <SegmentedControlIndicator className="sr-seg-ind" />
-          <SegmentedControlItem value="all" className="sr-seg-item">
-            All
-          </SegmentedControlItem>
-          <SegmentedControlItem value="asking" className="sr-seg-item">
-            Needs you
-          </SegmentedControlItem>
-          <SegmentedControlItem value="open-tasks" className="sr-seg-item">
-            Open tasks
-          </SegmentedControlItem>
-          <SegmentedControlItem value="deleted" className="sr-seg-item">
-            Deleted
-          </SegmentedControlItem>
+          {scopeItems}
         </SegmentedControl>
       </div>
 
@@ -437,6 +452,39 @@ function SearchScreen() {
               </SelectContent>
             </Select>
 
+            <div className="sr-date-range" data-active={params.from || params.to ? true : undefined}>
+              <Field className="sr-date-field">
+                <FieldLabel className="sr-date-label">From</FieldLabel>
+                <Input
+                  type="date"
+                  className="sr-date-input"
+                  aria-label="From date"
+                  value={params.from ?? ''}
+                  onValueChange={(val) => set({ from: isDate(val) ? val : undefined })}
+                />
+              </Field>
+              <span className="sr-date-sep" aria-hidden="true">–</span>
+              <Field className="sr-date-field">
+                <FieldLabel className="sr-date-label">To</FieldLabel>
+                <Input
+                  type="date"
+                  className="sr-date-input"
+                  aria-label="To date"
+                  value={params.to ?? ''}
+                  onValueChange={(val) => set({ to: isDate(val) ? val : undefined })}
+                />
+              </Field>
+              {(params.from || params.to) && (
+                <Button
+                  className="sr-date-clear"
+                  aria-label="Clear date range"
+                  onClick={() => set({ from: undefined, to: undefined })}
+                >
+                  <Close size={11} />
+                </Button>
+              )}
+            </div>
+
             {filtered && (
               <Button className="sr-reset-btn" onClick={resetAll}>
                 Reset
@@ -468,8 +516,11 @@ function SearchScreen() {
           <div className="sr-empty">
             <p className="sr-empty-title">Could not load archive</p>
             <p className="sr-empty-sub">{error.message}</p>
+            <Button className="sr-reset-btn" onClick={() => refetch()}>
+              Retry
+            </Button>
           </div>
-        ) : isPending && !results ? (
+        ) : isPending && !pagesData ? (
           <div className="lg-loading" aria-busy="true" />
         ) : entries.length === 0 ? (
           <div className="sr-empty">
@@ -575,45 +626,56 @@ function SearchScreen() {
                     </Checkbox>
                   )}
                   {entry.deleted_at ? (
-                    <div className="sr-entry-link" data-deleted>
-                    <span className="sr-entry-line">
-                      <span
-                        className="sr-entry-title"
-                        dir="auto"
-                        data-unread={unread || undefined}
-                        data-done={entry.done_at ? true : undefined}
-                      >
-                        <HighlightText text={entry.title} query={params.q} />
+                    <Link
+                      to="/entries/$id"
+                      params={{ id: String(entry.id) }}
+                      search={{ deleted: '1' }}
+                      className="sr-entry-link"
+                      data-deleted
+                    >
+                      <span className="sr-entry-line">
+                        <span
+                          className="sr-entry-title"
+                          dir="auto"
+                          data-unread={unread || undefined}
+                          data-done={entry.done_at ? true : undefined}
+                        >
+                          <HighlightText text={entry.title} query={params.q} />
+                        </span>
+                        {entry.labels.length > 0 && (
+                          <span className="sr-inline-tags">
+                            {entry.labels.slice(0, 3).map((l) => (
+                              <span key={l} className="sr-tag" title={`#${l}`}>
+                                #{l}
+                              </span>
+                            ))}
+                            {entry.labels.length > 3 && (
+                              <span
+                                className="sr-tag-more"
+                                title={entry.labels
+                                  .slice(3)
+                                  .map((l) => `#${l}`)
+                                  .join(', ')}
+                              >
+                                +{entry.labels.length - 3}
+                              </span>
+                            )}
+                          </span>
+                        )}
                       </span>
-                      {entry.labels.length > 0 && (
-                        <span className="sr-inline-tags">
-                          {entry.labels.slice(0, 3).map((l) => (
-                            <span key={l} className="sr-tag" title={`#${l}`}>
-                              #{l}
-                            </span>
-                          ))}
-                          {entry.labels.length > 3 && (
-                            <span
-                              className="sr-tag-more"
-                              title={entry.labels
-                                .slice(3)
-                                .map((l) => `#${l}`)
-                                .join(', ')}
-                            >
-                              +{entry.labels.length - 3}
-                            </span>
-                          )}
+                      {snip && (
+                        <span className="sr-entry-snippet" dir="auto">
+                          <HighlightText text={snip} query={params.q} />
                         </span>
                       )}
-                    </span>
-                    {snip && (
-                      <span className="sr-entry-snippet" dir="auto">
-                        <HighlightText text={snip} query={params.q} />
-                      </span>
-                    )}
-                    </div>
+                    </Link>
                   ) : (
-                  <Link to="/entries/$id" params={{ id: String(entry.id) }} className="sr-entry-link">
+                  <Link
+                    to="/entries/$id"
+                    params={{ id: String(entry.id) }}
+                    className="sr-entry-link"
+                    onClick={() => setNavList(navigableIds, 'Search')}
+                  >
                     <span className="sr-entry-line">
                       <span
                         className="sr-entry-title"
@@ -713,6 +775,18 @@ function SearchScreen() {
               </article>
             )
           })
+        )}
+
+        {hasNextPage && (
+          <div className="sr-load-more">
+            <Button
+              className="pill pill-quiet pill-small"
+              disabled={isFetchingNextPage}
+              onClick={() => fetchNextPage()}
+            >
+              {isFetchingNextPage ? 'Loading…' : 'Load more'}
+            </Button>
+          </div>
         )}
       </section>
     </main>

@@ -5,12 +5,13 @@
 //! labels and one history event in the same transaction. New entries go through `insert`.
 //! Nothing else writes `entries`, `entry_labels` or `entry_events`.
 
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate, Timelike};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::auth::Actor;
+use crate::db::stamp;
 use crate::error::ApiError;
 use crate::push::PushPayload;
 use crate::settings::{self, Clock};
@@ -27,7 +28,7 @@ enum Writer {
 impl From<Actor> for Writer {
     fn from(actor: Actor) -> Self {
         match actor {
-            Actor::Owner => Writer::Owner,
+            Actor::Owner | Actor::DeviceKey { .. } => Writer::Owner,
             Actor::Agent(id) => Writer::Agent(id),
         }
     }
@@ -104,7 +105,7 @@ sql_enum!(Action {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Author {
     Owner,
-    Agent { id: i64, name: String, color: String },
+    Agent { id: i64, name: String, color: String, description: String },
     System,
 }
 
@@ -319,7 +320,7 @@ pub(crate) fn with_label(column: &str, param: u8) -> String {
     )
 }
 
-pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, e.parent_id, e.created_at, e.updated_at,
+pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name, a.color, a.description, e.parent_id, e.created_at, e.updated_at,
         EXISTS (SELECT 1 FROM entry_events v WHERE v.entry_id = e.id AND v.actor_kind = 'agent'
                 AND v.action IN ('edited', 'completed', 'reopened') AND v.at > e.read_at),
         e.kind, e.title, e.body,
@@ -329,9 +330,20 @@ pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name,
         e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
-pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, color: Option<String>) -> Author {
+pub(crate) fn author_from(
+    kind: &str,
+    id: Option<i64>,
+    name: Option<String>,
+    color: Option<String>,
+    description: Option<String>,
+) -> Author {
     match (kind, id) {
-        ("agent", Some(id)) => Author::Agent { id, name: name.unwrap_or_default(), color: color.unwrap_or_default() },
+        ("agent", Some(id)) => Author::Agent {
+            id,
+            name: name.unwrap_or_default(),
+            color: color.unwrap_or_default(),
+            description: description.unwrap_or_default(),
+        },
         ("system", _) => Author::System,
         _ => Author::Owner,
     }
@@ -339,32 +351,32 @@ pub(crate) fn author_from(kind: &str, id: Option<i64>, name: Option<String>, col
 
 pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
     let mut labels: Vec<String> =
-        row.get::<_, Option<String>>(12)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
+        row.get::<_, Option<String>>(13)?.map(|l| l.split(' ').map(str::to_string).collect()).unwrap_or_default();
     labels.sort();
     Ok(Stored {
         id: row.get(0)?,
-        author: author_from(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
-        parent_id: row.get(5)?,
-        created_at: row.get(6)?,
-        updated_at: row.get(7)?,
-        edited_since_read: row.get(8)?,
+        author: author_from(&row.get::<_, String>(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
+        parent_id: row.get(6)?,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+        edited_since_read: row.get(9)?,
         state: State {
-            kind: Kind::parse(&row.get::<_, String>(9)?)?,
-            title: row.get(10)?,
-            body: row.get(11)?,
+            kind: Kind::parse(&row.get::<_, String>(10)?)?,
+            title: row.get(11)?,
+            body: row.get(12)?,
             labels,
-            due_on: row.get(13)?,
-            done_at: row.get(14)?,
-            attention: Level::parse(&row.get::<_, String>(15)?)?,
-            dismissed_at: row.get(16)?,
-            snoozed_until: row.get(17)?,
-            quiet_level: row.get::<_, Option<String>>(18)?.map(|l| Level::parse(&l)).transpose()?,
-            key: row.get(19)?,
-            deleted_at: row.get(20)?,
-            read_at: row.get(21)?,
-            surfaced_at: row.get(22)?,
-            owner_attention: Level::parse(&row.get::<_, String>(23)?)?,
-            changes_seen_at: row.get(24)?,
+            due_on: row.get(14)?,
+            done_at: row.get(15)?,
+            attention: Level::parse(&row.get::<_, String>(16)?)?,
+            dismissed_at: row.get(17)?,
+            snoozed_until: row.get(18)?,
+            quiet_level: row.get::<_, Option<String>>(19)?.map(|l| Level::parse(&l)).transpose()?,
+            key: row.get(20)?,
+            deleted_at: row.get(21)?,
+            read_at: row.get(22)?,
+            surfaced_at: row.get(23)?,
+            owner_attention: Level::parse(&row.get::<_, String>(24)?)?,
+            changes_seen_at: row.get(25)?,
         },
     })
 }
@@ -449,8 +461,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
     let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
-                              owner_attention, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?13, ?10, ?11, ?12, ?12, ?14)
+                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16)
          RETURNING id",
         params![
             state.kind.as_str(),
@@ -462,10 +474,12 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
             parent_id,
             state.due_on,
             state.attention.as_str(),
+            state.owner_attention.as_str(),
+            state.snoozed_until,
+            state.quiet_level.map(Level::as_str),
             state.read_at,
             state.surfaced_at,
             now,
-            state.owner_attention.as_str(),
             state.changes_seen_at
         ],
         |row| row.get(0),
@@ -619,10 +633,38 @@ pub fn create(
     key: Option<String>,
     reraise: bool,
 ) -> Result<(Entry, bool), ApiError> {
+    create_with(conn, actor, now, content, key, reraise, false, None)
+}
+
+/// What I asked an agent to jot down: born read unless it asks for attention, so Today
+/// doesn't show my own dictation as something new. If `remind_at` is in the future, the
+/// entry is snoozed until that time and will surface as a reminder then.
+pub fn create_captured(
+    conn: &mut Connection,
+    actor: Actor,
+    now: &str,
+    content: Content,
+    remind_at: Option<String>,
+) -> Result<Entry, ApiError> {
+    let remind_at = remind_at.filter(|until| until.as_str() > now);
+    let born_read = content.attention == Level::None && remind_at.is_none();
+    Ok(create_with(conn, actor, now, content, None, false, born_read, remind_at)?.0)
+}
+
+fn create_with(
+    conn: &mut Connection,
+    actor: Actor,
+    now: &str,
+    content: Content,
+    key: Option<String>,
+    reraise: bool,
+    born_read: bool,
+    remind_at: Option<String>,
+) -> Result<(Entry, bool), ApiError> {
     let tx = immediate(conn)?;
     let existing: Option<i64> = match (&key, actor) {
         (None, _) => None,
-        (Some(_), Actor::Owner) => {
+        (Some(_), Actor::Owner | Actor::DeviceKey { .. }) => {
             return Err(ApiError::BadRequest("key is for agents; your own entries don't need one".into()));
         }
         (Some(key), Actor::Agent(agent_id)) => tx
@@ -648,7 +690,22 @@ pub fn create(
             })?;
             (id, false)
         }
-        None => (insert(&tx, actor.into(), now, State::fresh(content, key, actor.into(), now), None)?, true),
+        None => {
+            let mut state = State::fresh(content, key, actor.into(), now);
+            if born_read {
+                state.read_at = Some(now.to_string());
+                state.changes_seen_at = Some(now.to_string());
+            }
+            if let Some(until) = remind_at {
+                match actor {
+                    Actor::Owner | Actor::DeviceKey { .. } => state.owner_attention = state.owner_attention.max(Level::Normal),
+                    Actor::Agent(_) => state.attention = state.attention.max(Level::Normal),
+                }
+                state.snoozed_until = Some(until);
+                state.quiet_level = Some(state.level().max(Level::Normal));
+            }
+            (insert(&tx, actor.into(), now, state, None)?, true)
+        }
     };
     Ok((finish(tx, id, now)?, created))
 }
@@ -703,7 +760,7 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
             s.due_on = due_on;
         }
         match (p.attention, actor) {
-            (Some(level), Actor::Owner) => s.owner_attention = level,
+            (Some(level), Actor::Owner | Actor::DeviceKey { .. }) => s.owner_attention = level,
             (Some(level), Actor::Agent(_)) => s.attention = level,
             (None, _) => {}
         }
@@ -916,8 +973,72 @@ pub fn revert(conn: &mut Connection, now: &str, event_id: i64) -> Result<Entry, 
 // Reads
 // ---------------------------------------------------------------------------------------
 
-pub fn get(conn: &Connection, now: &str, id: i64) -> Result<Entry, ApiError> {
-    Ok(load_live(conn, id)?.view(now, settings::clock(conn)?))
+pub fn get(conn: &Connection, now: &str, id: i64, include_deleted: bool) -> Result<Entry, ApiError> {
+    let stored = if include_deleted { load(conn, id)? } else { load_live(conn, id)? };
+    Ok(stored.view(now, settings::clock(conn)?))
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct EntryRef {
+    pub id: i64,
+    pub title: String,
+    pub kind: Kind,
+    pub author: Author,
+    pub created_at: String,
+}
+
+fn mentions_entry(body: &str, id: i64) -> bool {
+    let ref_token = format!("[[#{id}]]");
+    if body.contains(&ref_token) {
+        return true;
+    }
+    let path_prefix = format!("/entries/{id}");
+    let mut rest = body;
+    while let Some(pos) = rest.find(&path_prefix) {
+        let after = &rest[pos + path_prefix.len()..];
+        if !after.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
+            return true;
+        }
+        rest = after;
+    }
+    false
+}
+
+/// Live, non-deleted, non-margin entries (other than `id`) whose body links to `id`.
+pub fn mentioned_in(conn: &Connection, id: i64) -> Result<Vec<EntryRef>, ApiError> {
+    let ref_like = format!("%[[#{id}]]%");
+    let path_like = format!("%/entries/{id}%");
+    let mut stmt = conn.prepare(
+        "SELECT e.id, e.title, e.kind, e.author_kind, e.agent_id, a.name, a.color, a.description, e.created_at, e.body
+         FROM entries e
+         LEFT JOIN agents a ON a.id = e.agent_id
+         WHERE e.deleted_at IS NULL
+           AND e.parent_id IS NULL
+           AND e.id != ?1
+           AND (e.body LIKE ?2 OR e.body LIKE ?3)
+         ORDER BY e.id DESC",
+    )?;
+    let rows = stmt.query_map(params![id, ref_like, path_like], |row| {
+        let body: String = row.get(9)?;
+        Ok((
+            EntryRef {
+                id: row.get(0)?,
+                title: row.get(1)?,
+                kind: Kind::parse(&row.get::<_, String>(2)?)?,
+                author: author_from(&row.get::<_, String>(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?),
+                created_at: row.get(8)?,
+            },
+            body,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (entry_ref, body) = row?;
+        if mentions_entry(&body, id) {
+            out.push(entry_ref);
+        }
+    }
+    Ok(out)
 }
 
 pub fn notes(conn: &Connection, now: &str, parent_id: i64) -> Result<Vec<Entry>, ApiError> {
@@ -980,6 +1101,17 @@ pub fn list(conn: &Connection, now: &str, filter: &Filter) -> Result<Page, ApiEr
     Ok(Page { entries, next_cursor })
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchScope {
+    #[default]
+    All,
+    Asking,
+    Open,
+    Unread,
+    Deleted,
+}
+
 /// What to look for: words matched as prefixes of whole words, every one required.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -989,10 +1121,23 @@ pub struct SearchQuery {
     pub label: Option<String>,
     /// `owner`, `system`, or an agent's name.
     pub author: Option<String>,
+    pub scope: Option<SearchScope>,
+    /// Inclusive start date (`YYYY-MM-DD`) in owner timezone on `created_at` / `surfaced_at`.
+    pub from: Option<String>,
+    /// Inclusive end date (`YYYY-MM-DD`) in owner timezone on `created_at` / `surfaced_at`.
+    pub to: Option<String>,
+    /// Integer offset cursor for pagination.
+    pub cursor: Option<i64>,
     pub limit: Option<u32>,
     /// Search the trash: deleted entries, newest first. Owner only.
     #[serde(default)]
     pub deleted: bool,
+}
+
+impl SearchQuery {
+    pub fn effective_scope(&self) -> SearchScope {
+        if self.deleted { SearchScope::Deleted } else { self.scope.unwrap_or(SearchScope::All) }
+    }
 }
 
 /// Turns what I typed into an FTS5 query that can't be a syntax error: each word quoted,
@@ -1010,40 +1155,132 @@ fn fts_query(q: &str) -> Option<String> {
 
 /// Entries whose title or body, or one of whose margin notes, matches; best match first.
 /// Without words, the newest entries that pass the filters.
-pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Vec<Entry>, ApiError> {
+pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Page, ApiError> {
     let clock = settings::clock(conn)?;
-    let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    let Some(fts) = query.q.as_deref().and_then(fts_query) else {
-        let filter = Filter {
-            kind: query.kind,
-            label: query.label.clone(),
-            author: query.author.clone(),
-            limit: Some(limit),
-            deleted: query.deleted,
-            ..Filter::default()
-        };
-        return Ok(list(conn, now, &filter)?.entries);
+    let limit = query.limit.unwrap_or(50).clamp(1, 200) as usize;
+    let offset = match query.cursor {
+        Some(c) if c < 0 => return Err(ApiError::BadRequest("cursor must be non-negative".into())),
+        Some(c) => c as usize,
+        None => 0,
     };
-    let mut stmt = conn.prepare(&format!(
-        "WITH hits AS (
-             SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
-             FROM search JOIN entries h ON h.id = search.rowid
-             WHERE search MATCH ?1 AND (h.deleted_at IS NULL OR (?6 AND h.parent_id IS NULL))
-             GROUP BY top)
-         {SELECT} JOIN hits ON hits.top = e.id
-         WHERE (e.deleted_at IS NOT NULL) = ?6
-           AND (?2 IS NULL OR e.kind = ?2)
-           AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
-                                      WHERE el.entry_id = e.id AND l.name = ?3))
-           AND (?4 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?4)
-         ORDER BY hits.rank, e.id DESC
-         LIMIT ?5"
-    ))?;
-    let rows = stmt.query_map(
-        params![fts, query.kind.map(Kind::as_str), query.label, query.author, limit, query.deleted],
-        stored_from_row,
-    )?;
-    Ok(rows.map(|r| r.map(|s| s.view(now, clock))).collect::<Result<_, _>>()?)
+    let scope = query.effective_scope();
+    let deleted = scope == SearchScope::Deleted;
+
+    let from_start = query
+        .from
+        .as_deref()
+        .map(|raw| {
+            NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
+                .map(|d| settings::bounds(d, clock.tz).0)
+                .map_err(|_| ApiError::BadRequest("from must be a day like 2026-12-03".into()))
+        })
+        .transpose()?;
+    let to_end = query
+        .to
+        .as_deref()
+        .map(|raw| {
+            NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
+                .map(|d| settings::bounds(d, clock.tz).1)
+                .map_err(|_| ApiError::BadRequest("to must be a day like 2026-12-03".into()))
+        })
+        .transpose()?;
+
+    let scope_sql = match scope {
+        SearchScope::Open => "AND e.kind = 'task' AND e.done_at IS NULL",
+        SearchScope::Unread => "AND e.read_at IS NULL",
+        SearchScope::All | SearchScope::Asking | SearchScope::Deleted => "",
+    };
+
+    let in_range = |ts: &str| {
+        from_start.as_deref().is_none_or(|s| ts >= s) && to_end.as_deref().is_none_or(|e| ts < e)
+    };
+    let matches_post_filter = |entry: &Entry| {
+        if scope == SearchScope::Asking && !entry.asking {
+            return false;
+        }
+        if (from_start.is_some() || to_end.is_some()) && !(in_range(&entry.created_at) || in_range(&entry.surfaced_at)) {
+            return false;
+        }
+        true
+    };
+
+    let mut entries = Vec::with_capacity(limit + 1);
+    let mut seen = 0usize;
+
+    if let Some(fts) = query.q.as_deref().and_then(fts_query) {
+        let mut stmt = conn.prepare(&format!(
+            "WITH hits AS (
+                 SELECT COALESCE(h.parent_id, h.id) AS top, MIN(search.rank) AS rank
+                 FROM search JOIN entries h ON h.id = search.rowid
+                 WHERE search MATCH ?1 AND (h.deleted_at IS NULL OR (?5 AND h.parent_id IS NULL))
+                 GROUP BY top)
+             {SELECT} JOIN hits ON hits.top = e.id
+             WHERE (e.deleted_at IS NOT NULL) = ?5
+               AND e.parent_id IS NULL
+               AND (?2 IS NULL OR e.kind = ?2)
+               AND (?3 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                          WHERE el.entry_id = e.id AND l.name = ?3))
+               AND (?4 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?4)
+               {scope_sql}
+             ORDER BY hits.rank, e.id DESC"
+        ))?;
+        let rows = stmt.query_map(
+            params![fts, query.kind.map(Kind::as_str), query.label, query.author, deleted],
+            stored_from_row,
+        )?;
+        for row in rows {
+            let entry = row?.view(now, clock);
+            if !matches_post_filter(&entry) {
+                continue;
+            }
+            if seen < offset {
+                seen += 1;
+                continue;
+            }
+            entries.push(entry);
+            if entries.len() > limit {
+                break;
+            }
+        }
+    } else {
+        let mut stmt = conn.prepare(&format!(
+            "{SELECT}
+             WHERE (e.deleted_at IS NOT NULL) = ?4
+               AND e.parent_id IS NULL
+               AND (?1 IS NULL OR e.kind = ?1)
+               AND (?2 IS NULL OR EXISTS (SELECT 1 FROM entry_labels el JOIN labels l ON l.id = el.label_id
+                                          WHERE el.entry_id = e.id AND l.name = ?2))
+               AND (?3 IS NULL OR (CASE e.author_kind WHEN 'agent' THEN a.name ELSE e.author_kind END) = ?3)
+               {scope_sql}
+             ORDER BY e.id DESC"
+        ))?;
+        let rows = stmt.query_map(
+            params![query.kind.map(Kind::as_str), query.label, query.author, deleted],
+            stored_from_row,
+        )?;
+        for row in rows {
+            let entry = row?.view(now, clock);
+            if !matches_post_filter(&entry) {
+                continue;
+            }
+            if seen < offset {
+                seen += 1;
+                continue;
+            }
+            entries.push(entry);
+            if entries.len() > limit {
+                break;
+            }
+        }
+    }
+
+    let next_cursor = if entries.len() > limit {
+        entries.truncate(limit);
+        Some((offset + limit) as i64)
+    } else {
+        None
+    };
+    Ok(Page { entries, next_cursor })
 }
 
 #[derive(Debug, Serialize)]
@@ -1057,7 +1294,7 @@ pub struct Event {
     pub at: String,
 }
 
-const EVENT_SELECT: &str = "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, v.action, v.before, v.after, v.at
+const EVENT_SELECT: &str = "SELECT v.id, v.entry_id, v.actor_kind, v.agent_id, a.name, a.color, a.description, v.action, v.before, v.after, v.at
      FROM entry_events v LEFT JOIN agents a ON a.id = v.agent_id";
 
 fn event_from_row(row: &Row) -> rusqlite::Result<Event> {
@@ -1065,12 +1302,27 @@ fn event_from_row(row: &Row) -> rusqlite::Result<Event> {
     Ok(Event {
         id: row.get(0)?,
         entry_id: row.get(1)?,
-        actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?),
-        action: Action::parse(&row.get::<_, String>(6)?)?,
-        before: json(row.get(7)?),
-        after: json(row.get(8)?),
-        at: row.get(9)?,
+        actor: author_from(&row.get::<_, String>(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?),
+        action: Action::parse(&row.get::<_, String>(7)?)?,
+        before: json(row.get(8)?),
+        after: json(row.get(9)?),
+        at: row.get(10)?,
     })
+}
+
+/// Every entry (including margin notes and deleted), oldest first, for export.
+pub fn all_entries(conn: &Connection, now: &str) -> Result<Vec<Entry>, ApiError> {
+    let clock = settings::clock(conn)?;
+    let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY e.id"))?;
+    let rows = stmt.query_map([], stored_from_row)?.map(|r| r.map(|s| s.view(now, clock)));
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Every event across all entries, oldest first, for export.
+pub fn all_events(conn: &Connection) -> Result<Vec<Event>, ApiError> {
+    let mut stmt = conn.prepare(&format!("{EVENT_SELECT} ORDER BY v.id"))?;
+    let rows = stmt.query_map([], event_from_row)?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// An entry's history, oldest first.
@@ -1203,6 +1455,20 @@ pub fn merge_label(conn: &mut Connection, id: i64, into: i64) -> Result<Label, A
     Ok(merged)
 }
 
+/// Deletes a label if no entries reference it; otherwise returns 409 Conflict.
+pub fn delete_label(conn: &mut Connection, id: i64) -> Result<(), ApiError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    label(&tx, id)?;
+    let count: i64 =
+        tx.query_row("SELECT COUNT(*) FROM entry_labels WHERE label_id = ?1", params![id], |row| row.get(0))?;
+    if count > 0 {
+        return Err(ApiError::Conflict(format!("label is still used by {count} entries")));
+    }
+    tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
+    tx.commit()?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------
 // Home
 // ---------------------------------------------------------------------------------------
@@ -1290,8 +1556,9 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 // ---------------------------------------------------------------------------------------
 
 /// Settles ended snoozes, then atomically claims every entry whose current surfacing is due
-/// a push and hasn't had one. Claiming before HTTP delivery guarantees at-most-once pushes
-/// across concurrent wakeups and restarts. Returns how many snoozes ended and the pushes.
+/// a push and hasn't had one: urgent entries, and normal entries raised by an agent or the
+/// system. Claiming before HTTP delivery guarantees at-most-once pushes across concurrent
+/// wakeups and restarts; failed deliveries are queued per device by `schedule_push_retry`.
 ///
 /// Whether an entry asks, and when it surfaced, are worked out exactly as the API shows
 /// them, so a due morning surfaces a task here as it does on Home.
@@ -1321,46 +1588,148 @@ pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<
     let mut due = Vec::new();
     for (id, pushed) in candidates {
         let entry = load(&tx, id)?.view(now, clock);
-        // Urgent entries push whoever wrote them. A normal entry pushes only when an agent
-        // filed it: capturing my own task shouldn't ping my phone. A due date makes a task
-        // ask, but doesn't raise the level it pushes at.
+        // Urgent entries push whoever wrote them. A normal entry pushes when someone other than me
+        // raised it (an agent, or the system for a quiet agent), including an agent raising my own
+        // entry: capturing my own task shouldn't ping my phone. A due date makes a task ask on
+        // Home, but doesn't raise the level it pushes at.
         let level = entry.agent_attention.max(entry.owner_attention);
-        let by_agent = matches!(entry.author, Author::Agent { .. });
-        let pushes = level == Level::Urgent || (by_agent && level == Level::Normal);
+        let non_owner_normal = entry.agent_attention == Level::Normal
+            || (matches!(entry.author, Author::Agent { .. }) && entry.owner_attention == Level::Normal);
+        let pushes = level == Level::Urgent || non_owner_normal;
         if entry.asking && pushes && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str()) {
-            due.push((entry, level));
+            due.push((id, entry.surfaced_at));
         }
     }
-    due.sort_by(|a, b| a.0.surfaced_at.cmp(&b.0.surfaced_at).then(a.0.id.cmp(&b.0.id)));
+    due.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
 
     // Which devices get each push is decided at send time, so a surfacing is claimed once
     // whatever the devices are set to.
     let mut payloads = Vec::with_capacity(due.len());
-    for (entry, level) in due {
-        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![entry.id, entry.surfaced_at])?;
-        let (author_kind, agent_name) = match &entry.author {
-            Author::Owner => ("owner", None),
-            Author::Agent { name, .. } => ("agent", Some(name.as_str())),
-            Author::System => ("system", None),
-        };
-        payloads.push(PushPayload {
-            entry_id: entry.id,
-            level,
-            body: push_preview(author_kind, agent_name, &entry.body),
-            title: entry.title,
-            url: format!("/entries/{}", entry.id),
-        });
+    for (id, surfaced_at) in due {
+        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
+        // A new surfacing starts over: retries for the previous one are stale.
+        tx.execute("DELETE FROM push_retries WHERE entry_id = ?1", params![id])?;
+        if let Some(payload) = push_payload(&tx, id)? {
+            payloads.push(payload);
+        }
     }
 
     tx.commit()?;
     Ok((settled, payloads))
 }
 
-fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> String {
+/// The push for an entry as it stands now: urgent if anyone asks at urgent, else normal.
+fn push_payload(conn: &Connection, id: i64) -> Result<Option<PushPayload>, ApiError> {
+    Ok(conn
+        .query_row(
+            "SELECT e.title, e.body, e.author_kind, a.name,
+                    (e.attention = 'urgent' OR e.owner_attention = 'urgent')
+             FROM entries e LEFT JOIN agents a ON a.id = e.agent_id
+             WHERE e.id = ?1 AND e.deleted_at IS NULL",
+            params![id],
+            |row| {
+                let (title, body, author_kind, agent_name, urgent): (String, String, String, Option<String>, bool) =
+                    (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?);
+                Ok(PushPayload {
+                    entry_id: id,
+                    level: if urgent { Level::Urgent } else { Level::Normal },
+                    title,
+                    body: push_preview(&author_kind, agent_name.as_deref(), &body, urgent),
+                    url: format!("/entries/{id}"),
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// Delivery attempts per device before a transient failure is given up on.
+pub const MAX_PUSH_ATTEMPTS: i64 = 5;
+
+/// Minutes to wait after the given number of failed attempts.
+fn push_backoff_minutes(attempts: i64) -> i64 {
+    match attempts {
+        1 => 1,
+        2 => 5,
+        3 => 15,
+        _ => 60,
+    }
+}
+
+/// Queues a retry for one device after a transient failure, `attempts` being how many
+/// deliveries have now failed. Returns false once the attempt limit is reached.
+pub fn schedule_push_retry(
+    conn: &Connection,
+    entry_id: i64,
+    subscription_id: i64,
+    attempts: i64,
+    now: &str,
+) -> Result<bool, ApiError> {
+    if attempts >= MAX_PUSH_ATTEMPTS {
+        return Ok(false);
+    }
+    let retry_at = stamp(
+        DateTime::parse_from_rfc3339(now).map_err(|e| ApiError::Internal(e.into()))?.to_utc()
+            + chrono::Duration::minutes(push_backoff_minutes(attempts)),
+    );
+    conn.execute(
+        "INSERT INTO push_retries (entry_id, subscription_id, surfaced_at, attempts, retry_at)
+         SELECT id, ?2, pushed_surfaced_at, ?3, ?4 FROM entries WHERE id = ?1 AND pushed_surfaced_at IS NOT NULL
+         ON CONFLICT (entry_id, subscription_id) DO UPDATE SET
+             surfaced_at = excluded.surfaced_at, attempts = excluded.attempts, retry_at = excluded.retry_at",
+        params![entry_id, subscription_id, attempts, retry_at],
+    )?;
+    Ok(true)
+}
+
+/// A retry that is due: send `payload` to `subscription_id`, `attempts` having failed so far.
+pub struct PushRetry {
+    pub subscription_id: i64,
+    pub attempts: i64,
+    pub payload: PushPayload,
+}
+
+/// Takes the retries now due off the queue (so concurrent ticks don't both send them). Ones
+/// whose entry has since been done, dismissed, snoozed, deleted or re-surfaced are dropped.
+pub fn claim_push_retries(conn: &mut Connection, now: &str) -> Result<Vec<PushRetry>, ApiError> {
+    let tx = immediate(conn)?;
+    let rows: Vec<(i64, i64, String, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT entry_id, subscription_id, surfaced_at, attempts FROM push_retries
+             WHERE retry_at <= ?1 ORDER BY retry_at, entry_id, subscription_id",
+        )?;
+        let rows = stmt.query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    let mut retries = Vec::new();
+    for (entry_id, subscription_id, surfaced_at, attempts) in rows {
+        tx.execute(
+            "DELETE FROM push_retries WHERE entry_id = ?1 AND subscription_id = ?2",
+            params![entry_id, subscription_id],
+        )?;
+        let current: bool = tx.query_row(
+            "SELECT deleted_at IS NULL AND done_at IS NULL AND dismissed_at IS NULL AND snoozed_until IS NULL
+                    AND pushed_surfaced_at = ?2
+             FROM entries WHERE id = ?1",
+            params![entry_id, surfaced_at],
+            |r| r.get(0),
+        )?;
+        if !current {
+            continue;
+        }
+        if let Some(payload) = push_payload(&tx, entry_id)? {
+            retries.push(PushRetry { subscription_id, attempts, payload });
+        }
+    }
+    tx.commit()?;
+    Ok(retries)
+}
+
+fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str, urgent: bool) -> String {
     let who = match author_kind {
         "agent" => agent_name.unwrap_or("Agent"),
         "system" => "Sidenote",
-        _ => "Urgent",
+        _ if urgent => "Urgent",
+        _ => "Due",
     };
     let line = body
         .lines()
@@ -1386,9 +1755,10 @@ fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str) -> Stri
 /// Returns how many notes were filed and how many were cleared.
 pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usize), ApiError> {
     let tx = immediate(conn)?;
-    let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool)> = {
+    let rows: Vec<(i64, String, Option<i64>, Option<String>, String, Option<i64>, bool, bool)> = {
         let mut stmt = tx.prepare(
             "SELECT id, name, expected_interval_minutes, last_seen_at, created_at, quiet_entry_id,
+                    revoked_at IS NULL,
                     revoked_at IS NULL
                     AND expected_interval_minutes IS NOT NULL
                     AND strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(last_seen_at, created_at),
@@ -1399,13 +1769,13 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
              ORDER BY id",
         )?;
         let iter = stmt.query_map(params![now], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?))
         })?;
         iter.collect::<Result<_, _>>()?
     };
 
     let (mut filed, mut cleared) = (0, 0);
-    for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_quiet) in rows {
+    for (agent_id, name, interval_mins, last_seen_at, created_at, quiet_entry_id, is_active, is_quiet) in rows {
         if is_quiet && quiet_entry_id.is_none() {
             let since = last_seen_at.as_deref().unwrap_or(&created_at);
             let elapsed = format_elapsed(since, now);
@@ -1431,8 +1801,21 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
                 cleared += 1;
                 if let Ok(stored) = load(&tx, entry_id) {
                     if stored.state.deleted_at.is_none() && stored.state.attention != Level::None {
+                        let returned = is_active && interval_mins.is_some();
+                        let back_note = if returned {
+                            let tz = settings::timezone(&tx)?;
+                            DateTime::parse_from_rfc3339(now)
+                                .ok()
+                                .map(|dt| format!("\n\nBack at {}", dt.to_utc().with_timezone(&tz).format("%H:%M")))
+                        } else {
+                            None
+                        };
                         write(&tx, entry_id, Writer::System, now, false, None, |old| {
-                            Ok(State { attention: Level::None, ..old.clone() })
+                            let body = match &back_note {
+                                Some(note) => format!("{}{note}", old.body),
+                                None => old.body.clone(),
+                            };
+                            Ok(State { attention: Level::None, body, ..old.clone() })
                         })?;
                     }
                 }
@@ -1442,6 +1825,124 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
 
     tx.commit()?;
     Ok((filed, cleared))
+}
+
+/// Opt-in weekly look-back: when `weekly_digest_enabled` is true, on Sunday at or after
+/// `evening_hour` in the owner's timezone, files one `system` `report` entry summarizing
+/// the last 7 days if one hasn't already been filed for this ISO week.
+pub fn maybe_file_weekly_digest(conn: &mut Connection, now: &str) -> Result<bool, ApiError> {
+    let tx = immediate(conn)?;
+    if !settings::weekly_digest_enabled(&tx)? {
+        return Ok(false);
+    }
+    let tz = settings::timezone(&tx)?;
+    let hours = settings::day_hours(&tx)?;
+    let now_dt = DateTime::parse_from_rfc3339(now)
+        .map_err(|e| ApiError::Internal(e.into()))?
+        .to_utc();
+    let local = now_dt.with_timezone(&tz);
+    if local.weekday() != chrono::Weekday::Sun || local.hour() < hours.evening {
+        return Ok(false);
+    }
+    let week = local.format("%G-W%V").to_string();
+    if settings::last_weekly_digest_week(&tx)?.as_deref() == Some(week.as_str()) {
+        return Ok(false);
+    }
+
+    let since = stamp(now_dt - chrono::Duration::days(7));
+    let today_str = local.format("%Y-%m-%d").to_string();
+
+    // 1. Tasks completed in the last 7 days.
+    let completed_tasks: Vec<String> = {
+        let mut stmt = tx.prepare(
+            "SELECT title FROM entries
+             WHERE kind = 'task' AND parent_id IS NULL AND deleted_at IS NULL
+               AND done_at IS NOT NULL AND done_at >= ?1
+             ORDER BY done_at DESC, id DESC",
+        )?;
+        let rows = stmt.query_map(params![since], |r| r.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+
+    // 2. Entries filed per agent in the last 7 days.
+    let agent_counts: Vec<(String, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT a.name, COUNT(*) FROM entries e
+             JOIN agents a ON a.id = e.agent_id
+             WHERE e.author_kind = 'agent' AND e.parent_id IS NULL AND e.deleted_at IS NULL
+               AND e.created_at >= ?1
+             GROUP BY a.id, a.name
+             ORDER BY COUNT(*) DESC, a.name",
+        )?;
+        let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+
+    // 3. Stale Context items.
+    let stale_context: Vec<crate::context::Item> = crate::context::list(&tx, now, &today_str, false)?
+        .into_iter()
+        .filter(|i| i.stale && !i.lapsed)
+        .collect();
+
+    // 4. Unreviewed Observations.
+    let unreviewed_obs: Vec<crate::observations::Observation> = crate::observations::list(
+        &tx,
+        now,
+        &crate::observations::Filter { verdict: Some(None), agent: None },
+    )?
+    .into_iter()
+    .filter(|o| !o.faded)
+    .collect();
+
+    let mut body = String::new();
+    body.push_str(&format!("## Tasks completed ({})\n\n", completed_tasks.len()));
+    if completed_tasks.is_empty() {
+        body.push_str("None in the last 7 days.\n");
+    } else {
+        for title in &completed_tasks {
+            body.push_str(&format!("- {title}\n"));
+        }
+    }
+
+    body.push_str("\n## Entries filed by agents\n\n");
+    if agent_counts.is_empty() {
+        body.push_str("No agent entries in the last 7 days.\n");
+    } else {
+        for (name, count) in &agent_counts {
+            body.push_str(&format!("- **{name}**: {count}\n"));
+        }
+    }
+
+    body.push_str(&format!("\n## Stale Context items ({})\n\n", stale_context.len()));
+    if stale_context.is_empty() {
+        body.push_str("Everything in Context is fresh.\n");
+    } else {
+        for item in &stale_context {
+            body.push_str(&format!("- [{}] {}\n", item.section.as_str(), item.title));
+        }
+    }
+
+    body.push_str(&format!("\n## Unreviewed Observations ({})\n\n", unreviewed_obs.len()));
+    if unreviewed_obs.is_empty() {
+        body.push_str("No unreviewed observations.\n");
+    } else {
+        for obs in &unreviewed_obs {
+            body.push_str(&format!("- **{}** ({})\n", obs.title, obs.agent.name));
+        }
+    }
+
+    let content = Content {
+        kind: Kind::Report,
+        title: format!("Week in Sidenote · {today_str}"),
+        body,
+        labels: vec![],
+        due_on: None,
+        attention: Level::Normal,
+    };
+    insert(&tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)?;
+    settings::set_last_weekly_digest_week(&tx, &week)?;
+    tx.commit()?;
+    Ok(true)
 }
 
 fn format_elapsed(since: &str, now: &str) -> String {

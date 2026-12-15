@@ -26,11 +26,21 @@ const VALID_AUTH: &str = "_ordMnz7uTCmrpBTeUV4Bw";
 struct FakePush {
     sent: Mutex<Vec<(String, PushPayload)>>,
     gone: Mutex<Vec<String>>,
+    /// Endpoints whose pushes fail transiently until cleared.
+    flaky: Mutex<Vec<String>>,
 }
 
 impl FakePush {
     fn take(&self) -> Vec<(String, PushPayload)> {
         std::mem::take(&mut *self.sent.lock().unwrap())
+    }
+
+    fn set_flaky(&self, endpoint: &str, flaky: bool) {
+        let mut list = self.flaky.lock().unwrap();
+        list.retain(|e| e != endpoint);
+        if flaky {
+            list.push(endpoint.to_string());
+        }
     }
 
     fn mark_gone(&self, endpoint: &str) {
@@ -49,6 +59,9 @@ impl PushSender for FakePush {
             if self.gone.lock().unwrap().iter().any(|e| e == &sub.endpoint) {
                 return Delivery::Gone;
             }
+            if self.flaky.lock().unwrap().iter().any(|e| e == &sub.endpoint) {
+                return Delivery::Failed("503".into());
+            }
             self.sent.lock().unwrap().push((sub.endpoint.clone(), payload.clone()));
             Delivery::Ok
         })
@@ -62,17 +75,29 @@ struct Harness {
     clock: Clock,
     push: Arc<FakePush>,
     owner: String,
+    _files_dir: tempfile::TempDir,
 }
 
 impl Harness {
     fn new() -> Harness {
+        Self::with_trust(false)
+    }
+
+    /// Served behind the tunnel, which sets the forwarded headers.
+    fn behind_tunnel() -> Harness {
+        Self::with_trust(true)
+    }
+
+    fn with_trust(trust_forwarded: bool) -> Harness {
         let db = Db::open_in_memory().unwrap();
         let owner = admin::init(&db).unwrap();
         let push = Arc::new(FakePush::default());
-        let state = AppState::with_push(db.clone(), false, push.clone());
+        let files_dir = tempfile::tempdir().unwrap();
+        let state = AppState::with_push(db.clone(), trust_forwarded, push.clone())
+            .with_files_dir(files_dir.path().to_path_buf());
         let clock = state.clock.clone();
         clock.set(at(T0));
-        Harness { app: app(state.clone()), state, db, clock, push, owner }
+        Harness { app: app(state.clone()), state, db, clock, push, owner, _files_dir: files_dir }
     }
 
     async fn tick(&self) -> TickReport {
@@ -771,7 +796,7 @@ async fn an_agent_token_is_shown_once_and_rotating_replaces_it() {
 
 #[tokio::test]
 async fn creating_or_rotating_an_agent_returns_its_setup_instructions() {
-    let h = Harness::new();
+    let h = Harness::behind_tunnel();
     // As the tunnel forwards it: the public host and scheme.
     let send = |method: Method, path: &str, body: Option<Value>| {
         let req = Request::builder()
@@ -1508,6 +1533,119 @@ async fn each_device_takes_only_the_pushes_its_level_lets_through() {
     assert!(h.push.take().is_empty());
 }
 
+async fn subscribe_all(h: &Harness, endpoint: &str) -> i64 {
+    let sub = h.subscribe_push(endpoint).await;
+    h.ok(Method::PATCH, &format!("/push/subscriptions/{sub}"), &h.owner, Some(json!({ "level": "all" }))).await;
+    sub
+}
+
+#[tokio::test]
+async fn capturing_something_asking_wakes_the_scheduler() {
+    let h = Harness::new();
+    let woken = || async { tokio::time::timeout(std::time::Duration::from_millis(100), h.state.scheduler_wake.notified()).await.is_ok() };
+    h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "ping Lena" }))).await;
+    assert!(!woken().await, "a capture that doesn't ask leaves the scheduler alone");
+    h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "! [] call Lena" }))).await;
+    assert!(woken().await, "an urgent capture wakes the scheduler");
+}
+
+#[tokio::test]
+async fn an_urgent_due_task_reaches_urgent_devices() {
+    let h = Harness::new();
+    h.subscribe_push("https://push.example/urgent").await;
+    h.post(&h.owner, json!({ "kind": "task", "title": "Pay rent", "due_on": "2026-12-04", "attention": "urgent" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 1, "asking urgent from the start pushes now");
+    h.push.take();
+    h.clock.set(at("2026-12-04T08:00:00Z"));
+    assert_eq!(h.tick().await.pushes_sent, 1, "the due morning surfaces it again, as a reminder");
+    assert_eq!(h.tick().await.pushes_sent, 0);
+}
+
+#[tokio::test]
+async fn quiet_agent_notes_and_agent_edits_to_my_entries_push_to_all_devices() {
+    let h = Harness::new();
+    let agent = h.ok(Method::POST, "/agents", &h.owner, Some(json!({ "name": "prod-monitor", "expected_interval_minutes": 60 }))).await;
+    let token = agent["token"].as_str().unwrap().to_string();
+    subscribe_all(&h, "https://push.example/all").await;
+    h.subscribe_push("https://push.example/urgent").await;
+
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+    assert_eq!(h.tick().await.pushes_sent, 1, "the quiet note is a system entry at normal");
+    let sent = h.push.take();
+    assert_eq!(sent[0].0, "https://push.example/all");
+    assert!(sent[0].1.body.starts_with("Sidenote"));
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // My own entry, then an agent raises it to normal.
+    let (_, mine) = h.post(&h.owner, json!({ "kind": "note", "title": "Mine", "attention": "normal" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 0, "my own normal entry doesn't ping me");
+    h.ok(Method::GET, "/me", &token, None).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&mine)), &token, Some(json!({ "attention": "normal", "reraise": true }))).await;
+    h.tick().await;
+    let sent = h.push.take();
+    assert!(sent.iter().any(|(e, p)| e == "https://push.example/all" && p.entry_id == id(&mine)), "{sent:?}");
+}
+
+#[tokio::test]
+async fn transient_push_failures_retry_with_backoff_and_never_double_push() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/good").await;
+    h.subscribe_push("https://push.example/flaky").await;
+    h.push.set_flaky("https://push.example/flaky", true);
+
+    h.post(&monitor, report("inc-1", "DB down", "urgent")).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    assert_eq!(h.push.take().len(), 1, "the good device got it");
+    assert_eq!(h.tick().await.pushes_sent, 0, "retries wait for their backoff");
+
+    h.advance(1);
+    assert_eq!(h.tick().await.pushes_sent, 0, "still failing");
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(4);
+    assert_eq!(h.tick().await.pushes_sent, 0, "second backoff is five minutes");
+    h.advance(1);
+    assert_eq!(h.tick().await.pushes_sent, 1, "the flaky device gets it once it recovers");
+    let sent = h.push.take();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "https://push.example/flaky", "the device that already had it isn't pushed again");
+    h.advance(120);
+    assert_eq!(h.tick().await.pushes_sent, 0, "nothing more is queued");
+}
+
+#[tokio::test]
+async fn push_retries_stop_at_the_attempt_limit_and_when_the_entry_is_dealt_with() {
+    let h = Harness::new();
+    let monitor = h.agent("prod-monitor").await;
+    h.subscribe_push("https://push.example/flaky").await;
+    h.push.set_flaky("https://push.example/flaky", true);
+    h.post(&monitor, report("inc-1", "DB down", "urgent")).await;
+    for _ in 0..8 {
+        h.tick().await;
+        h.advance(61);
+    }
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(61);
+    assert_eq!(h.tick().await.pushes_sent, 0, "gave up after the attempt limit");
+
+    // A retry for an entry I dismissed meanwhile is dropped.
+    h.push.set_flaky("https://push.example/flaky", true);
+    let (_, second) = h.post(&monitor, report("inc-2", "Disk full", "urgent")).await;
+    h.tick().await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&second)), &h.owner, None).await;
+    h.push.set_flaky("https://push.example/flaky", false);
+    h.advance(2);
+    assert_eq!(h.tick().await.pushes_sent, 0);
+
+    // A dead subscription is pruned rather than retried.
+    h.push.mark_gone("https://push.example/flaky");
+    h.post(&monitor, report("inc-3", "Again", "urgent")).await;
+    h.tick().await;
+    let list = h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await;
+    assert!(list["subscriptions"].as_array().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn push_subscription_level_defaults_to_urgent_and_only_takes_the_three_levels() {
     let h = Harness::new();
@@ -1864,7 +2002,7 @@ async fn writes_are_published_to_open_tabs_and_reads_are_not() {
     let (_, e) = h.post(&token, report("deploy", "Checkout down", "urgent")).await;
     h.ok(Method::GET, "/home", &h.owner, None).await;
     h.get(id(&e)).await;
-    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries], entry: None, origin: None }], "only the post");
+    assert_eq!(drain(&mut rx), [Change { topics: vec![Topic::Entries, Topic::Labels], entry: None, origin: None }], "only the post");
 
     // The tab that acts says who it is, so it can skip its own echo.
     let req = Request::builder()
@@ -1936,11 +2074,655 @@ async fn the_owner_gets_an_event_stream_that_starts_ready_and_carries_changes() 
     };
     assert_eq!(next(&mut body).await, "event: ready\ndata: {}\n\n");
     h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Live" })).await;
-    assert_eq!(next(&mut body).await, "event: change\ndata: {\"topics\":[\"entries\"]}\n\n");
+    assert_eq!(next(&mut body).await, "event: change\ndata: {\"topics\":[\"entries\",\"labels\"]}\n\n");
 
     h.state.live.close();
     let end = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap();
     assert!(end.is_none(), "closing ends the stream");
+}
+
+#[tokio::test]
+async fn an_agents_capture_is_born_read_unless_it_asks_for_attention() {
+    let h = Harness::new();
+    let token = h.agent("chat").await;
+    let call = |text: &str| h.call(Method::POST, "/capture", Some(&token), Some(json!({ "text": text })));
+    let (status, quiet) = call("[] call Lena fri").await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(quiet["read_at"].is_string(), "dictation starts read");
+    assert_eq!(quiet["author"]["name"], "chat");
+    let (_, loud) = call("! [] call Lena now").await;
+    assert!(loud["read_at"].is_null(), "! asks for attention, so it arrives unread");
+    let (_, written) = h.post(&token, json!({ "kind": "note", "title": "On my own" })).await;
+    assert!(written["read_at"].is_null(), "entries an agent files itself stay unread");
+}
+
+#[tokio::test]
+async fn context_markdown_marks_each_item_with_its_id() {
+    let h = Harness::new();
+    let item = h.context_item(json!({ "section": "goal", "title": "Ship Projections" })).await;
+    let text = h.text("/context.md", &h.owner.clone()).await;
+    assert!(text.contains(&format!("- [#{}] **Ship Projections**", item["id"])), "{text}");
+}
+
+#[tokio::test]
+async fn capture_only_device_keys_can_only_capture_and_read_me() {
+    let h = Harness::new();
+    let (status, created) = h.call(Method::POST, "/device-keys", Some(&h.owner), Some(json!({ "name": "iPhone Shortcut" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let token = created["token"].as_str().unwrap().to_string();
+    assert!(token.starts_with("sn_cap_"), "{token}");
+    let key_id = created["key"]["id"].as_i64().unwrap();
+    assert_eq!(created["key"]["name"], "iPhone Shortcut");
+    assert_eq!(created["key"]["scope"], "capture");
+    assert!(created["key"]["last_used_at"].is_null());
+
+    // GET /me works and updates last_used_at.
+    let (status, me) = h.call(Method::GET, "/me", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me, json!({ "kind": "device_key", "id": key_id, "name": "iPhone Shortcut", "scope": "capture" }));
+
+    let listed = h.ok(Method::GET, "/device-keys", &h.owner, None).await;
+    assert_eq!(listed["device_keys"].as_array().unwrap().len(), 1);
+    assert!(listed["device_keys"][0]["last_used_at"].is_string());
+
+    // POST /capture works and authors the entry as Owner.
+    let (status, entry) = h.call(Method::POST, "/capture", Some(&token), Some(json!({ "text": "[] buy milk #home" }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(entry["author"]["kind"], "owner");
+    assert_eq!(entry["kind"], "task");
+    assert_eq!(entry["title"], "buy milk");
+    assert_eq!(entry["labels"], json!(["home"]));
+
+    // Every other route is forbidden (403).
+    for (method, path, body) in [
+        (Method::GET, "/entries", None),
+        (Method::POST, "/entries", Some(json!({ "kind": "note", "title": "Nope" }))),
+        (Method::GET, "/home", None),
+        (Method::GET, "/context", None),
+        (Method::GET, "/context.md", None),
+        (Method::GET, "/labels", None),
+        (Method::GET, "/observations", None),
+        (Method::GET, "/export", None),
+        (Method::PATCH, "/me", Some(json!({ "description": "nope" }))),
+        (Method::GET, "/device-keys", None),
+    ] {
+        let (st, _) = h.call(method.clone(), path, Some(&token), body).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+
+    // Revoking immediately invalidates the token (401) and hides it from GET /device-keys.
+    let (status, _) = h.call(Method::DELETE, &format!("/device-keys/{key_id}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let listed = h.ok(Method::GET, "/device-keys", &h.owner, None).await;
+    assert_eq!(listed["device_keys"].as_array().unwrap().len(), 0);
+    let (status, _) = h.call(Method::GET, "/me", Some(&token), None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn read_only_agent_scope_blocks_writes_and_allows_reads() {
+    let h = Harness::new();
+    let (status, created) = h
+        .call(
+            Method::POST,
+            "/agents",
+            Some(&h.owner),
+            Some(json!({ "name": "reader", "scope": "read", "description": "  Summarizes context  " })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["agent"]["scope"], "read");
+    assert_eq!(created["agent"]["description"], "Summarizes context");
+    let reader = created["token"].as_str().unwrap().to_string();
+    let reader_id = created["agent"]["id"].as_i64().unwrap();
+
+    // Seed an entry and an observation from a write agent so reader has targets to try mutating.
+    let writer = h.agent("writer").await;
+    let (_, entry) = h.post(&writer, json!({ "kind": "note", "title": "Seed" })).await;
+    let entry_id = id(&entry);
+    let (st, obs) = h
+        .call(Method::POST, "/observations", Some(&writer), Some(json!({ "key": "k1", "section": "goal", "title": "Obs" })))
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let obs_id = id(&obs);
+
+    // Reads succeed.
+    let (st, me) = h.call(Method::GET, "/me", Some(&reader), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(me["scope"], "read");
+    assert_eq!(me["description"], "Summarizes context");
+    assert_eq!(h.call(Method::GET, "/entries", Some(&reader), None).await.0, StatusCode::OK);
+    assert_eq!(h.call(Method::GET, "/context", Some(&reader), None).await.0, StatusCode::OK);
+    assert_eq!(h.call(Method::GET, "/observations", Some(&reader), None).await.0, StatusCode::OK);
+
+    // All write routes return 403.
+    assert_eq!(
+        h.call(Method::POST, "/entries", Some(&reader), Some(json!({ "kind": "note", "title": "No" }))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.call(Method::PATCH, &format!("/entries/{entry_id}"), Some(&reader), Some(json!({ "title": "No" }))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.call(Method::POST, "/capture", Some(&reader), Some(json!({ "text": "No" }))).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.call(Method::POST, "/observations", Some(&reader), Some(json!({ "key": "k2", "section": "goal", "title": "No" })))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.call(Method::DELETE, &format!("/observations/{obs_id}"), Some(&reader), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        h.call(Method::PATCH, "/me", Some(&reader), Some(json!({ "description": "No" }))).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Upgrading scope to write via PATCH /agents/{id} lets it write.
+    let patched = h.ok(Method::PATCH, &format!("/agents/{reader_id}"), &h.owner, Some(json!({ "scope": "write" }))).await;
+    assert_eq!(patched["scope"], "write");
+    assert_eq!(
+        h.call(Method::POST, "/entries", Some(&reader), Some(json!({ "kind": "note", "title": "Now works" }))).await.0,
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn agent_description_flows_to_author_and_patch_me() {
+    let h = Harness::new();
+    let (st, created) = h
+        .call(Method::POST, "/agents", Some(&h.owner), Some(json!({ "name": "brief", "description": "Morning digest" })))
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let token = created["token"].as_str().unwrap().to_string();
+
+    // Too long description is rejected.
+    let (st, _) = h.call(Method::PATCH, "/me", Some(&token), Some(json!({ "description": "a".repeat(201) }))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Owner cannot PATCH /me.
+    let (st, _) = h.call(Method::PATCH, "/me", Some(&h.owner), Some(json!({ "description": "owner" }))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Write agent updates its own description via PATCH /me.
+    let (st, updated) = h.call(Method::PATCH, "/me", Some(&token), Some(json!({ "description": "  Daily brief bot  " }))).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(updated["description"], "Daily brief bot");
+
+    // Author::Agent JSON on entries carries the description.
+    let (_, entry) = h.post(&token, json!({ "kind": "report", "title": "Today" })).await;
+    assert_eq!(entry["author"]["description"], "Daily brief bot");
+}
+
+#[tokio::test]
+async fn export_returns_full_space_without_secrets() {
+    let h = Harness::new();
+    let token = h.agent("bot").await;
+    // Agents cannot export.
+    assert_eq!(h.call(Method::GET, "/export", Some(&token), None).await.0, StatusCode::FORBIDDEN);
+
+    let (_, e1) = h.post(&token, json!({ "kind": "note", "title": "Live note", "labels": ["ops"] })).await;
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&e1)), &h.owner, Some(json!({ "body": "Margin thought" }))).await;
+    let (_, e2) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Deleted note" })).await;
+    h.call(Method::DELETE, &format!("/entries/{}", id(&e2)), Some(&h.owner), None).await;
+    let item = h.context_item(json!({ "section": "goal", "title": "Ship export" })).await;
+    h.ok(Method::PATCH, &format!("/context/items/{}", id(&item)), &h.owner, Some(json!({ "archived": true }))).await;
+    h.call(Method::POST, "/observations", Some(&token), Some(json!({ "key": "k1", "section": "goal", "title": "Noticed" }))).await;
+
+    let exported = h.ok(Method::GET, "/export", &h.owner, None).await;
+    assert!(exported["exported_at"].is_string());
+    assert_eq!(exported["settings"]["timezone"], "UTC");
+    assert_eq!(exported["settings"]["weekly_digest_enabled"], false);
+    assert_eq!(exported["agents"].as_array().unwrap().len(), 1);
+    assert!(exported["agents"][0].get("token_hash").is_none());
+    assert_eq!(exported["labels"].as_array().unwrap().len(), 1);
+    // Live entry + margin note + deleted entry = 3.
+    assert_eq!(exported["entries"].as_array().unwrap().len(), 3);
+    assert!(!exported["entry_events"].as_array().unwrap().is_empty());
+    assert_eq!(exported["context_items"].as_array().unwrap().len(), 1);
+    assert!(exported["context_revisions"].as_array().unwrap().len() >= 2);
+    assert_eq!(exported["observations"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn delete_label_rejects_in_use_and_deletes_unused() {
+    let h = Harness::new();
+    let (_, e) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Tagged", "labels": ["alpha"] })).await;
+    let labels = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    let label_id = labels["labels"][0]["id"].as_i64().unwrap();
+
+    // In use -> 409 Conflict.
+    let (st, _) = h.call(Method::DELETE, &format!("/labels/{label_id}"), Some(&h.owner), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // Remove the label from the entry -> now 0 entries reference it -> 204 No Content.
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&e)), &h.owner, Some(json!({ "labels": [] }))).await;
+    let (st, _) = h.call(Method::DELETE, &format!("/labels/{label_id}"), Some(&h.owner), None).await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let labels = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    assert_eq!(labels["labels"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn context_updated_at_reflects_observations_and_verdicts() {
+    let h = Harness::new();
+    let token = h.agent("observer").await;
+    h.context_item(json!({ "section": "goal", "title": "Base" })).await;
+    let ctx1 = h.ok(Method::GET, "/context", &h.owner, None).await;
+    let t1 = ctx1["updated_at"].as_str().unwrap().to_string();
+
+    h.advance(10);
+    let (st, obs) = h
+        .call(Method::POST, "/observations", Some(&token), Some(json!({ "key": "obs-1", "section": "goal", "title": "New obs" })))
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ctx2 = h.ok(Method::GET, "/context", &h.owner, None).await;
+    let t2 = ctx2["updated_at"].as_str().unwrap().to_string();
+    assert!(t2 > t1, "posting observation should advance context updated_at");
+
+    h.advance(10);
+    let adopted = h
+        .ok(Method::POST, &format!("/observations/{}/verdict", id(&obs)), &h.owner, Some(json!({ "verdict": "adopted" })))
+        .await;
+    assert!(adopted["adopted_item_id"].is_i64());
+    let ctx3 = h.ok(Method::GET, "/context", &h.owner, None).await;
+    let t3 = ctx3["updated_at"].as_str().unwrap().to_string();
+    assert!(t3 > t2, "verdict should advance context updated_at");
+}
+
+#[tokio::test]
+async fn quiet_agent_recovery_appends_back_at_in_owner_timezone() {
+    let h = Harness::new();
+    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "timezone": "Europe/Madrid" }))).await;
+    let (st, created) = h
+        .call(Method::POST, "/agents", Some(&h.owner), Some(json!({ "name": "cron", "expected_interval_minutes": 60 })))
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let token = created["token"].as_str().unwrap().to_string();
+
+    // Miss interval -> quiet note filed.
+    h.advance(61);
+    assert_eq!(h.tick().await.quiet_filed, 1);
+
+    // Agent checks in at 10:15 UTC -> 11:15 in Europe/Madrid (December is CET = UTC+1).
+    h.clock.set(at("2026-12-03T10:15:00Z"));
+    h.ok(Method::GET, "/me", &token, None).await;
+    assert_eq!(h.tick().await.quiet_cleared, 1);
+
+    let list = h.ok(Method::GET, "/entries?author=system", &h.owner, None).await;
+    let entry = &list["entries"][0];
+    assert_eq!(entry["attention"], "none");
+    assert!(entry["body"].as_str().unwrap().ends_with("\n\nBack at 11:15"), "body: {}", entry["body"]);
+}
+
+#[tokio::test]
+async fn weekly_digest_is_opt_in_and_idempotent() {
+    let h = Harness::new();
+    // 2026-12-06 is a Sunday.
+    h.clock.set(at("2026-12-06T17:59:00Z"));
+
+    // Disabled by default: nothing filed even at Sunday 19:00.
+    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
+    assert_eq!(me["weekly_digest_enabled"], false);
+    h.clock.set(at("2026-12-06T19:00:00Z"));
+    assert!(!h.tick().await.weekly_digest_filed);
+
+    // Enable weekly digest.
+    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "weekly_digest_enabled": true }))).await;
+    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
+    assert_eq!(me["weekly_digest_enabled"], true);
+
+    // Seed activity: completed task, agent entry, stale context item, unreviewed observation.
+    let bot = h.agent("reporter").await;
+    h.clock.set(at("2026-11-20T09:00:00Z"));
+    h.context_item(json!({ "section": "now", "title": "Old focus" })).await;
+    h.clock.set(at("2026-12-05T10:00:00Z"));
+    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Finish quarterly plan" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &h.owner, Some(json!({ "done": true }))).await;
+    h.post(&bot, json!({ "kind": "report", "title": "Weekly metrics" })).await;
+    h.call(Method::POST, "/observations", Some(&bot), Some(json!({ "key": "obs-w", "section": "radar", "title": "Latency creeping up" }))).await;
+
+    // Before evening_hour (18:00) on Sunday -> does not fire.
+    h.clock.set(at("2026-12-06T17:30:00Z"));
+    assert!(!h.tick().await.weekly_digest_filed);
+
+    // At 18:00 on Sunday -> fires once.
+    h.clock.set(at("2026-12-06T18:00:00Z"));
+    assert!(h.tick().await.weekly_digest_filed);
+
+    // Subsequent tick in the same week -> idempotent, does not duplicate.
+    h.advance(60);
+    assert!(!h.tick().await.weekly_digest_filed);
+
+    let reports = h.ok(Method::GET, "/entries?author=system&kind=report", &h.owner, None).await;
+    let list = reports["entries"].as_array().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["title"], "Week in Sidenote · 2026-12-06");
+    assert_eq!(list[0]["attention"], "normal");
+    let body = list[0]["body"].as_str().unwrap();
+    assert!(body.contains("Finish quarterly plan"), "{body}");
+    assert!(body.contains("reporter"), "{body}");
+    assert!(body.contains("Old focus"), "{body}");
+    assert!(body.contains("Latency creeping up"), "{body}");
+}
+
+#[tokio::test]
+async fn scheduler_runs_daily_backup_and_prunes_to_seven() {
+    let tmp = std::env::temp_dir().join(format!("sidenote-backup-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let db = Db::open(&tmp.join("sidenote.db")).unwrap();
+    let owner = admin::init(&db).unwrap();
+    let state = AppState::new(db.clone(), false).with_data_dir(tmp.clone());
+    state.clock.set(at("2026-12-01T00:00:00Z"));
+    let router = app(state.clone());
+
+    // First tick runs backup and sets last_backup_at.
+    assert!(scheduler::tick(&state).await.unwrap().backup_ran);
+    // Immediate second tick skips (< 24h).
+    assert!(!scheduler::tick(&state).await.unwrap().backup_ran);
+
+    // Run 8 more days of backups (total 9) -> pruned to 7.
+    for day in 2..=9 {
+        state.clock.set(at(&format!("2026-12-0{day}T00:00:00Z")));
+        assert!(scheduler::tick(&state).await.unwrap().backup_ran);
+    }
+
+    let backups: Vec<_> = std::fs::read_dir(tmp.join("backups"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .collect();
+    assert_eq!(backups.len(), 7);
+
+    // GET /me exposes last_backup_at.
+    let req = Request::builder()
+        .uri("/api/v1/me")
+        .header("authorization", format!("Bearer {owner}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = router.oneshot(req).await.unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let me: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(me["last_backup_at"], "2026-12-09T00:00:00.000Z");
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn attachments_upload_fetch_magic_bytes_and_markdown_rendering() {
+    let h = Harness::new();
+    let agent = h.agent("reporter").await;
+
+    // Minimal valid PNG header + bytes and JPEG header + bytes.
+    let png_bytes: Vec<u8> = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake".to_vec();
+    let jpg_bytes: Vec<u8> = b"\xff\xd8\xff\xe0\x00\x10JFIFfake".to_vec();
+
+    // Reject non-image content type.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "text/plain")
+        .body(Body::from("hello"))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Reject spoofed content type (text bytes claiming image/png).
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .body(Body::from("<svg onload=alert(1)>"))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Reject mismatched magic bytes (JPEG bytes claiming image/png).
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .body(Body::from(jpg_bytes.clone()))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::BAD_REQUEST);
+
+    // Upload valid PNG as owner.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {}", h.owner))
+        .header("content-type", "image/png")
+        .header("x-filename", "chart.png")
+        .body(Body::from(png_bytes.clone()))
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::CREATED);
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let uploaded: Value = serde_json::from_slice(&body).unwrap();
+    let att_id = uploaded["id"].as_str().unwrap();
+    assert!(att_id.starts_with("att_") && att_id.len() == 36, "{uploaded}");
+    assert_eq!(uploaded["filename"], "chart.png");
+    assert_eq!(uploaded["mime_type"], "image/png");
+    assert_eq!(uploaded["size_bytes"], png_bytes.len() as i64);
+    assert_eq!(uploaded["url"], format!("/api/v1/attachments/{att_id}"));
+    assert_eq!(uploaded["markdown"], format!("![chart.png](/api/v1/attachments/{att_id})"));
+
+    // Upload valid JPEG as agent.
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/attachments")
+        .header("authorization", format!("Bearer {agent}"))
+        .header("content-type", "image/jpeg")
+        .body(Body::from(jpg_bytes))
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::CREATED);
+
+    // Fetch unauthenticated capability URL and check security + cache headers.
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri(uploaded["url"].as_str().unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "image/png");
+    assert_eq!(res.headers()["content-disposition"], "inline");
+    assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(res.headers()["cache-control"], "private, max-age=31536000, immutable");
+    assert_eq!(res.into_body().collect().await.unwrap().to_bytes().as_ref(), png_bytes.as_slice());
+
+    // Missing attachment returns 404.
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/attachments/att_00000000000000000000000000000000")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(h.app.clone().oneshot(req).await.unwrap().status(), StatusCode::NOT_FOUND);
+
+    // Markdown renders local attachment as <img> and remote image as link.
+    let md = format!("{}\n\n![remote](https://tracker.test/pixel.png)", uploaded["markdown"].as_str().unwrap());
+    let (_, entry) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "With image", "body": md })).await;
+    let detail = h.get(id(&entry)).await;
+    let html = detail["body_html"].as_str().unwrap();
+    assert!(html.contains(&format!("<img src=\"/api/v1/attachments/{att_id}\"")), "{html}");
+    assert!(html.contains("loading=\"lazy\""), "{html}");
+    assert!(html.contains("Image from tracker.test"), "{html}");
+    assert!(!html.contains("src=\"https://tracker.test/pixel.png\""), "{html}");
+}
+
+#[tokio::test]
+async fn search_v2_scopes_date_range_and_cursor_pagination() {
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+
+    // Day 1 (2026-12-03): an older asking entry, an open task, and a done task.
+    let (_, asking_old) = h.post(&agent, json!({ "kind": "report", "title": "Alpha asking", "attention": "normal" })).await;
+    let (_, open_task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Alpha open task" })).await;
+    let (_, done_task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Alpha done task" })).await;
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&done_task)), &h.owner, Some(json!({ "done": true }))).await;
+
+    // Day 2 (2026-12-04): an unread agent note and a deleted note.
+    h.advance(24 * 60);
+    let (_, unread_note) = h.post(&agent, json!({ "kind": "note", "title": "Alpha unread" })).await;
+    let (_, deleted_note) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Alpha deleted" })).await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&deleted_note)), &h.owner, None).await;
+
+    // Day 3 (2026-12-05): several newer plain owner notes (already read, not asking, not tasks).
+    h.advance(24 * 60);
+    for i in 0..4 {
+        h.post(&h.owner.clone(), json!({ "kind": "note", "title": format!("Alpha filler {i}") })).await;
+    }
+
+    // scope=asking filters BEFORE limit, so the older asking entry is still found with limit=1.
+    let res = h.ok(Method::GET, "/search?scope=asking&limit=1", &h.owner, None).await;
+    let entries = res["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["id"], asking_old["id"]);
+    assert!(res["next_cursor"].is_null());
+
+    // scope=open returns only open tasks.
+    let res = h.ok(Method::GET, "/search?scope=open&limit=1", &h.owner, None).await;
+    let entries = res["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["id"], open_task["id"]);
+    assert!(res["next_cursor"].is_null());
+
+    // scope=unread returns unread agent entries (unread_note + asking_old).
+    let res = h.ok(Method::GET, "/search?scope=unread", &h.owner, None).await;
+    let ids: Vec<i64> = res["entries"].as_array().unwrap().iter().map(id).collect();
+    assert_eq!(ids, vec![id(&unread_note), id(&asking_old)]);
+
+    // scope=deleted is owner-only.
+    let res = h.ok(Method::GET, "/search?scope=deleted", &h.owner, None).await;
+    assert_eq!(res["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(res["entries"][0]["id"], deleted_note["id"]);
+    let (status, _) = h.call(Method::GET, "/search?scope=deleted", Some(&agent), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = h.call(Method::GET, "/search?deleted=true", Some(&agent), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Date range filtering (from / to inclusive in owner timezone).
+    let res = h.ok(Method::GET, "/search?from=2026-12-04&to=2026-12-04", &h.owner, None).await;
+    let ids: Vec<i64> = res["entries"].as_array().unwrap().iter().map(id).collect();
+    assert_eq!(ids, vec![id(&unread_note)]);
+
+    // Cursor pagination with FTS query `q=Alpha`.
+    let page1 = h.ok(Method::GET, "/search?q=Alpha&limit=3", &h.owner, None).await;
+    assert_eq!(page1["entries"].as_array().unwrap().len(), 3);
+    let c1 = page1["next_cursor"].as_i64().unwrap();
+    let page2 = h.ok(Method::GET, &format!("/search?q=Alpha&limit=3&cursor={c1}"), &h.owner, None).await;
+    assert_eq!(page2["entries"].as_array().unwrap().len(), 3);
+    let c2 = page2["next_cursor"].as_i64().unwrap();
+    let page3 = h.ok(Method::GET, &format!("/search?q=Alpha&limit=3&cursor={c2}"), &h.owner, None).await;
+    assert_eq!(page3["entries"].as_array().unwrap().len(), 2);
+    assert!(page3["next_cursor"].is_null());
+
+    // All 8 live entries returned across the 3 pages without duplicates.
+    let mut all_ids: Vec<i64> = [&page1, &page2, &page3]
+        .into_iter()
+        .flat_map(|p| p["entries"].as_array().unwrap().iter().map(id))
+        .collect();
+    all_ids.sort();
+    all_ids.dedup();
+    assert_eq!(all_ids.len(), 8);
+}
+
+#[tokio::test]
+async fn get_entry_include_deleted_is_owner_only() {
+    let h = Harness::new();
+    let agent = h.agent("reader").await;
+    let (_, entry) = h.post(&h.owner.clone(), json!({ "kind": "note", "title": "To trash" })).await;
+    let eid = id(&entry);
+    h.ok(Method::DELETE, &format!("/entries/{eid}"), &h.owner, None).await;
+
+    let (status, _) = h.call(Method::GET, &format!("/entries/{eid}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, detail) = h.call(Method::GET, &format!("/entries/{eid}?include_deleted=true"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["title"], "To trash");
+    assert!(detail["deleted_at"].is_string());
+
+    let (status, _) = h.call(Method::GET, &format!("/entries/{eid}?include_deleted=true"), Some(&agent), None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn entry_links_render_and_populate_mentioned_in_backlinks() {
+    let h = Harness::new();
+    let (_, target) = h.post(&h.owner.clone(), json!({ "kind": "report", "title": "Root cause" })).await;
+    let tid = id(&target);
+
+    let (_, ref_wiki) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Follow-up A", "body": format!("Builds on [[#{tid}]].") }))
+        .await;
+    let (_, ref_path) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Follow-up B", "body": format!("See [root](/entries/{tid}) for context.") }))
+        .await;
+    // Boundary check: /entries/<tid>0 must NOT match /entries/<tid>.
+    h.post(&h.owner.clone(), json!({ "kind": "note", "title": "Unrelated", "body": format!("See /entries/{tid}0 instead.") }))
+        .await;
+    // Deleted entry must NOT appear in backlinks.
+    let (_, deleted_ref) = h
+        .post(&h.owner.clone(), json!({ "kind": "note", "title": "Trashed ref", "body": format!("Old [[#{tid}]]") }))
+        .await;
+    h.ok(Method::DELETE, &format!("/entries/{}", id(&deleted_ref)), &h.owner, None).await;
+    // Margin note must NOT appear in backlinks.
+    h.ok(Method::POST, &format!("/entries/{}/notes", id(&ref_wiki)), &h.owner, Some(json!({ "body": format!("Margin [[#{tid}]]") })))
+        .await;
+
+    let detail = h.get(tid).await;
+    let backlinks = detail["mentioned_in"].as_array().unwrap();
+    let backlink_ids: Vec<i64> = backlinks.iter().map(|b| b["id"].as_i64().unwrap()).collect();
+    assert_eq!(backlink_ids, vec![id(&ref_path), id(&ref_wiki)]);
+    assert_eq!(backlinks[0]["title"], "Follow-up B");
+    assert_eq!(backlinks[0]["kind"], "note");
+
+    let ref_detail = h.get(id(&ref_wiki)).await;
+    let html = ref_detail["body_html"].as_str().unwrap();
+    assert!(
+        html.contains(&format!("<a href=\"/entries/{tid}\" class=\"entry-ref\" data-entry-id=\"{tid}\">#{tid}</a>")),
+        "{html}"
+    );
+    assert!(!html.contains("target=\"_blank\""), "{html}");
+}
+
+#[tokio::test]
+async fn time_aware_capture_parses_and_schedules_reminder() {
+    let h = Harness::new();
+    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "timezone": "Europe/Madrid" }))).await;
+
+    // Dry run returns remind_at and a remind token.
+    let preview = h
+        .ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] call Lena fri 9am", "dry_run": true })))
+        .await;
+    assert_eq!(preview["title"], "call Lena");
+    assert!(preview["due_on"].is_null());
+    assert_eq!(preview["remind_at"], "2026-12-04T08:00:00.000Z");
+    assert!(preview["tokens"].as_array().unwrap().iter().any(|t| t["kind"] == "remind" && t["text"] == "fri 9am"));
+
+    // Actual capture creates a snoozed reminder that surfaces at that exact time.
+    let created = h
+        .ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] call Lena tomorrow 14:30" })))
+        .await;
+    let eid = id(&created);
+    assert_eq!(created["title"], "call Lena");
+    assert_eq!(created["snoozed_until"], "2026-12-04T13:30:00.000Z");
+    assert_eq!(created["owner_attention"], "normal");
+    assert_eq!(created["asking"], false);
+
+    // Advance clock to 2026-12-04T13:31:00Z (from T0 = 2026-12-03T09:00:00Z -> +28h31m).
+    h.advance(28 * 60 + 31);
+    let after = h.get(eid).await;
+    assert_eq!(after["asking"], true);
+    assert!(after["snoozed_until"].is_null());
 }
 
 // ---------------------------------------------------------------------------------------

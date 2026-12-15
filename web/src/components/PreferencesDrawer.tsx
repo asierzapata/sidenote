@@ -18,7 +18,8 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@ui-sdk/react/drawer'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { Select, SelectContent, SelectItem, SelectItemIndicator, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import {
@@ -26,13 +27,14 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control'
-import { useEffect, useState } from 'react'
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
+import { useCallback, useEffect, useState } from 'react'
 
-import { api, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
+import { api, type DeviceKey, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
 import { forgetKey } from '../lib/auth'
-import { ago } from '../lib/format'
+import { ago, localDay, when } from '../lib/format'
 import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../lib/push'
-import { useDayHours, useSetDayHours } from '../lib/queries'
+import { useDayHours, useDeviceKeyAction, useDeviceKeys, useMe, useSetDayHours, useSetWeeklyDigest } from '../lib/queries'
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
@@ -69,6 +71,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
   const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches)
   const [support, setSupport] = useState(() => pushSupport())
   const [subs, setSubs] = useState<PushSubscriptionRecord[] | null>(null)
+  const [pushError, setPushError] = useState<string | null>(null)
   const [endpoint, setEndpoint] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -81,9 +84,9 @@ export function PreferencesDrawer({ open, onClose }: Props) {
     return () => mq.removeEventListener('change', on)
   }, [])
 
-  useEffect(() => {
-    if (!open) return
+  const loadPush = useCallback(() => {
     let active = true
+    setPushError(null)
     Promise.all([
       api<{ subscriptions: PushSubscriptionRecord[] }>('GET', '/push/subscriptions').then((r) => r.subscriptions),
       currentBrowserEndpoint(),
@@ -93,11 +96,19 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         setSubs(list)
         setEndpoint(ep)
       })
-      .catch(() => {})
+      .catch((e: unknown) => {
+        if (!active) return
+        setPushError(e instanceof Error ? e.message : 'Could not load push subscriptions')
+      })
     return () => {
       active = false
     }
-  }, [open])
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    return loadPush()
+  }, [open, loadPush])
 
   const here = subs?.find((s) => s.endpoint === endpoint) ?? null
   const others = (subs ?? []).filter((s) => s.endpoint !== endpoint)
@@ -207,6 +218,14 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                 </div>
               )}
               {note && <p className="pf-note">{note}</p>}
+              {pushError && (
+                <div className="pf-error-row" role="alert">
+                  <span className="pf-desc">{pushError}</span>
+                  <Button className="pf-text-btn" onClick={() => loadPush()}>
+                    Retry
+                  </Button>
+                </div>
+              )}
               {others.length > 0 && (
                 <ul className="pf-devices">
                   {others.map((d) => (
@@ -228,6 +247,12 @@ export function PreferencesDrawer({ open, onClose }: Props) {
             </section>
 
             <MyDay />
+
+            <WeeklyLookback />
+
+            <CaptureDeviceKeys open={open} />
+
+            <BackupsAndExport />
 
             <section className="pf-margin-section">
               <h3 className="pf-eyebrow">Timezone</h3>
@@ -358,6 +383,199 @@ function MyDay() {
         />
       </div>
       <p className="pf-desc">Due tasks start asking in the morning. Snooze offers this evening and tomorrow morning.</p>
+    </section>
+  )
+}
+
+function WeeklyLookback() {
+  const { data: me } = useMe()
+  const save = useSetWeeklyDigest()
+  const toast = useToast()
+  const enabled = me?.kind === 'owner' ? me.weekly_digest_enabled : false
+
+  return (
+    <section className="pf-margin-section">
+      <h3 className="pf-eyebrow">Weekly look-back</h3>
+      <Field className="pf-toggle-field">
+        <div className="pf-switch-row">
+          <div className="pf-toggle-copy">
+            <FieldLabel className="pf-switch-title">Sunday summary</FieldLabel>
+            <FieldDescription className="pf-desc">File a Sunday evening summary of the week</FieldDescription>
+          </div>
+          <Switch
+            className="pf-switch"
+            checked={enabled}
+            disabled={save.isPending || me?.kind !== 'owner'}
+            onCheckedChange={(next) =>
+              save.mutate(next, {
+                onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }),
+              })
+            }
+          >
+            <SwitchThumb className="pf-switch-thumb" />
+          </Switch>
+        </div>
+      </Field>
+    </section>
+  )
+}
+
+function CaptureDeviceKeys({ open }: { open: boolean }) {
+  const { data: deviceKeys, error, refetch } = useDeviceKeys(open)
+  const action = useDeviceKeyAction()
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [minted, setMinted] = useState<{ key: DeviceKey; token: string } | null>(null)
+
+  function handleCreate(e: React.FormEvent) {
+    e.preventDefault()
+    const clean = name.trim()
+    if (!clean || action.isPending) return
+    action.mutate(
+      { kind: 'create', name: clean },
+      {
+        onSuccess: (res) => {
+          setName('')
+          if (res) setMinted(res)
+          toast({ message: `Created capture key ${clean}` })
+        },
+        onError: (err) => toast({ message: err.message }),
+      },
+    )
+  }
+
+  function handleRevoke(key: DeviceKey) {
+    action.mutate(
+      { kind: 'revoke', id: key.id },
+      {
+        onSuccess: () => {
+          setMinted((cur) => (cur?.key.id === key.id ? null : cur))
+          toast({ message: `Revoked ${key.name}` })
+        },
+        onError: (err) => toast({ message: err.message }),
+      },
+    )
+  }
+
+  return (
+    <section className="pf-margin-section">
+      <h3 className="pf-eyebrow">Capture device keys</h3>
+      <p className="pf-desc">Capture-only tokens for phones, Shortcuts, or scripts. They can only file new entries.</p>
+
+      {error && (
+        <div className="pf-error-row" role="alert">
+          <span className="pf-desc">{error.message}</span>
+          <Button className="pf-text-btn" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {minted && (
+        <div className="pf-token-box">
+          <div className="pf-token-head">
+            <span className="pf-eyebrow">One-time token · {minted.key.name}</span>
+            <Button className="pf-text-btn" onClick={() => setMinted(null)}>
+              Done
+            </Button>
+          </div>
+          <code className="pf-mono pf-token-val">{minted.token}</code>
+          <div className="pf-token-actions">
+            <Button
+              className="pill pill-small pill-primary"
+              onClick={() => {
+                void navigator.clipboard.writeText(minted.token).then(
+                  () => toast({ message: 'Copied capture token' }),
+                  () => toast({ message: 'Could not copy to clipboard' }),
+                )
+              }}
+            >
+              Copy
+            </Button>
+          </div>
+          <p className="pf-desc">
+            iOS Shortcuts: <code className="pf-mono">POST {window.location.origin}/api/v1/capture</code> with{' '}
+            <code className="pf-mono">Authorization: Bearer &lt;token&gt;</code> and{' '}
+            <code className="pf-mono">{'{"text":"..."}'}</code>.
+          </p>
+        </div>
+      )}
+
+      <form className="pf-key-form" onSubmit={handleCreate}>
+        <Field className="pf-key-field">
+          <FieldLabel className="visually-hidden">New capture key name</FieldLabel>
+          <Input
+            className="ag-input"
+            value={name}
+            placeholder="New capture key (e.g. iPhone Shortcuts)"
+            onValueChange={setName}
+          />
+        </Field>
+        <Button type="submit" className="pill pill-small pill-primary" disabled={!name.trim() || action.isPending}>
+          Create
+        </Button>
+      </form>
+
+      {deviceKeys && deviceKeys.length > 0 && (
+        <ul className="pf-devices">
+          {deviceKeys.map((k) => (
+            <li key={k.id} className="pf-device">
+              <span className="pf-device-name" title={k.name} dir="auto">
+                {k.name}
+              </span>
+              <span className="pf-device-meta">
+                {k.last_used_at ? `used ${ago(k.last_used_at)}` : `created ${ago(k.created_at)}`}
+              </span>
+              <Button className="pf-text-btn" data-danger disabled={action.isPending} onClick={() => handleRevoke(k)}>
+                Revoke
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function BackupsAndExport() {
+  const { data: me } = useMe()
+  const toast = useToast()
+  const [exporting, setExporting] = useState(false)
+  const lastBackup = me?.kind === 'owner' ? me.last_backup_at : null
+
+  async function handleExport() {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const payload = await api.exportJson()
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `sidenote-export-${localDay(new Date())}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      toast({ message: 'Exported JSON' })
+    } catch (e) {
+      toast({ message: e instanceof Error ? e.message : 'Could not export data' })
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  return (
+    <section className="pf-margin-section">
+      <h3 className="pf-eyebrow">Backups &amp; export</h3>
+      <div className="pf-switch-row">
+        <span className="pf-desc" title={lastBackup ? when(lastBackup) : undefined}>
+          {lastBackup ? `Last backup: ${ago(lastBackup)}` : 'No automatic backup yet'}
+        </span>
+        <Button className="pill pill-small" disabled={exporting} onClick={() => void handleExport()}>
+          {exporting ? 'Exporting…' : 'Export JSON'}
+        </Button>
+      </div>
     </section>
   )
 }

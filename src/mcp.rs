@@ -30,15 +30,16 @@ const FORWARDED: [&str; 4] = ["authorization", "host", "x-forwarded-proto", "cf-
 #[derive(Clone)]
 pub struct Mcp {
     pub api: Router,
+    pub trust_forwarded: bool,
 }
 
-pub fn router(api: Router) -> Router {
+pub fn router(api: Router, trust_forwarded: bool) -> Router {
     Router::new()
         .route(
             "/mcp",
             axum::routing::post(handle).get(no_stream).delete(no_stream),
         )
-        .with_state(Mcp { api })
+        .with_state(Mcp { api, trust_forwarded })
 }
 
 async fn no_stream() -> Response {
@@ -95,10 +96,10 @@ fn rpc_error(id: &Value, code: i64, message: &str) -> Response {
 }
 
 /// A 401 that tells the client where to start OAuth (RFC 9728).
-fn unauthorized(headers: &HeaderMap) -> Response {
+fn unauthorized(headers: &HeaderMap, trust_forwarded: bool) -> Response {
     let challenge = format!(
         "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource/mcp\"",
-        base_url(headers)
+        base_url(headers, trust_forwarded)
     );
     let mut res = (
         StatusCode::UNAUTHORIZED,
@@ -130,7 +131,7 @@ async fn handle(State(mcp): State<Mcp>, req: Request) -> Response {
             )
                 .into_response();
         }
-        StatusCode::UNAUTHORIZED => return unauthorized(&origin.headers),
+        StatusCode::UNAUTHORIZED => return unauthorized(&origin.headers, mcp.trust_forwarded),
         status => return (status, me.body).into_response(),
     }
     let name = agent["name"].as_str().unwrap_or("agent").to_string();
@@ -525,7 +526,7 @@ async fn call(mcp: &Mcp, origin: &Origin, tool: &str, args: &Map<String, Value>)
     if let Some(entry_id) = value.get("id").and_then(Value::as_i64)
         && matches!(tool, "capture" | "create_entry" | "update_entry" | "get_entry")
     {
-        value["url"] = json!(format!("{}/entries/{entry_id}", base_url(&origin.headers)));
+        value["url"] = json!(format!("{}/entries/{entry_id}", base_url(&origin.headers, mcp.trust_forwarded)));
     }
     text_result(serde_json::to_string_pretty(&value).unwrap_or_default(), false)
 }

@@ -38,7 +38,7 @@ const PHONE = '(max-width: 820px)'
 const entries = (n: number) => (n === 1 ? '1 entry' : `${formatCount(n)} entries`)
 
 function LabelsScreen() {
-  const { data: labels = [], isPending, error } = useLabels()
+  const { data: labels = [], isPending, error, refetch } = useLabels()
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(PHONE).matches)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -76,6 +76,9 @@ function LabelsScreen() {
     return (
       <main className="ag-error">
         <p className="quiet">{error.message}</p>
+        <Button className="pill pill-small" onClick={() => refetch()}>
+          Retry
+        </Button>
       </main>
     )
   }
@@ -173,6 +176,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
   const [into, setInto] = useState<string | null>(null)
   const rename = useLabelAction()
   const merge = useLabelAction()
+  const remove = useLabelAction()
   const toast = useToast()
 
   useEffect(() => setName(label.name), [label.name])
@@ -216,7 +220,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
           if (!renameDirty || rename.isPending) return
           rename.mutate(
             { kind: 'rename', id: label.id, name: clean },
-            { onSuccess: (l) => toast({ message: `Renamed to #${l.name}` }) },
+            { onSuccess: (l) => toast({ message: `Renamed to #${l ? l.name : clean}` }) },
           )
         }}
       >
@@ -297,6 +301,35 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
               </div>
             )}
           </form>
+        </>
+      )}
+
+      {label.count === 0 && (
+        <>
+          <Separator className="lg-sep" />
+          <div className="ag-danger-zone">
+            <span className="ag-eyebrow">Unused label</span>
+            <div className="ag-cred-actions">
+              <Button
+                className="pill pill-quiet pill-small pill-danger"
+                disabled={remove.isPending}
+                onClick={() =>
+                  remove.mutate(
+                    { kind: 'delete', id: label.id },
+                    {
+                      onSuccess: () => {
+                        toast({ message: `Deleted #${label.name}` })
+                        onMerged()
+                      },
+                      onError: (err) => toast({ message: err.message }),
+                    },
+                  )
+                }
+              >
+                {remove.isPending ? 'Deleting…' : 'Delete unused'}
+              </Button>
+            </div>
+          </div>
         </>
       )}
     </div>

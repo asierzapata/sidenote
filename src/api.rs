@@ -1,8 +1,9 @@
 //! `/api/v1`. Request bodies are checked here and become store types; nothing below this
 //! layer checks them again.
 
-use axum::extract::{FromRequest, Path, Query, Request};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -11,23 +12,25 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use crate::AppState;
-use crate::agents::{self, AgentPatch};
+use crate::admin;
+use crate::agents::{self, AgentPatch, AgentScope};
 use crate::context::{self, Reader, Section};
 use crate::observations::{self, Verdict};
 use crate::days;
-use crate::auth::{Actor, Caller, Owner};
+use crate::auth::{Actor, AnyCaller, Caller, Owner, WriteCaller};
 use crate::db::stamp;
-use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch};
+use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch, SearchScope};
 use crate::error::ApiError;
 use crate::markdown;
 use crate::push::{self, SubscriptionInput};
-use crate::{capture, settings};
+use crate::{attachments, capture, settings};
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/me", get(me))
+        .route("/me", get(me).patch(patch_me))
         .route("/live", get(crate::live::stream))
         .route("/settings", axum::routing::patch(patch_settings))
+        .route("/export", get(export_all))
         .route("/home", get(home))
         .route("/capture", post(capture))
         .route("/entries", get(list_entries).post(create_entry))
@@ -43,15 +46,22 @@ pub fn router() -> Router<AppState> {
         .route("/events/{id}", get(get_event))
         .route("/events/{id}/revert", post(revert))
         .route("/search", get(search))
+        .route(
+            "/attachments",
+            post(upload_attachment).layer(DefaultBodyLimit::max(attachments::MAX_ATTACHMENT_BYTES)),
+        )
+        .route("/attachments/{id}", get(get_attachment))
         .route("/days/{date}", get(day))
         .route("/calendar", get(calendar))
         .route("/labels", get(list_labels))
-        .route("/labels/{id}", axum::routing::patch(rename_label))
+        .route("/labels/{id}", axum::routing::patch(rename_label).delete(delete_label))
         .route("/labels/{id}/merge", post(merge_label))
         .route("/agents", get(list_agents).post(create_agent))
         .route("/agents/{id}", axum::routing::patch(patch_agent).delete(revoke_agent))
         .route("/agents/{id}/rotate", post(rotate_agent))
         .route("/agents/{id}/scorecard", get(agent_scorecard))
+        .route("/device-keys", get(list_device_keys).post(create_device_key))
+        .route("/device-keys/{id}", axum::routing::delete(revoke_device_key))
         .route("/context", get(get_context))
         .route("/context.md", get(context_markdown))
         .route("/context/preview", get(context_preview))
@@ -168,27 +178,75 @@ fn key(raw: String) -> Result<String, ApiError> {
 // Entries
 // ---------------------------------------------------------------------------------------
 
-async fn me(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
+async fn me(AnyCaller(caller): AnyCaller) -> Result<Json<serde_json::Value>, ApiError> {
     match caller.actor {
         Actor::Owner => {
-            let (timezone, hours) =
-                caller.call(|conn, _, _| Ok((settings::timezone(conn)?, settings::day_hours(conn)?))).await?;
+            let (timezone, hours, weekly_digest_enabled, last_backup_at) = caller
+                .call(|conn, _, _| {
+                    Ok((
+                        settings::timezone(conn)?,
+                        settings::day_hours(conn)?,
+                        settings::weekly_digest_enabled(conn)?,
+                        settings::last_backup_at(conn)?,
+                    ))
+                })
+                .await?;
             Ok(Json(json!({
                 "kind": "owner",
                 "timezone": timezone.name(),
                 "morning_hour": hours.morning,
                 "evening_hour": hours.evening,
+                "weekly_digest_enabled": weekly_digest_enabled,
+                "last_backup_at": last_backup_at,
             })))
         }
         Actor::Agent(id) => {
-            let agent = caller
-                .call(move |conn, _, now| {
-                    agents::list(conn, now)?.into_iter().find(|a| a.id == id).ok_or(ApiError::NotFound)
-                })
-                .await?;
-            Ok(Json(json!({ "kind": "agent", "id": agent.id, "name": agent.name, "color": agent.color })))
+            let agent = caller.call(move |conn, _, now| agents::get(conn, now, id)).await?;
+            Ok(Json(json!({
+                "kind": "agent",
+                "id": agent.id,
+                "name": agent.name,
+                "color": agent.color,
+                "description": agent.description,
+                "scope": agent.scope,
+            })))
+        }
+        Actor::DeviceKey { id } => {
+            let key = caller.call(move |conn, _, _| agents::get_device_key(conn, id)).await?;
+            Ok(Json(json!({
+                "kind": "device_key",
+                "id": key.id,
+                "name": key.name,
+                "scope": key.scope,
+            })))
         }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MePatchInput {
+    description: String,
+}
+
+async fn patch_me(
+    WriteCaller(caller): WriteCaller,
+    Body(input): Body<MePatchInput>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let Actor::Agent(id) = caller.actor else {
+        return bad("only agents have a description");
+    };
+    let desc = agent_description(input.description)?;
+    let patch = AgentPatch { description: Some(desc), ..Default::default() };
+    let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
+    Ok(Json(json!({
+        "kind": "agent",
+        "id": agent.id,
+        "name": agent.name,
+        "color": agent.color,
+        "description": agent.description,
+        "scope": agent.scope,
+    })))
 }
 
 #[derive(Deserialize)]
@@ -197,6 +255,7 @@ struct SettingsInput {
     timezone: Option<String>,
     morning_hour: Option<u32>,
     evening_hour: Option<u32>,
+    weekly_digest_enabled: Option<bool>,
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
@@ -228,11 +287,18 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
             if let Some(tz) = tz {
                 settings::set_timezone(&tx, tz)?;
             }
+            if let Some(enabled) = input.weekly_digest_enabled {
+                settings::set_weekly_digest_enabled(&tx, enabled)?;
+            }
             tx.commit()?;
             Ok(())
         })
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn export_all(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    Ok(Json(caller.call(|conn, _, now| admin::export(conn, now)).await?))
 }
 
 #[derive(Serialize)]
@@ -274,12 +340,22 @@ struct CaptureInput {
     labels: Vec<String>,
 }
 
-async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) -> Result<axum::response::Response, ApiError> {
+    if matches!(caller.actor, Actor::Agent(_)) && caller.scope == AgentScope::Read {
+        return Err(ApiError::Forbidden);
+    }
     let text = body(input.text)?;
     let dry_run = input.dry_run;
     let extra = labels(input.labels)?;
     let parsed = caller
-        .call(move |conn, _, now| Ok(capture::parse(&text, settings::local_date(now, settings::timezone(conn)?))))
+        .call(move |conn, _, now| {
+            let dt = chrono::DateTime::parse_from_rfc3339(now)
+                .map_err(|e| ApiError::Internal(e.into()))?
+                .to_utc();
+            let tz = settings::timezone(conn)?;
+            let hours = settings::day_hours(conn)?;
+            Ok(capture::parse(&text, dt, tz, hours))
+        })
         .await?;
     if dry_run {
         let mut res = Json(parsed).into_response();
@@ -290,6 +366,7 @@ async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum
     all.extend(extra);
     // The same rules as a post's labels, the 20-label cap included.
     let all = labels(all)?;
+    let remind_at = parsed.remind_at;
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,
@@ -298,7 +375,10 @@ async fn capture(caller: Caller, Body(input): Body<CaptureInput>) -> Result<axum
         due_on: parsed.due_on,
         attention: parsed.attention,
     };
-    let (entry, _) = caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, None, false)).await?;
+    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content, remind_at)).await?;
+    if entry.asking {
+        caller.wake_scheduler();
+    }
     Ok((StatusCode::CREATED, Json(entry)).into_response())
 }
 
@@ -319,7 +399,7 @@ struct EntryInput {
     reraise: bool,
 }
 
-async fn create_entry(caller: Caller, Body(input): Body<EntryInput>) -> Result<impl IntoResponse, ApiError> {
+async fn create_entry(WriteCaller(caller): WriteCaller, Body(input): Body<EntryInput>) -> Result<impl IntoResponse, ApiError> {
     let content = Content {
         kind: input.kind,
         title: title(input.title)?,
@@ -367,6 +447,7 @@ struct Detail {
     entry: Rendered,
     notes: Vec<Rendered>,
     unseen_changes: Option<UnseenChanges>,
+    mentioned_in: Vec<entries::EntryRef>,
 }
 
 /// What changed since I last looked, with the body as it was rendered the way the entry is.
@@ -382,15 +463,38 @@ fn body_html(fields: &Option<serde_json::Value>) -> Option<String> {
     fields.as_ref()?.get("body")?.as_str().map(markdown::render)
 }
 
-async fn get_entry(caller: Caller, Path(id): Path<i64>) -> Result<Json<Detail>, ApiError> {
-    let (entry, notes, unseen) = caller
-        .call(move |conn, _, now| Ok((entries::get(conn, now, id)?, entries::notes(conn, now, id)?, entries::unseen(conn, id)?)))
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EntryQuery {
+    #[serde(default)]
+    include_deleted: bool,
+}
+
+async fn get_entry(
+    caller: Caller,
+    Path(id): Path<i64>,
+    Query(q): Query<EntryQuery>,
+) -> Result<Json<Detail>, ApiError> {
+    let include_deleted = q.include_deleted && caller.actor == Actor::Owner;
+    let (entry, notes, unseen, mentioned_in) = caller
+        .call(move |conn, _, now| {
+            let entry = entries::get(conn, now, id, include_deleted)?;
+            let notes = entries::notes(conn, now, id)?;
+            let unseen = if entry.deleted_at.is_none() { entries::unseen(conn, id)? } else { None };
+            let mentioned_in = entries::mentioned_in(conn, id)?;
+            Ok((entry, notes, unseen, mentioned_in))
+        })
         .await?;
     let unseen_changes = unseen.map(|unseen| UnseenChanges {
         before_body_html: unseen.before.get("body").and_then(|b| b.as_str()).map(markdown::render),
         unseen,
     });
-    Ok(Json(Detail { entry: entry.into(), notes: notes.into_iter().map(Rendered::from).collect(), unseen_changes }))
+    Ok(Json(Detail {
+        entry: entry.into(),
+        notes: notes.into_iter().map(Rendered::from).collect(),
+        unseen_changes,
+        mentioned_in,
+    }))
 }
 
 #[derive(Serialize)]
@@ -425,7 +529,7 @@ struct PatchInput {
     reraise: bool,
 }
 
-async fn patch_entry(caller: Caller, Path(id): Path<i64>, Body(input): Body<PatchInput>) -> Result<Json<Entry>, ApiError> {
+async fn patch_entry(WriteCaller(caller): WriteCaller, Path(id): Path<i64>, Body(input): Body<PatchInput>) -> Result<Json<Entry>, ApiError> {
     let patch = Patch {
         kind: input.kind,
         title: input.title.map(title).transpose()?,
@@ -535,16 +639,56 @@ async fn calendar(caller: Caller, Query(q): Query<CalendarQuery>) -> Result<Json
     Ok(Json(json!({ "month": q.month, "days": days })))
 }
 
-async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<serde_json::Value>, ApiError> {
-    let entries = caller
+async fn search(caller: Caller, Query(query): Query<entries::SearchQuery>) -> Result<Json<entries::Page>, ApiError> {
+    let page = caller
         .call(move |conn, actor, now| {
-            if query.deleted && actor != Actor::Owner {
+            if query.effective_scope() == SearchScope::Deleted && actor != Actor::Owner {
                 return Err(ApiError::Forbidden);
             }
             entries::search(conn, now, &query)
         })
         .await?;
-    Ok(Json(json!({ "entries": entries })))
+    Ok(Json(page))
+}
+
+async fn upload_attachment(
+    State(state): State<AppState>,
+    WriteCaller(caller): WriteCaller,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<impl IntoResponse, ApiError> {
+    let mime = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let filename = headers
+        .get("x-filename")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let files_dir = state.files_dir.clone();
+    let attachment = caller
+        .call(move |conn, _, now| attachments::save(conn, &files_dir, now, &mime, filename.as_deref(), &bytes))
+        .await?;
+    Ok((StatusCode::CREATED, Json(attachment)))
+}
+
+async fn get_attachment(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let files_dir = state.files_dir.clone();
+    let (mime_type, bytes) = state.db.call(move |conn| attachments::load(conn, &files_dir, &id)).await?;
+    let content_type = HeaderValue::from_str(&mime_type).unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CONTENT_DISPOSITION, HeaderValue::from_static("inline")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=31536000, immutable")),
+        ],
+        bytes,
+    ))
 }
 
 async fn list_labels(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
@@ -581,6 +725,11 @@ async fn merge_label(
     Ok(Json(caller.call(move |conn, _, _| entries::merge_label(conn, id, input.into)).await?))
 }
 
+async fn delete_label(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, _| entries::delete_label(conn, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 // ---------------------------------------------------------------------------------------
 // Agents
 // ---------------------------------------------------------------------------------------
@@ -611,6 +760,22 @@ fn interval(minutes: i64) -> Result<i64, ApiError> {
     Ok(minutes)
 }
 
+fn agent_description(raw: String) -> Result<String, ApiError> {
+    let desc = raw.trim().to_string();
+    if desc.chars().count() > 200 {
+        return bad("description must be at most 200 characters");
+    }
+    Ok(desc)
+}
+
+fn device_key_name(raw: String) -> Result<String, ApiError> {
+    let name = raw.trim().to_string();
+    if name.is_empty() || name.chars().count() > 64 {
+        return bad("name must be 1 to 64 characters");
+    }
+    Ok(name)
+}
+
 async fn list_agents(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
     let agents = caller.call(|conn, _, now| agents::list(conn, now)).await?;
     Ok(Json(json!({ "agents": agents })))
@@ -621,28 +786,35 @@ async fn list_agents(Owner(caller): Owner) -> Result<Json<serde_json::Value>, Ap
 struct AgentInput {
     name: String,
     color: Option<String>,
+    description: Option<String>,
+    scope: Option<AgentScope>,
     expected_interval_minutes: Option<i64>,
 }
 
 /// The prompt I paste into an agent to set it up: where Sidenote is, its token, the filing
 /// guide and the API reference, all in one message. Built here so every client hands out the same text.
-fn setup_instructions(headers: &HeaderMap, name: &str, token: &str) -> String {
-    let url = crate::oauth::base_url(headers);
+fn setup_instructions(headers: &HeaderMap, trust_forwarded: bool, name: &str, token: &str) -> String {
+    let url = crate::oauth::base_url(headers, trust_forwarded);
     let setup = include_str!("../docs/agents/setup.md").replace("{{url}}", &url).replace("{{token}}", token).replace("{{name}}", name);
     // Self-contained: the agent never has to fetch the guides to follow them.
     [setup.as_str(), include_str!("../docs/agents/filing.md"), "\n---\n\n", include_str!("../docs/agents/api.md")].concat()
 }
 
 async fn create_agent(
+    State(state): State<AppState>,
     Owner(caller): Owner,
     headers: HeaderMap,
     Body(input): Body<AgentInput>,
 ) -> Result<impl IntoResponse, ApiError> {
     let name = agent_name(input.name)?;
     let color = input.color.map(color).transpose()?;
+    let description = input.description.map(agent_description).transpose()?.unwrap_or_default();
+    let scope = input.scope.unwrap_or(AgentScope::Write);
     let minutes = input.expected_interval_minutes.map(interval).transpose()?;
-    let (agent, token) = caller.call(move |conn, _, now| agents::create(conn, now, name, color, minutes)).await?;
-    let instructions = setup_instructions(&headers, &agent.name, &token);
+    let (agent, token) = caller
+        .call(move |conn, _, now| agents::create(conn, now, name, color, description, scope, minutes))
+        .await?;
+    let instructions = setup_instructions(&headers, state.trust_forwarded, &agent.name, &token);
     Ok((StatusCode::CREATED, Json(json!({ "agent": agent, "token": token, "instructions": instructions }))))
 }
 
@@ -651,6 +823,8 @@ async fn create_agent(
 struct AgentPatchInput {
     name: Option<String>,
     color: Option<String>,
+    description: Option<String>,
+    scope: Option<AgentScope>,
     #[serde(default, deserialize_with = "nullable")]
     expected_interval_minutes: Option<Option<i64>>,
 }
@@ -663,6 +837,8 @@ async fn patch_agent(
     let patch = AgentPatch {
         name: input.name.map(agent_name).transpose()?,
         color: input.color.map(color).transpose()?,
+        description: input.description.map(agent_description).transpose()?,
+        scope: input.scope,
         expected_interval_minutes: input.expected_interval_minutes.map(|m| m.map(interval).transpose()).transpose()?,
     };
     let agent = caller.call(move |conn, _, now| agents::patch(conn, now, id, patch)).await?;
@@ -675,18 +851,44 @@ async fn agent_scorecard(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Js
 }
 
 async fn rotate_agent(
+    State(state): State<AppState>,
     Owner(caller): Owner,
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (name, token) = caller.call(move |conn, _, _| agents::rotate(conn, id)).await?;
-    let instructions = setup_instructions(&headers, &name, &token);
+    let instructions = setup_instructions(&headers, state.trust_forwarded, &name, &token);
     Ok(Json(json!({ "token": token, "instructions": instructions })))
 }
 
 async fn revoke_agent(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     caller.call(move |conn, _, now| agents::revoke(conn, now, id)).await?;
     caller.wake_scheduler();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_device_keys(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let keys = caller.call(|conn, _, _| agents::list_device_keys(conn)).await?;
+    Ok(Json(json!({ "device_keys": keys })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceKeyInput {
+    name: String,
+}
+
+async fn create_device_key(
+    Owner(caller): Owner,
+    Body(input): Body<DeviceKeyInput>,
+) -> Result<impl IntoResponse, ApiError> {
+    let name = device_key_name(input.name)?;
+    let (key, token) = caller.call(move |conn, _, now| agents::create_device_key(conn, now, name)).await?;
+    Ok((StatusCode::CREATED, Json(json!({ "key": key, "token": token }))))
+}
+
+async fn revoke_device_key(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, now| agents::revoke_device_key(conn, now, id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -742,6 +944,7 @@ async fn context_markdown(caller: Caller) -> Result<impl IntoResponse, ApiError>
     let reader = match caller.actor {
         Actor::Owner => Reader::Everyone,
         Actor::Agent(id) => Reader::Agent(id),
+        Actor::DeviceKey { .. } => return Err(ApiError::Forbidden),
     };
     let text = caller
         .call(move |conn, _, now| {
@@ -909,7 +1112,7 @@ struct ObservationInput {
 }
 
 /// Agents only: what I think goes in my own Context.
-async fn post_observation(caller: Caller, Body(input): Body<ObservationInput>) -> Result<impl IntoResponse, ApiError> {
+async fn post_observation(WriteCaller(caller): WriteCaller, Body(input): Body<ObservationInput>) -> Result<impl IntoResponse, ApiError> {
     let Actor::Agent(agent_id) = caller.actor else {
         return bad("only agents write observations; write your own lines in Context");
     };
@@ -924,7 +1127,7 @@ async fn post_observation(caller: Caller, Body(input): Body<ObservationInput>) -
     Ok((if created { StatusCode::CREATED } else { StatusCode::OK }, Json(observation)))
 }
 
-async fn withdraw_observation(caller: Caller, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+async fn withdraw_observation(WriteCaller(caller): WriteCaller, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     let Actor::Agent(agent_id) = caller.actor else {
         return bad("only the agent that wrote an observation can withdraw it; dismiss it instead");
     };

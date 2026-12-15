@@ -2,6 +2,8 @@
 
 import { useSyncExternalStore } from 'react'
 
+import { forgetCachedData } from './offline'
+
 const STORAGE_KEY = 'sidenote.key'
 
 function read(): string | null {
@@ -51,4 +53,7 @@ export function useOwnerKey(): string | null {
 export const saveKey = (next: string) => set(next)
 
 /** Removes the key from this browser. Other devices and agents are unaffected. */
-export const forgetKey = () => set(null)
+export const forgetKey = () => {
+  set(null)
+  forgetCachedData()
+}

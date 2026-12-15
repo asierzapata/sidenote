@@ -40,7 +40,7 @@ Post to `/entries` with a `kind`:
 
 **Title first.** Your owner reads the title and the first paragraph and decides from those. Write the conclusion: "Checkout p95 up 40% since the 14:02 deploy", not "Deploy monitor report".
 
-**Then the detail.** Markdown is rendered, with GitHub tables, task lists, footnotes and callouts (`> [!WARNING]`). Raw HTML shows as text and web images show as links. If there's a place to go next, link it in the body.
+**Then the detail.** Markdown is rendered, with GitHub tables, task lists, footnotes and callouts (`> [!WARNING]`). Raw HTML shows as text and web images show as links. If there's a place to go next, link it in the body. Cite earlier entries with `[[#id]]` so they link directly and appear as backlinks.
 
 **Labels.** Add `labels` like `["skyframe"]` so your owner can filter. Reuse existing labels (`GET /labels`) before inventing new ones.
 
