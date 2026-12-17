@@ -42,7 +42,7 @@ export function DrawerBody({ className, ...props }: ComponentProps<'div'>) {
 
 export function DrawerCloseButton({ className, 'aria-label': label = 'Close' }: { className?: string; 'aria-label'?: string }) {
   return (
-    <DrawerClose className={className} render={<Button variant="quiet" iconOnly />} aria-label={label}>
+    <DrawerClose className={className} render={<Button variant="secondary" iconOnly />} aria-label={label}>
       <Close size={15} />
     </DrawerClose>
   )

@@ -5,7 +5,7 @@ import './Section.css'
 
 type Props = Omit<ComponentProps<'section'>, 'className' | 'title'> & {
   className?: string
-  /** The eyebrow that names the section; it labels the section for screen readers. */
+  /** The sentence-case caption that names the section; it labels the section for screen readers. */
   title: ReactNode
   /** A count, a status or a link at the end of the title row. */
   meta?: ReactNode
@@ -13,7 +13,7 @@ type Props = Omit<ComponentProps<'section'>, 'className' | 'title'> & {
   level?: 'h2' | 'h3'
 }
 
-/** A titled group of content in a side column or a pane: an eyebrow row, then the content. */
+/** A titled group of content in a side column or a pane: a caption row, then the content. */
 export function Section({ className, title, meta, level = 'h2', children, ...props }: Props) {
   const id = useId()
   const Heading = level

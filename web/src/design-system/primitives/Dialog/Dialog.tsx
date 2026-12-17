@@ -43,7 +43,7 @@ export function DialogActions({ className, ...props }: ComponentProps<'div'>) {
 /** The ✕ in a dialog's corner. */
 export function DialogCloseButton({ className, 'aria-label': label = 'Close', size = 'sm' }: { className?: string; 'aria-label'?: string; size?: 'sm' | 'md' }) {
   return (
-    <DialogClose className={cx('dialog-close', className)} render={<Button variant="quiet" size={size} iconOnly />} aria-label={label}>
+    <DialogClose className={cx('dialog-close', className)} render={<Button variant="secondary" size={size} iconOnly />} aria-label={label}>
       <Close size={size === 'sm' ? 13 : 15} />
     </DialogClose>
   )

@@ -1,9 +1,7 @@
 @layer design-system {
   .eyebrow {
     margin: 0;
-    font: var(--type-label);
-    letter-spacing: var(--type-label-tracking);
-    text-transform: uppercase;
+    font: var(--type-caption);
     text-wrap: balance;
     color: var(--color-text-tertiary);
   }

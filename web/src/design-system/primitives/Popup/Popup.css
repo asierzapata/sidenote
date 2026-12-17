@@ -6,7 +6,7 @@
     padding: var(--space-4);
     background: var(--color-surface-popup);
     color: var(--color-text);
-    border: 1px solid var(--color-hairline-strong);
+    border: 0;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-float);
     --sheet-backdrop: var(--color-scrim);
@@ -28,7 +28,7 @@
     width: 100%;
     max-width: none;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    border-bottom: 0;
+    box-shadow: none;
     padding: var(--space-12) var(--space-8) calc(var(--space-20) + env(safe-area-inset-bottom));
   }
 
@@ -41,6 +41,13 @@
     margin: 0 auto var(--space-8);
     border-radius: var(--radius-pill);
     background: var(--color-hairline-strong);
+  }
+
+  /* Dark: no shadow shows on a dark page, so a hairline ring keeps the edge. */
+  @media (prefers-color-scheme: dark) {
+    .popup:not([data-presentation='sheet']) {
+      box-shadow: var(--shadow-float), 0 0 0 1px var(--color-hairline);
+    }
   }
 
   /* The panel takes focus when it has nothing focusable; it isn't a control, so no ring. */

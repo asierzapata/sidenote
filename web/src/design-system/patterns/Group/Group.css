@@ -1,0 +1,148 @@
+@layer design-system {
+  .group {
+    --group-pad: var(--space-16);
+    --group-lead: var(--space-24);
+    --group-gap: var(--space-12);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+  }
+
+  .group-label {
+    padding-inline: var(--group-pad);
+  }
+
+  .group-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+  }
+
+  .group-footnote {
+    margin: 0;
+    padding-inline: var(--group-pad);
+    font: var(--type-caption);
+    color: var(--color-text-tertiary);
+    text-wrap: pretty;
+  }
+
+  .group-item {
+    position: relative;
+    --group-indent: var(--group-pad);
+  }
+
+  .group-item[data-has-lead] {
+    --group-indent: calc(var(--group-pad) + var(--group-lead) + var(--group-gap));
+  }
+
+  /* The hairline starts at the text, not the edge. */
+  .group-item + .group-item::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--group-indent);
+    height: 1px;
+    background: var(--color-hairline);
+    pointer-events: none;
+  }
+
+  .group-row {
+    display: flex;
+    align-items: center;
+    gap: var(--group-gap);
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    min-height: var(--control-touch);
+    padding: var(--space-12) var(--group-pad);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--color-text);
+    font: var(--type-body);
+    text-align: left;
+    text-decoration: none;
+    white-space: normal;
+  }
+
+  /* The ring sits inside the row: the group clips anything outside it. */
+  .group-row:focus-visible {
+    outline-offset: calc(var(--focus-ring-width) * -1);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .group-row:not([data-static]):not(:disabled):hover {
+      background: var(--color-fill-hover);
+    }
+  }
+
+  .group-row:not([data-static]):active {
+    background: var(--color-fill-press);
+  }
+
+  .group-row:disabled,
+  .group-row[aria-disabled='true'] {
+    opacity: 0.32;
+    cursor: default;
+  }
+
+  .group-row[data-tone='danger'] .group-row-title {
+    color: var(--color-danger);
+  }
+
+  .group-row-lead {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--group-lead);
+    color: var(--color-text-secondary);
+  }
+
+  .group-row-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .group-row-title {
+    overflow-wrap: anywhere;
+  }
+
+  .group-row-description {
+    font: var(--type-footnote);
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .group-row-value {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .group-row-control {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+  }
+
+  .group-row-chevron {
+    flex-shrink: 0;
+    color: var(--color-text-tertiary);
+  }
+
+  [dir='rtl'] .group-row-chevron {
+    transform: scaleX(-1);
+  }
+}

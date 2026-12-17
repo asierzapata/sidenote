@@ -10,22 +10,16 @@
 
   .empty-state-title {
     margin: 0;
-    font: var(--type-body);
-    font-family: var(--font-sans);
-    font-style: italic;
-    color: var(--color-text-secondary);
+    font: var(--type-title);
+    letter-spacing: var(--type-title-tracking);
+    color: var(--color-text);
   }
 
   .empty-state-description {
     max-width: 380px;
     margin: 0;
-    font-size: var(--type-footnote-size);
+    font: var(--type-footnote);
     color: var(--color-text-secondary);
-  }
-
-  /* Under a title the description steps back. */
-  .empty-state-title + .empty-state-description {
-    color: var(--color-text-tertiary);
   }
 
   .empty-state > :not(p) {

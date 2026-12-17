@@ -6,6 +6,9 @@ const meta = preview.meta({ component: Input, decorators: [(Story) => <div style
 
 export const Default = meta.story({ args: { 'aria-label': 'Description', placeholder: 'Watches checkout latency' } })
 
+/** A search-like single line is a full pill. */
+export const Pill = meta.story({ args: { 'aria-label': 'Search', shape: 'pill', type: 'search', placeholder: 'Search entries' } })
+
 export const Large = meta.story({ args: { 'aria-label': 'Owner key', size: 'lg', type: 'password', placeholder: 'sn_…' } })
 
 export const Typing = meta.story({

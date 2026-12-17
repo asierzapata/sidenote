@@ -1,0 +1,35 @@
+@layer design-system {
+  .avatar {
+    --avatar-size: var(--space-24);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+    font: var(--type-caption);
+    line-height: 1;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .avatar[data-size='sm'] {
+    --avatar-size: var(--space-16);
+  }
+
+  .avatar[data-size='lg'] {
+    --avatar-size: var(--control-lg);
+    font: var(--type-body);
+    line-height: 1;
+  }
+
+  .avatar[data-size='xl'] {
+    --avatar-size: var(--space-96);
+    font: var(--type-large-title);
+    line-height: 1;
+  }
+}

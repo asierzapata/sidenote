@@ -7,7 +7,7 @@
     flex-shrink: 0;
     padding: 2px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     background: var(--color-surface-raised);
     isolation: isolate;
   }
@@ -21,8 +21,8 @@
     height: var(--segmented-control-indicator-height);
     transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
     border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: var(--color-surface);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-active);
     transition: transform var(--motion-base) var(--ease-in-out);
   }
 
@@ -39,7 +39,7 @@
     height: var(--control-xs);
     padding: 0 var(--space-12);
     border: 0;
-    border-radius: calc(var(--radius-sm) - 2px);
+    border-radius: var(--radius-pill);
     background: transparent;
     color: var(--color-text-secondary);
     font-size: var(--type-caption-size);
@@ -67,7 +67,6 @@
 
   .segmented-item[data-checked] {
     color: var(--color-text);
-    font-weight: 600;
   }
 
   /* Touch: grow the hit area to ~44px without changing the look; vertical only, so

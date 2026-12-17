@@ -3,15 +3,14 @@
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
-    height: 20px;
+    height: 22px;
     max-width: 220px;
     padding: 0 var(--space-8);
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--radius-pill);
     background: var(--color-surface-raised);
     color: var(--color-text-secondary);
-    font-size: var(--type-label-size);
-    font-weight: 600;
+    font: var(--type-caption);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -25,25 +24,18 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .badge[data-tone='needs'] {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-    border-color: transparent;
-  }
-
+  /* Only danger changes the look, and only the text colour, with a small leading dot. */
   .badge[data-tone='danger'] {
-    background: var(--color-danger-muted);
     color: var(--color-danger);
-    border-color: transparent;
   }
 
-  .badge[data-tone='positive'] {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
-
-  .badge[data-tone='accent'] {
-    background: var(--color-surface-active);
-    color: var(--color-accent);
+  .badge[data-tone='danger']::before {
+    content: '';
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    margin-right: var(--space-4);
+    border-radius: var(--radius-pill);
+    background: currentColor;
   }
 }

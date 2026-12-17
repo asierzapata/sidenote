@@ -9,7 +9,6 @@
     gap: var(--space-12);
     min-height: 48px; /* raw: --control-md + --space-16, the bar's height with one row of controls */
     padding: var(--space-8) var(--space-20);
-    border-bottom: 1px solid var(--color-hairline);
   }
 
   .page-header-leading,
@@ -30,9 +29,8 @@
 
   .page-header-title {
     margin: 0;
-    font: var(--type-headline);
-    font-weight: 400;
-    letter-spacing: var(--type-headline-tracking);
+    font: var(--type-title);
+    letter-spacing: var(--type-title-tracking);
     white-space: nowrap;
   }
 
@@ -50,12 +48,6 @@
     .page-header {
       gap: var(--space-8);
       padding: var(--space-12) var(--space-16);
-      border-bottom: 0;
-    }
-
-    .page-header-title {
-      font: var(--type-title);
-      letter-spacing: var(--type-title-tracking);
     }
   }
 

@@ -4,7 +4,7 @@ import './Badge.css'
 
 type Props = Omit<ComponentProps<'span'>, 'className'> & {
   className?: string
-  /** `needs` and `danger` ask for attention; `positive` marks something done; `accent` marks something new. */
+  /** `danger` turns the text red with a dot. The other tones look like `neutral` and are kept so existing callers compile; leave them out in new code. */
   tone?: 'neutral' | 'needs' | 'danger' | 'positive' | 'accent'
   /** `sm` is a count beside a tab or a label. */
   size?: 'sm' | 'md'

@@ -1,12 +1,12 @@
 @layer design-system {
   .dialog {
     width: min(440px, calc(100vw - 24px));
-    padding: var(--space-20);
-    border: 1px solid var(--color-hairline-strong);
+    padding: var(--space-24);
+    border: 0;
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     color: var(--color-text);
-    box-shadow: var(--shadow-float);
+    box-shadow: none;
     --sheet-backdrop: var(--color-scrim);
     display: flex;
     flex-direction: column;
@@ -28,13 +28,11 @@
 
   .dialog[data-presentation='sheet'] {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    border-bottom: 0;
   }
 
   .dialog-title {
     margin: 0;
     font: var(--type-headline);
-    font-weight: 600;
     letter-spacing: var(--type-headline-tracking);
     overflow-wrap: anywhere;
   }

@@ -3,7 +3,7 @@ import type { ComponentMeta } from '../../meta'
 export const meta = {
   component: 'Drawer',
   kind: 'primitive',
-  use: 'A panel from an edge: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`.',
+  use: 'A panel from an edge, radius lg on a scrim, with no border or shadow and a round close button: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`.',
   whenNotToUse: [
     { when: 'Short choices on phones', why: 'Menu and Select already turn into sheets by themselves.', instead: '`Menu` or `Select`' },
   ],

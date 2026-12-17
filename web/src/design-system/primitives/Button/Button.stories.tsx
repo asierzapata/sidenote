@@ -95,6 +95,21 @@ export const IconOnly = meta.story({
   ),
 })
 
+/** A round button on the canvas with the floating shadow: use it over content, like a scroll-to-top. */
+export const Float = meta.story({
+  render: (args) => (
+    <div style={{ display: 'flex', gap: 'var(--space-12)', alignItems: 'center', padding: 'var(--space-16)' }}>
+      <Button {...args} variant="float" iconOnly aria-label="Add">
+        <Plus />
+      </Button>
+      <Button {...args} variant="float" iconOnly size="sm" aria-label="Add small">
+        <Plus />
+      </Button>
+      <Button {...args} variant="float">Jump to latest</Button>
+    </div>
+  ),
+})
+
 export const Disabled = meta.story({
   args: { disabled: true },
   play: async ({ canvas }) => {

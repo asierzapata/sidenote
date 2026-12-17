@@ -22,8 +22,9 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: var(--space-20) var(--space-20) var(--space-96);
-    border-left: 1px solid var(--color-hairline);
-    background: var(--color-surface);
+    margin: var(--space-4) var(--space-12) var(--space-12) 0;
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
   }
 
   .pane-section {
@@ -58,7 +59,6 @@
     margin: 0;
     min-width: 0;
     font: var(--type-headline);
-    font-weight: 600;
     letter-spacing: var(--type-headline-tracking);
     overflow: hidden;
     text-overflow: ellipsis;

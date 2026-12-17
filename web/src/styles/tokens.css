@@ -43,6 +43,19 @@
   --l-float-wide: oklch(0 0 0 / 0.08);
   --l-float-tight: oklch(0 0 0 / 0.04);
 
+  /* Agent palette, light: one lightness and chroma so the marks read as a set (brown and gray carry less). Each is 3:1 or more on the canvas. */
+  --l-agent-ink: var(--l-ink);
+  --l-agent-brown: oklch(0.6 0.06 55);
+  --l-agent-red: oklch(0.6 0.12 27);
+  --l-agent-orange: oklch(0.6 0.12 55);
+  --l-agent-amber: oklch(0.6 0.12 80);
+  --l-agent-green: oklch(0.6 0.12 150);
+  --l-agent-teal: oklch(0.6 0.12 195);
+  --l-agent-blue: oklch(0.6 0.12 255);
+  --l-agent-purple: oklch(0.6 0.12 300);
+  --l-agent-pink: oklch(0.6 0.12 350);
+  --l-agent-gray: oklch(0.6 0.01 260);
+
   /* Dark palette */
   --d-canvas: oklch(0.17 0 0);
   --d-theme-color: #0f0f0f; /* The canvas as hex, for the theme-color meta. */
@@ -63,6 +76,19 @@
   --d-float-wide: oklch(0 0 0 / 0.5);
   --d-float-tight: oklch(0 0 0 / 0.3);
 
+  /* Agent palette, dark: one lightness and chroma, lifted to hold 3:1 or more on the dark canvas. Ink flips with the theme. */
+  --d-agent-ink: var(--d-ink);
+  --d-agent-brown: oklch(0.74 0.05 55);
+  --d-agent-red: oklch(0.74 0.12 27);
+  --d-agent-orange: oklch(0.74 0.12 55);
+  --d-agent-amber: oklch(0.74 0.12 80);
+  --d-agent-green: oklch(0.74 0.12 150);
+  --d-agent-teal: oklch(0.74 0.12 195);
+  --d-agent-blue: oklch(0.74 0.12 255);
+  --d-agent-purple: oklch(0.74 0.12 300);
+  --d-agent-pink: oklch(0.74 0.12 350);
+  --d-agent-gray: oklch(0.74 0.01 260);
+
   /* Fallback defaults (light) for browsers without light-dark() */
   --color-surface: var(--l-canvas); /* The one canvas. Use: page, panes, sheets, dialogs, bars. */
   --color-surface-raised: var(--l-fill); /* A gray fill on the canvas. Use: groups, secondary Button, Badge, chips, inputs, code, the selected row. */
@@ -76,6 +102,19 @@
   --color-danger: var(--l-danger); /* Destruction and lateness. Use: destructive actions, overdue dates, urgent text, removed text in diffs. */
   --color-danger-muted: var(--l-danger-muted); /* A faint danger fill. Use: removed rows in diffs and a danger callout. */
   --color-scrim: var(--l-scrim); /* The dim behind a modal. Use: Dialog and Drawer backdrops only. */
+
+  /* Agent colors: the only color in the interface besides danger. Each role is one named agent color for a mark (AgentMark), a dot or a chip; never text on a fill, and never for status. */
+  --color-agent-ink: var(--l-agent-ink); /* Use: the ink agent mark; flips with the theme. */
+  --color-agent-brown: var(--l-agent-brown); /* Use: an agent's brown mark, dot or chip fill. */
+  --color-agent-red: var(--l-agent-red); /* Use: an agent's red mark, dot or chip fill. */
+  --color-agent-orange: var(--l-agent-orange); /* Use: an agent's orange mark, dot or chip fill. */
+  --color-agent-amber: var(--l-agent-amber); /* Use: an agent's amber mark, dot or chip fill. */
+  --color-agent-green: var(--l-agent-green); /* Use: an agent's green mark, dot or chip fill. */
+  --color-agent-teal: var(--l-agent-teal); /* Use: an agent's teal mark, dot or chip fill. */
+  --color-agent-blue: var(--l-agent-blue); /* Use: an agent's blue mark, dot or chip fill. */
+  --color-agent-purple: var(--l-agent-purple); /* Use: an agent's purple mark, dot or chip fill. */
+  --color-agent-pink: var(--l-agent-pink); /* Use: an agent's pink mark, dot or chip fill. */
+  --color-agent-gray: var(--l-agent-gray); /* Use: an agent's gray mark, dot or chip fill. */
 
   /* Derived roles: tints of the roles above, so they follow the theme. Page and component
    * CSS uses these instead of its own color-mix(); a new tint is a new role here. */
@@ -277,6 +316,17 @@
     --color-danger: var(--d-danger);
     --color-danger-muted: var(--d-danger-muted);
     --color-scrim: var(--d-scrim);
+    --color-agent-ink: var(--d-agent-ink);
+    --color-agent-brown: var(--d-agent-brown);
+    --color-agent-red: var(--d-agent-red);
+    --color-agent-orange: var(--d-agent-orange);
+    --color-agent-amber: var(--d-agent-amber);
+    --color-agent-green: var(--d-agent-green);
+    --color-agent-teal: var(--d-agent-teal);
+    --color-agent-blue: var(--d-agent-blue);
+    --color-agent-purple: var(--d-agent-purple);
+    --color-agent-pink: var(--d-agent-pink);
+    --color-agent-gray: var(--d-agent-gray);
     --color-fill-hover: var(--d-hover);
     --color-fill-press: var(--d-press);
     --color-highlight: var(--d-highlight);
@@ -298,6 +348,17 @@
     --color-danger: light-dark(var(--l-danger), var(--d-danger));
     --color-danger-muted: light-dark(var(--l-danger-muted), var(--d-danger-muted));
     --color-scrim: light-dark(var(--l-scrim), var(--d-scrim));
+    --color-agent-ink: light-dark(var(--l-agent-ink), var(--d-agent-ink));
+    --color-agent-brown: light-dark(var(--l-agent-brown), var(--d-agent-brown));
+    --color-agent-red: light-dark(var(--l-agent-red), var(--d-agent-red));
+    --color-agent-orange: light-dark(var(--l-agent-orange), var(--d-agent-orange));
+    --color-agent-amber: light-dark(var(--l-agent-amber), var(--d-agent-amber));
+    --color-agent-green: light-dark(var(--l-agent-green), var(--d-agent-green));
+    --color-agent-teal: light-dark(var(--l-agent-teal), var(--d-agent-teal));
+    --color-agent-blue: light-dark(var(--l-agent-blue), var(--d-agent-blue));
+    --color-agent-purple: light-dark(var(--l-agent-purple), var(--d-agent-purple));
+    --color-agent-pink: light-dark(var(--l-agent-pink), var(--d-agent-pink));
+    --color-agent-gray: light-dark(var(--l-agent-gray), var(--d-agent-gray));
     --color-fill-hover: light-dark(var(--l-hover), var(--d-hover));
     --color-fill-press: light-dark(var(--l-press), var(--d-press));
     --color-highlight: light-dark(var(--l-highlight), var(--d-highlight));

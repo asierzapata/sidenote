@@ -1,12 +1,12 @@
 @layer design-system {
+  /* No separators: whitespace between the rows, a fill card on hover and selection. */
   .list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
     margin: 0;
-    padding: 0;
+    padding: var(--space-4) var(--space-8);
     list-style: none;
-  }
-
-  .list-item {
-    border-bottom: 1px solid var(--color-hairline);
   }
 
   .list-row {
@@ -17,9 +17,9 @@
     gap: var(--space-12);
     width: 100%;
     height: auto;
-    padding: var(--space-12) var(--space-20);
+    padding: var(--space-12) var(--space-16);
     border: 0;
-    border-radius: 0;
+    border-radius: var(--radius-md);
     background: transparent;
     color: inherit;
     text-align: left;
@@ -33,8 +33,6 @@
   }
 
   .list-row[data-selected] {
-    /* The inspector's slip tone, nudged toward the text colour so the row still
-     * reads as selected in dark themes, where slip and canvas are almost equal. */
     background: var(--color-surface-raised);
   }
 
@@ -55,9 +53,7 @@
   .list-row-title {
     min-width: 0;
     overflow: hidden;
-    font-size: var(--type-body-size);
-    font-weight: 600;
-    line-height: var(--type-body-line);
+    font: var(--type-headline);
     color: var(--color-text);
     white-space: nowrap;
     text-overflow: ellipsis;

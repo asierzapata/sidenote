@@ -3,17 +3,22 @@
     width: 100%;
     height: var(--control-md);
     padding: 0 var(--space-12);
-    border: 1px solid var(--color-hairline-strong);
+    border: 0;
     border-radius: var(--radius-sm);
-    background: var(--color-surface);
+    background: var(--color-surface-raised);
     color: var(--color-text);
     font-size: var(--type-footnote-size);
-    transition: border-color var(--motion-fast) var(--ease-out);
+    transition: background var(--motion-fast) var(--ease-out);
   }
 
   .input:focus {
     outline: var(--focus-ring);
     outline-offset: 0;
+  }
+
+  /* A search-like single line: a full pill. */
+  .input[data-shape='pill'] {
+    border-radius: var(--radius-pill);
   }
 
   .input[data-size='lg'] {
@@ -24,7 +29,7 @@
 
   .input[data-multiline] {
     height: auto;
-    min-height: max(var(--control-md), calc(var(--textarea-rows, 1) * var(--type-footnote-line) + 2 * var(--space-8) + 2px));
+    min-height: max(var(--control-md), calc(var(--textarea-rows, 1) * var(--type-footnote-line) + 2 * var(--space-8)));
     padding: var(--space-8) var(--space-12);
     line-height: var(--type-footnote-line);
     resize: none;
@@ -36,7 +41,7 @@
   }
 
   .input[aria-invalid='true'] {
-    border-color: var(--color-danger);
+    color: var(--color-danger);
   }
 
   /* Inputs under 16px make iOS zoom the page on focus (and jolt an open bottom drawer). */

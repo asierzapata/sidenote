@@ -6,7 +6,7 @@ export type EyebrowProps = PartProps<'span'> & {
   tone?: 'secondary' | 'primary'
 }
 
-/** The small uppercase label that names a section, field or group. Renders a span; give
+/** The sentence-case caption that names a section, field or group. Renders a span; give
  * `render={<h2 />}` when it is the section's heading. As the `render` of a ui-sdk part, pass
  * the part's own element on, or it becomes a span: `<PopoverTitle render={<Eyebrow render={<h2 />} />}>`. */
 export function Eyebrow({ tone, render, ...props }: EyebrowProps) {
