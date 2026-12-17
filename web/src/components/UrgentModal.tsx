@@ -14,11 +14,12 @@ import { useRef, useState } from "react";
 
 import type { Entry } from "../lib/api";
 import { useAttention } from "../lib/actions";
-import { authorColor, authorName, snippet, when } from "../lib/format";
+import { authorName, snippet, when } from "../lib/format";
 import { useEntry, useEntryAction, useHome } from "../lib/queries";
 import { Prose } from "./Prose";
 import { SnoozePopover } from "./SnoozePopover";
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { AuthorMark } from './AuthorMark'
 
 const STORAGE_KEY = "sidenote.seen-urgent";
 
@@ -92,11 +93,7 @@ export function UrgentModal() {
             </AlertDialogTitle>
             <span className="urgent-byline">
               <span className="urgent-author">
-                <span
-                  className="urgent-author-dot"
-                  style={{ background: authorColor(shown.author) }}
-                  aria-hidden="true"
-                />
+                <AuthorMark author={shown.author} />
                 {authorName(shown.author)}
                 {shown.author.kind === "agent" && shown.author.description && (
                   <span className="urgent-author-desc" dir="auto">

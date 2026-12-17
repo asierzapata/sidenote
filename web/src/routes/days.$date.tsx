@@ -38,6 +38,7 @@ import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } fro
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 import { Section, SectionMeta } from '../design-system/patterns/Section/Section'
+import { AuthorMark } from '../components/AuthorMark'
 
 export const Route = createFileRoute('/days/$date')({ validateSearch: labelSearch, component: DayScreen })
 
@@ -354,7 +355,7 @@ function HappenedRow({ row, onOpen }: { row: Happened; onOpen: () => void }) {
         <div className="dy-row-top">
           <div className="dy-row-text">
             <span className="lg-row-meta">
-              <span className="dot" style={{ background: authorColor(row.actor) }} aria-hidden="true" />
+              <AuthorMark author={row.actor} />
               <span className="lg-row-author dy-author">{authorName(row.actor)}</span>
               <span>{verb(row)}</span>
               <span className="lg-inline-time">

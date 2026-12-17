@@ -49,3 +49,30 @@ export const Disabled = meta.story({
     await expect(canvas.getByRole('radio', { name: 'Needs you' })).toHaveAttribute('aria-disabled', 'true')
   },
 })
+
+/** Options of different widths: each item takes its content's width, and a long one is clipped. */
+export const Fit = meta.story({
+  args: {
+    fit: true,
+    size: 'sm',
+    children: [
+      <SegmentedControlItem key="all" value="all">All</SegmentedControlItem>,
+      <SegmentedControlItem key="work" value="work">#work</SegmentedControlItem>,
+      <SegmentedControlItem key="long" value="long">#a-label-that-is-far-too-long-for-a-chip-to-hold</SegmentedControlItem>,
+    ],
+  },
+})
+
+/** Stacked, for a short list of choices in a popover. */
+export const Vertical = meta.story({
+  args: { orientation: 'vertical' },
+  render: (args) => (
+    <div style={{ width: 200 }}>
+      <SegmentedControl {...args} />
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('radio', { name: 'Open tasks' }))
+    await expect(canvas.getByRole('radio', { name: 'Open tasks' })).toBeChecked()
+  },
+})

@@ -121,7 +121,7 @@
   --color-accent: var(--color-text); /* The action and focus color: ink. Use: links, the focus ring, the primary action. */
   --color-on-accent: var(--color-surface); /* Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. */
   --color-fill-hover: var(--l-hover); /* A whole row under the pointer or keyboard focus. Use: list, feed and search rows. */
-  --color-fill-press: var(--l-press); /* A whole row while pressed. Use: the :active state of a row link. */
+  --color-fill-press: var(--l-press); /* A whole row while pressed. Use: the :active state of a row link, and a Kbd key. */
   --color-highlight: var(--l-highlight); /* Selected or flashed text. Use: ::selection, the flash on a jumped-to passage. */
   --color-accent-line: color-mix(in srgb, var(--color-accent) 40%, transparent); /* An accent underline. Use: entry references and cited-passage marks. */
   --color-border-control: color-mix(in srgb, var(--color-text) 34%, transparent); /* The outline of an empty toggle control. Use: an unchecked Checkbox. */

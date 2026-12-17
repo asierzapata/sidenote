@@ -236,7 +236,6 @@ body::before {
   opacity: 0;
 }
 
-
 .lg-tab-dot {
   position: absolute;
   top: 6px;
@@ -302,72 +301,8 @@ body::before {
   }
 }
 
-.label-menu-seg {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  isolation: isolate;
-}
-
-.label-menu-indicator {
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  left: 0;
-  width: var(--segmented-control-indicator-width);
-  height: var(--segmented-control-indicator-height);
-  transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-raised);
-  transition: transform var(--motion-spring) var(--ease-spring);
-}
-
-.label-menu-indicator:not([data-visible]) {
-  opacity: 0;
-}
-
-.label-menu-indicator[data-activation-direction='none'] {
-  transition: none;
-}
-
-.label-menu-item {
-  width: 100%;
-  height: var(--control-sm);
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--type-footnote-size);
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-4);
-  text-align: left;
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .label-menu-item:hover {
-    color: var(--color-text);
-  }
-}
-
-.label-menu-item[data-checked] {
-  color: var(--color-accent);
-}
-
-.label-menu-item svg {
-  flex-shrink: 0;
-}
-
 .label-menu-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -490,7 +425,7 @@ body:has(.lg-home:not(.dy)) {
 .lg-home:not(.dy) > .page-header,
 .lg-home:not(.dy) > .lg-capture-wrap,
 .lg-home:not(.dy) > .lg-mobile-labels,
-.lg-home:not(.dy) > .lg-mobile-switch-wrap {
+.lg-home:not(.dy) > .lg-mobile-views {
   flex-shrink: 0;
 }
 
@@ -551,7 +486,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-mobile-labels,
-.lg-mobile-switch-wrap {
+.lg-mobile-views {
   display: none;
 }
 
@@ -884,15 +819,6 @@ body:has(.lg-home:not(.dy)) {
   gap: var(--space-4);
 }
 
-/* Days still renders its empty line with this; Today uses EmptyState. */
-.lg-empty {
-  margin: 0;
-  padding: var(--space-32) var(--space-20);
-  text-align: center;
-  font: var(--type-caption);
-  color: var(--color-text-tertiary);
-}
-
 .lg-feed-end {
   margin: var(--space-16) 0 0;
   padding: var(--space-16) var(--space-20);
@@ -1082,38 +1008,26 @@ body:has(.lg-home:not(.dy)) {
   }
 }
 
+/* Snooze, due date and labels: the popup surface with a pill search on top and rows below.
+ * The popup draws the surface, radius, shadow and the sheet; this only sizes it. */
 .snooze-popover {
-  margin: 0;
-  padding: 0;
   width: 300px;
   max-width: calc(100vw - 16px);
   max-height: var(--available-height);
   overflow: hidden;
-  transform-origin: var(--transform-origin);
-  transition:
-    opacity var(--motion-base) var(--ease-out),
-    transform var(--motion-base) var(--ease-out);
 }
 
-.snooze-popover:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-/* ui-sdk slides the sheet itself (with `translate`); a transform here would double it. */
 .snooze-popover[data-presentation='sheet'] {
   width: 100%;
   max-width: none;
-  padding: var(--space-8) 0 calc(var(--space-12) + env(safe-area-inset-bottom));
+}
+
+/* Opened from the keyboard (`s`): no animation. */
+.snooze-popover[data-instant] {
   transition: none;
 }
 
-.snooze-popover[data-presentation='sheet']:is([data-starting-style], [data-ending-style]) {
-  opacity: 1;
-  transform: none;
-}
-
-/* The sheet is the frame; the command list inside draws no second box. */
+/* The popup is the frame; the command list inside draws no second box. */
 .snooze-popover [data-slot='command'] {
   border: 0;
   border-radius: 0;
@@ -1129,25 +1043,6 @@ body:has(.lg-home:not(.dy)) {
   font-size: var(--type-input-size);
 }
 
-/* Sheet rows sit 8px in from the edge; the search text starts on the same line as
- * their icons, so the sheet has one left edge. */
-.snooze-popover[data-presentation='sheet'] .snooze-menu-list {
-  padding: var(--space-4) var(--space-8);
-}
-
-.snooze-popover[data-presentation='sheet'] .snooze-menu-search {
-  padding: var(--space-12) var(--space-8);
-}
-
-/* Opened from the keyboard (`s`): no animation. */
-.snooze-popover[data-instant] {
-  transition: none;
-}
-
-.snooze-popover .menu-item[data-highlighted] {
-  background: var(--color-surface-raised);
-}
-
 .snooze-popover .menu-item [data-slot='command-item-icon'] {
   color: var(--color-text-secondary);
   display: inline-flex;
@@ -1155,9 +1050,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .snooze-custom-trigger {
-  margin-top: 2px;
-  padding-top: var(--space-8);
-  border-top: 1px solid var(--color-hairline);
+  margin-top: var(--space-4);
 }
 
 .snooze-pick-field {
@@ -1172,12 +1065,6 @@ body:has(.lg-home:not(.dy)) {
   width: 100%;
   max-width: none;
   padding: var(--space-12) var(--space-16) calc(var(--space-20) + env(safe-area-inset-bottom));
-  border: 0;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--color-surface-popup);
-  color: var(--color-text);
-  box-shadow: none;
-  /* No transform/transition: ui-sdk slides the sheet with `translate`. */
 }
 
 .mobile-capture-head {
@@ -1319,69 +1206,6 @@ body:has(.lg-home:not(.dy)) {
     display: none;
   }
 
-  .lg-mobile-label-seg {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    isolation: isolate;
-  }
-
-  /* A full-width pill clipped to the checked chip: chips differ in width, and
-   * clip-path slides between them without animating layout. */
-  .lg-mobile-label-ind {
-    position: absolute;
-    z-index: -1;
-    top: var(--segmented-control-indicator-top);
-    left: 0;
-    right: 0;
-    width: auto;
-    height: var(--segmented-control-indicator-height);
-    border: 0;
-    border-radius: 0;
-    background: var(--color-text);
-    box-shadow: none;
-    clip-path: inset(
-      0 calc(100% - var(--segmented-control-indicator-left) - var(--segmented-control-indicator-width)) 0
-        var(--segmented-control-indicator-left) round 999px
-    );
-    transition: clip-path var(--motion-base) var(--ease-in-out);
-  }
-
-  .lg-mobile-label-ind:not([data-visible]) {
-    opacity: 0;
-  }
-
-  .lg-mobile-label-ind[data-activation-direction='none'] {
-    transition: none;
-  }
-
-  .lg-mobile-label-item {
-    height: var(--control-sm);
-    padding: 0 var(--space-8);
-    max-width: 180px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--color-text-secondary);
-    font-size: var(--type-caption-size);
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    position: relative;
-    transition: transform var(--motion-press) var(--ease-out);
-  }
-
-  .lg-mobile-label-item:active,
-  .lg-mobile-switch-item:active {
-    transform: scale(0.97);
-  }
-
   .lg-mobile-labels {
     display: flex;
     align-items: center;
@@ -1392,88 +1216,18 @@ body:has(.lg-home:not(.dy)) {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    height: 27px;
+    height: var(--control-sm);
     padding: 0 var(--space-8);
     color: var(--color-text-tertiary);
     font-size: var(--type-caption-size);
     white-space: nowrap;
   }
 
-  .lg-mobile-label-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* The checked chip shows the ink plate behind it; the others sit on a fill. */
-  .lg-mobile-label-item:not([data-checked]) {
-    background: var(--color-surface-raised);
-  }
-
-  .lg-mobile-label-item[data-checked] {
-    color: var(--color-surface);
-  }
-
-  /* Feed | Tasks: the design-system SegmentedControl, full width. The `.lg-mobile-switch*`
-   * rules below only serve Agents and Context until they move to the same control. */
-  .lg-mobile-switch-wrap {
-    display: block;
+  /* Feed | Tasks, Filter agents, Context view: a SegmentedControl as wide as the page,
+   * because a grid stretches its item. */
+  .lg-mobile-views {
+    display: grid;
     padding: 0 var(--space-16) var(--space-8);
-  }
-
-  .lg-mobile-switch-wrap > .segmented {
-    display: grid;
-    width: 100%;
-  }
-
-  .lg-mobile-switch {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 2px;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--color-surface-raised);
-    isolation: isolate;
-  }
-
-  .lg-mobile-switch-ind {
-    position: absolute;
-    z-index: -1;
-    top: 0;
-    left: 0;
-    width: var(--segmented-control-indicator-width);
-    height: var(--segmented-control-indicator-height);
-    transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface-active);
-    transition: transform var(--motion-base) var(--ease-out);
-  }
-
-  .lg-mobile-switch-ind:not([data-visible]) {
-    opacity: 0;
-  }
-
-  .lg-mobile-switch-ind[data-activation-direction='none'] {
-    transition: none;
-  }
-
-  .lg-mobile-switch-item {
-    height: var(--control-md);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: transparent;
-    color: var(--color-text-secondary);
-    font: var(--type-caption);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform var(--motion-press) var(--ease-out);
-  }
-
-  .lg-mobile-switch-item[data-checked] {
-    color: var(--color-text);
-    font-weight: 500;
   }
 
   .lg-home[data-mobile-view='feed'] .lg-side-pane {
@@ -1541,32 +1295,12 @@ body:has(.lg-home:not(.dy)) {
   }
 }
 
-/* Touch: grow the hit area, not the look. Chips in a horizontal strip only grow
- * vertically so neighbours don't steal each other's taps. */
-@media (pointer: coarse) {
-  .lg-mobile-label-item {
-    position: relative;
-  }
-
-  .lg-mobile-label-item::after {
-    content: '';
-    position: absolute;
-    inset: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-8));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .lg-mobile-label-item,
-  .lg-mobile-switch-item,
-  .label-menu-indicator,
-  .lg-mobile-label-ind,
-  .lg-mobile-switch-ind,
   .lg-done-panel,
   .lg-status-pill {
     transition-duration: 0ms;
-  }
+}
 
-  .snooze-popover,
   .toast,
   .lg-task-slot {
     transition-property: opacity;

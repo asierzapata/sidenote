@@ -22,7 +22,6 @@ import { useShell } from '../lib/shell'
 import type { ContextItem, Entry } from '../lib/api'
 import {
   askingLabel,
-  authorColor,
   authorName,
   dayDate,
   due,
@@ -43,6 +42,7 @@ import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Separator } from '../design-system/primitives/Separator/Separator'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 import { Section, SectionMeta } from '../design-system/patterns/Section/Section'
+import { AuthorMark } from '../components/AuthorMark'
 
 export const Route = createFileRoute('/')({ validateSearch: labelSearch, component: HomeScreen })
 
@@ -236,7 +236,7 @@ function HomeScreen() {
 
       <MobileLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
 
-      <div className="lg-mobile-switch-wrap">
+      <div className="lg-mobile-views">
         <SegmentedControl
           aria-label="Today view"
           size="sm"
@@ -466,7 +466,7 @@ function LedgerRow({
           <Link to="/entries/$id" params={{ id: String(entry.id) }} className="lg-row-link" onClick={onOpenEntry}>
             <span className="lg-row-meta">
               <span className="lg-row-meta-lead">
-                <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                <AuthorMark author={entry.author} />
                 <span className="lg-row-author" title={authorName(entry.author)}>
                   {authorName(entry.author)}
                 </span>

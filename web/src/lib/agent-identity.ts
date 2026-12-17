@@ -94,3 +94,8 @@ export function setShapeOverride(id: number, shape: AgentMarkShape | null) {
 export function agentMark(agent: { id: number; color: string }): { color: AgentMarkColor; shape: AgentMarkShape } {
   return { color: agentColorName(agent.color, agent.id), shape: agentShape(agent.id) }
 }
+
+/** The CSS color of an agent's palette color, for a tick or a swatch that isn't a whole mark. */
+export function agentColorVar(agent: { id: number; color: string }): string {
+  return `var(--color-agent-${agentColorName(agent.color, agent.id)})`
+}

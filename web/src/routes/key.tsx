@@ -57,6 +57,7 @@ function KeyScreen() {
           <FieldLabel>Owner key</FieldLabel>
           <Input
             size="lg"
+            shape="pill"
             type="password"
             autoComplete="current-password"
             autoCapitalize="off"
@@ -72,7 +73,7 @@ function KeyScreen() {
             </FieldError>
           )}
         </Field>
-        <Button type="submit" variant="primary" disabled={checking || !key.trim()}>
+        <Button type="submit" variant="primary" className="key-action" disabled={checking || !key.trim()}>
           {checking ? 'Checking…' : 'Sign in'}
         </Button>
         <p className="key-help">

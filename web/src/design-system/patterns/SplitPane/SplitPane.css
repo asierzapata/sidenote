@@ -21,10 +21,11 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: var(--space-20) var(--space-20) var(--space-96);
-    margin: var(--space-4) var(--space-12) var(--space-12) 0;
-    border-radius: var(--radius-md);
-    background: var(--color-surface-raised);
+    padding: var(--space-20) var(--space-24) var(--space-96);
+    /* Flat: the canvas, one hairline at its edge. A fill here would be the same gray as a
+       Group inside it, and the group would vanish. */
+    border-inline-start: 1px solid var(--color-hairline);
+    background: transparent;
   }
 
   .pane-section {

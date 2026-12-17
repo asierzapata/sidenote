@@ -2,11 +2,7 @@
 // the page bar. On desktop the rail's Labels section does the same job.
 // Lives in the URL (?label=work), so it survives reload and carries between Today and Days.
 
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Link } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 
@@ -39,17 +35,15 @@ export function MobileLabelFilter({ label, onChange }: { label?: string; onChang
     <div className="lg-mobile-labels" ref={row}>
       <SegmentedControl
         aria-label="Filter by label"
-        className="lg-mobile-label-seg"
+        size="sm"
+        fit
         value={label ?? ALL}
         onValueChange={(val) => onChange(val === ALL || !val ? undefined : val)}
       >
-        <SegmentedControlIndicator className="lg-mobile-label-ind" />
-        <SegmentedControlItem value={ALL} className="lg-mobile-label-item">
-          All
-        </SegmentedControlItem>
+        <SegmentedControlItem value={ALL}>All</SegmentedControlItem>
         {names.map((name) => (
-          <SegmentedControlItem key={name} value={name} className="lg-mobile-label-item" title={`#${name}`}>
-            <span className="lg-mobile-label-text">#{name}</span>
+          <SegmentedControlItem key={name} value={name} title={`#${name}`}>
+            #{name}
           </SegmentedControlItem>
         ))}
       </SegmentedControl>

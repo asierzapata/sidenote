@@ -1,4 +1,5 @@
 import preview from '../../../../.storybook/preview'
+import '../Popup/Popup.css'
 import { Kbd } from './Kbd'
 
 const meta = preview.meta({ component: Kbd })
@@ -27,6 +28,18 @@ export const Selected = meta.story({
       <Kbd tone="primary">1</Kbd>
       <Kbd>2</Kbd>
       <Kbd>3</Kbd>
+    </div>
+  ),
+})
+
+/** The fill is translucent, so the keys show on the popup surface in both themes. */
+export const OnPopup = meta.story({
+  render: () => (
+    <div className="popup" style={{ display: 'inline-flex', gap: 'var(--space-4)' }}>
+      <Kbd>↑</Kbd>
+      <Kbd>↓</Kbd>
+      <Kbd>↵</Kbd>
+      <Kbd size="md">Esc</Kbd>
     </div>
   ),
 })

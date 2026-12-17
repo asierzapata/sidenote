@@ -6,8 +6,8 @@ import {
   CommandItemIcon,
   CommandList,
 } from '@ui-sdk/react/command'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
+import { Field, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
@@ -164,7 +164,7 @@ export function DuePopover({
             >
               <Field className="snooze-pick-field">
                 <FieldLabel className="visually-hidden">Due date</FieldLabel>
-                <Input type="date" value={custom} onValueChange={setCustom} />
+                <Input shape="pill" type="date" value={custom} onValueChange={setCustom} />
               </Field>
               <Button type="submit" variant="primary" size="sm" disabled={!custom}>
                 Set

@@ -2,16 +2,12 @@
 // label and opens the list. Phones use MobileLabelFilter's chip strip instead.
 // The filter lives in the URL (?label=work); the page passes the value and what to do with it.
 
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { Button } from '../design-system/primitives/Button/Button'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { Chevron, Hash } from '../design-system/icons/Icons'
 import { useLabels } from '../lib/queries'
@@ -64,20 +60,19 @@ export function LabelFilterMenu({
         </PopoverTitle>
         <SegmentedControl
           orientation="vertical"
+          size="sm"
           aria-label="Filter by label"
-          className="label-menu-seg"
           value={value ?? ALL}
           onValueChange={(v) => {
             setOpen(false)
             onChange(v === ALL || !v ? undefined : v)
           }}
         >
-          <SegmentedControlIndicator className="label-menu-indicator" />
-          <SegmentedControlItem value={ALL} className="label-menu-item">
+          <SegmentedControlItem value={ALL}>
             <span className="label-menu-name">All entries</span>
           </SegmentedControlItem>
           {labels.map((l) => (
-            <SegmentedControlItem key={l.name} value={l.name} className="label-menu-item" title={`#${l.name}`}>
+            <SegmentedControlItem key={l.name} value={l.name} title={`#${l.name}`}>
               <Hash size={12} />
               <span className="label-menu-name">{l.name}</span>
               <span className="label-menu-count">{count.format(l.count)}</span>

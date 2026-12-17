@@ -3,7 +3,7 @@
 /* ---- Keyboard shortcuts dialog (?) ----------------------------------------- */
 
 .sc-dialog {
-  gap: var(--space-16);
+  gap: 0;
   position: fixed;
   top: 50%;
   left: 50%;
@@ -55,12 +55,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.sc-group-title {
-  margin: 0;
-  font: var(--type-caption);
-  color: var(--color-text-tertiary);
 }
 
 .sc-list {
@@ -240,22 +234,10 @@
   color: var(--color-text);
 }
 
-.cp-dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: var(--radius-pill);
-}
-
 /* A leading dot sits centred in the same 16px slot as a row icon, so Recent and
  * Go to titles start on one text column. */
-.cp-row > .cp-dot:first-child {
+.cp-row > .dot:first-child {
   margin-inline: var(--space-4);
-}
-
-.cp-dot-lg {
-  width: 10px;
-  height: 10px;
 }
 
 .cp-mark {

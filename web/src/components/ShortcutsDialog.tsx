@@ -1,6 +1,6 @@
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
-
 
 interface ShortcutRow {
   keys: string[]
@@ -69,14 +69,16 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
         <div className="sc-body">
           {GROUPS.map((group) => (
             <section key={group.title} className="sc-group">
-              <h2 className="sc-group-title">{group.title}</h2>
+              <Eyebrow render={<h2 />}>
+                {group.title}
+              </Eyebrow>
               <ul className="sc-list">
                 {group.items.map((item) => (
                   <li key={item.label} className="sc-row">
                     <span className="sc-label">{item.label}</span>
                     <span className="sc-keys">
                       {item.keys.map((k) => (
-                        <Kbd key={k}  size="md">
+                        <Kbd key={k} size="md">
                           {k}
                         </Kbd>
                       ))}

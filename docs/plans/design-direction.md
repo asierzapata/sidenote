@@ -98,7 +98,7 @@ We take the *principles* from Grok Bot, not its assets: no copying its mascot fa
 
 Grok-soft, decided from the dev-only skin picker on the real app (Today and Agents, light, dark and phone).
 
-- Direction: the spec above as written. Source of truth for exact values: `web/src/proto/skins/grok.css` until Phase 2 ports it into `tokens.css`, then the prototype is deleted.
+- Direction: the spec above as written. Source of truth for exact values: `web/src/styles/tokens.css` (ported from the prototype skin, which is now deleted).
 - Colors in OKLCH: canvas `1` / `0.17`, fill `0.965` / `0.22`, fill-strong `0.935` / `0.27`, popup `1` / `0.24`. Text `0.18` / `0.96`, secondary `0.40` / `0.80`, tertiary `0.46` / `0.72` (contrast still to be measured). Danger `oklch(0.52 0.2 27)` / `oklch(0.74 0.16 25)`. Hairline 8% / 10%, strong 12% / 16%. Scrim 32% / 60%.
 - One floating shadow: `0 8px 32px` at 8% (50% dark) plus `0 1px 2px` at 4% (30% dark).
 - Radii 10 / 20 / 32 / pill. Type: display 32/38, title 22/28, headline 16/22, body 15/22, small 13/18, caption 12/16, weights 400/500, sans only.

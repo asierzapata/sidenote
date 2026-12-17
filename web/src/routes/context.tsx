@@ -1,11 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
-import {
-  SegmentedControl as BaseSegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem as BaseSegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -44,6 +39,7 @@ import { Input, Textarea } from '../design-system/primitives/Input/Input'
 import { Separator } from '../design-system/primitives/Separator/Separator'
 import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from '../design-system/patterns/SplitPane/SplitPane'
 import { Form, FormActions } from '../design-system/patterns/Form/Form'
+import { AgentDot } from '../components/AuthorMark'
 
 export const Route = createFileRoute('/context')({
   validateSearch: (search: Record<string, unknown>): { item?: number } => {
@@ -489,15 +485,14 @@ function ContextScreen() {
         </PageHeaderActions>
       </PageHeader>
 
-      <div className="lg-mobile-switch-wrap">
-        <BaseSegmentedControl aria-label="View" className="lg-mobile-switch" value={view} onValueChange={pickView}>
-          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
+      <div className="lg-mobile-views">
+        <SegmentedControl aria-label="View" size="sm" value={view} onValueChange={pickView}>
           {views.map((v) => (
-            <BaseSegmentedControlItem key={v.value} value={v.value} className="lg-mobile-switch-item">
+            <SegmentedControlItem key={v.value} value={v.value}>
               {v.label}
-            </BaseSegmentedControlItem>
+            </SegmentedControlItem>
           ))}
-        </BaseSegmentedControl>
+        </SegmentedControl>
       </div>
 
       {view === 'agents' ? (
@@ -663,7 +658,7 @@ function ObservationRow({
           <ListRowDescription>
             <span className="cx-row-sub">
               <span className="cx-agent">
-                <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+                <AgentDot agent={o.agent} />
                 {o.agent.name} noticed
               </span>
               {sub && <span className="cx-row-excerpt">{sub}</span>}
@@ -709,7 +704,7 @@ function ObservationInspector({
 
       <div className="cx-obs-head">
         <span className="cx-agent">
-          <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+          <AgentDot agent={o.agent} />
           {o.agent.name}
         </span>
         <h2 className="cx-obs-claim" dir="auto">
@@ -866,7 +861,7 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
               {flagged && <span className="cx-stale">Stale</span>}
               {item.agent && (
                 <span className="cx-agent">
-                  <span className="dot" style={{ background: item.agent.color }} aria-hidden="true" />
+                  <AgentDot agent={item.agent} />
                   only {item.agent.name}
                 </span>
               )}
@@ -982,7 +977,7 @@ function ItemInspector({
                 <li key={o.id}>
                   <Button variant="quiet" className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
                     <span className="cx-noticed-body">
-                      <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+                      <AgentDot agent={o.agent} />
                       <span className="cx-noticed-title" dir="auto">
                         {o.title}
                       </span>

@@ -121,7 +121,7 @@ function Consent() {
           <Field invalid={!!error}>
             <FieldLabel>Agent name</FieldLabel>
             <Input
-             
+              shape="pill"
               value={name}
               autoCapitalize="off"
               spellCheck={false}

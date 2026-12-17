@@ -16,15 +16,16 @@
     outline-offset: 0;
   }
 
-  /* A search-like single line: a full pill. */
-  .input[data-shape='pill'] {
-    border-radius: var(--radius-pill);
-  }
-
   .input[data-size='lg'] {
     height: var(--control-lg);
     border-radius: var(--radius-md);
     font-size: var(--type-body-size);
+  }
+
+  /* A search-like single line: a full pill. */
+  .input[data-shape='pill'] {
+    padding-inline: var(--space-16);
+    border-radius: var(--radius-pill);
   }
 
   .input[data-multiline] {

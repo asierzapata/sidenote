@@ -43,9 +43,20 @@ export type ComponentMeta = {
    * CSS properties a page class or inline style on a part may set, by part name; `*` is
    * every part, and `['*']` lets a part take anything. `layout`, `motion` and `container`
    * stand for those lists. Default: `{ '*': ['layout', 'motion'] }`. A part rendered with
-   * `unstyled` brings its own look and isn't checked.
+   * `unstyled` brings its own look and isn't checked, but only where `unstyledAllowed` names it.
    */
   restyle?: Record<string, readonly string[]>
+  /**
+   * The only page classes a call site may pair with `unstyled` on this component, each with
+   * why that surface can't use the shared look. Without an entry, `unstyled` is a finding.
+   */
+  unstyledAllowed?: Record<string, string>
+  /**
+   * For a part that is CSS only (no component, so no call site to read): the design-system
+   * classes that draw it, each mapped to the `restyle` part that governs it. A page rule
+   * whose subject is one of them may set only what that part allows.
+   */
+  classes?: Record<string, string>
   /** Raw elements this component replaces in app code. */
   replaces?: readonly string[]
   /** One correct call, copied from the app or a story. */

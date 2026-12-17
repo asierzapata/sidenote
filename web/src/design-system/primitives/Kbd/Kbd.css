@@ -9,7 +9,9 @@
     padding: 0 var(--space-4);
     border: 0;
     border-radius: var(--radius-sm);
-    background: var(--color-surface-raised);
+    /* A translucent fill reads on the canvas, a group and the popup alike; the gray fills
+       are too close to the popup's own gray in dark. */
+    background: var(--color-fill-press);
     color: var(--color-text-tertiary);
     font: var(--type-data-small);
     line-height: 1;

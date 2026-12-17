@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Agent, Entry, Label } from '../lib/api'
 import { PHONE } from '../lib/breakpoints'
-import { ago, authorColor, authorName, snippet, when } from '../lib/format'
+import { ago, authorName, snippet, when } from '../lib/format'
 import { MOD } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
@@ -24,6 +24,7 @@ import { useCopyReference } from '../lib/reference'
 import { AgentsIcon, Calendar, CompassIcon, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
+import { AgentDot, AuthorMark } from './AuthorMark'
 
 type Props = {
   open: boolean
@@ -306,7 +307,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
                   </CommandGroupLabel>
                   {entries.map((entry) => (
                     <CommandItem key={entry.id} value={`entry:${entry.id}`} label={entry.title} className="cp-row">
-                      <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                      <AuthorMark author={entry.author} />
                       <span className="cp-row-title">
                         <Match text={entry.title} query={query} />
                       </span>
@@ -353,7 +354,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
                   <CommandGroupLabel className="cp-group-label" render={<Eyebrow render={<div />} />}>Correspondents</CommandGroupLabel>
                   {agents.map((agent) => (
                     <CommandItem key={agent.id} value={`agent:${agent.name}`} label={agent.name} className="cp-row">
-                      <span className="cp-dot" style={{ background: agent.color }} aria-hidden="true" />
+                      <AgentDot agent={agent} />
                       <span className="cp-row-title">
                         <Match text={agent.name} query={query} />
                       </span>
@@ -437,7 +438,7 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
           </div>
           <h3 className="cp-heading">{entry.title}</h3>
           <div className="cp-byline">
-            <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+            <AuthorMark author={entry.author} />
             <span>{authorName(entry.author)}</span>
             {entry.labels.slice(0, 3).map((l) => (
               <span key={l} className="cp-chip">
@@ -490,7 +491,7 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
             </Eyebrow>
           </div>
           <div className="cp-agent-head">
-            <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
+            <AgentDot agent={preview.agent} />
             <h3 className="cp-heading">{preview.agent.name}</h3>
           </div>
           {preview.agent.description && (

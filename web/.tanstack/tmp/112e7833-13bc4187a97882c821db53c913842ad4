@@ -1,0 +1,9 @@
+import { createFileRoute } from '@tanstack/react-router'
+
+export const Route = createFileRoute('/zz-scratch')({
+  component: RouteComponent,
+})
+
+function RouteComponent() {
+  return <div>Hello "/zz-scratch"!</div>
+}

@@ -6,8 +6,8 @@ import {
   CommandItemIcon,
   CommandList,
 } from '@ui-sdk/react/command'
-import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
+import { Field, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Input } from '../design-system/primitives/Input/Input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
 import { useMemo, useState } from 'react'
 
@@ -145,6 +145,7 @@ export function SnoozePopover({
               <Field className="snooze-pick-field">
                 <FieldLabel className="visually-hidden">Custom snooze date and time</FieldLabel>
                 <Input
+                  shape="pill"
                   type="datetime-local"
                   min={minimum}
                   value={custom}

@@ -38,7 +38,6 @@ import { useDraft, usePersisted } from '../lib/drafts'
 import { diffHtml, diffWords, type Part } from '../lib/diff'
 import {
   askingLabel,
-  authorColor,
   authorName,
   changeSummary,
   describe,
@@ -80,6 +79,7 @@ import { IMAGE_ACCEPT, imageFilesFromDataTransfer, insertMarkdownAtCursor, useIm
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { ListRow, ListRowBody, ListRowTitle } from '../design-system/patterns/ListRow/ListRow'
 import { Badge } from '../design-system/primitives/Badge/Badge'
+import { AuthorMark } from '../components/AuthorMark'
 
 export const Route = createFileRoute('/entries/$id')({
   validateSearch: (raw: Record<string, unknown>): { deleted?: string } => ({
@@ -1056,7 +1056,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
             <div className="en-meta">
               <Popover presentation="auto">
                 <PopoverTrigger className="en-meta-edit en-author" aria-label={`Details: from ${authorName(entry.author)}`}>
-                  <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                  <AuthorMark author={entry.author} />
                   <span className="en-author-name">{authorName(entry.author)}</span>
                   <Chevron open={false} />
                 </PopoverTrigger>
@@ -1449,7 +1449,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                           {ref.title || `#${ref.id}`}
                         </span>
                         <span className="en-backlink-meta">
-                          <span className="dot" style={{ background: authorColor(ref.author) }} aria-hidden="true" />
+                          <AuthorMark author={ref.author} />
                           <span className="en-backlink-author">{authorName(ref.author)}</span>
                           <span aria-hidden="true">·</span>
                           <time dateTime={ref.created_at}>{when(ref.created_at)}</time>
@@ -1937,7 +1937,7 @@ function HistoryItem({
   return (
     <li className="en-history-item" data-new={unseen || undefined} data-showing={showing || undefined}>
       <div className="en-history-head">
-        <span className="dot" style={{ background: authorColor(event.actor) }} aria-hidden="true" />
+        <AuthorMark author={event.actor} />
         <span className="en-history-actor" title={authorName(event.actor)}>
           {authorName(event.actor)}
         </span>

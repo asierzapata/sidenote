@@ -11,12 +11,13 @@
 // room) and down for gaps, margins and insets (the density between rows).
 //
 // Type: font-size, line-height and letter-spacing come from a --type-* preset, font-weight
-// is 300, 400, 500 or 600, and a `font:` shorthand names a preset or the prose scale.
+// is 400 or 500 (`inherit` and `normal` are fine, so a <strong> reset works; 300, 600, 700,
+// bold and bolder are findings), and a `font:` shorthand names a preset or the prose scale.
+// No text-transform: uppercase, and letter-spacing is 0, normal, inherit or a --type-*-tracking.
 // Unitless line heights (`line-height: 1`), relative sizes (em, %) and `inherit` are fine.
-// --write picks the preset for each rule from its size, family and case, snaps odd weights
-// up (450→500, 550→600, 700→600), drops the serif from headings (titles are light sans:
-// large titles and titles also take the light weight), and keeps the label tracking on
-// uppercase text.
+// --write picks the preset for each rule from its size, family and case, snaps weights to
+// 400 or 500 (300→400, 450→500, 550/600/700/bold→500), drops the serif from headings (titles
+// are sans: large titles and titles also take the title weight).
 //
 // Motion: transition and animation times come from the --motion-* durations (0 stays),
 // and easing from the --ease-* curves (`linear` stays). --write snaps a raw time to the
@@ -116,8 +117,13 @@ const PRESETS = {
   "data-small": { size: 12, line: 16, weight: 400, family: "sans" },
   code: { size: 13, line: 20, weight: 400, family: "mono" },
 };
-const WEIGHTS = new Set(["300", "400", "500", "600"]);
-const snapWeight = (w) => (w === "450" ? "500" : w === "550" || w === "700" ? "600" : w);
+const WEIGHTS = new Set(["400", "500", "inherit", "normal", "initial", "unset"]);
+const snapWeight = (w) => (w === "300" || w === "lighter" || /^[1-3]\d\d$/.test(w) ? "400" : "500");
+// A custom property (var(--x)) is held to the same rule once resolved against tokens.css.
+const weightOk = (v) => {
+  const m = v.match(/^var\((--[a-z0-9-]+)(?:,[^)]*)?\)$/);
+  return WEIGHTS.has(v) || (m ? WEIGHTS.has((tokensCss.match(new RegExp(`${m[1]}:\\s*([^;]+);`)) ?? [])[1]?.trim()) : false);
+};
 
 function pickPreset(size, family, upper) {
   if (family === "mono") return "code";
@@ -154,7 +160,7 @@ function type(file, lines, report) {
     const sizePx = sizeDecl && /^[\d.]+px$/.test(sizeDecl.value) ? parseFloat(sizeDecl.value) : short ? parseFloat(short[3]) : null;
     const rawLine = get("line-height") && /px$/.test(get("line-height").value);
     const rawTrack = get("letter-spacing") && !/^(0|normal|inherit|var\(.*\))$/.test(get("letter-spacing").value);
-    const badWeight = get("font-weight") && !WEIGHTS.has(get("font-weight").value) && /^\d+$/.test(get("font-weight").value);
+    const badWeight = get("font-weight") && !weightOk(get("font-weight").value);
     if (sizePx == null && !rawLine && !rawTrack && !badWeight) return;
 
     const familyDecl = get("font-family");
@@ -213,6 +219,26 @@ function type(file, lines, report) {
       lines[familyDecl.i] = null;
     }
   }
+}
+
+// Uppercase and tracking are not part of the style. A letter-spacing on a rule with no size of
+// its own is invisible to type() above, and an uppercase transform is never rewritten, so both
+// are checked here for every line type() hasn't already reported.
+const TRACKING_OK = /^(0|normal|inherit|initial|unset|var\(--type-[a-z-]+-tracking\))$/;
+function bans(file, lines, report, reported) {
+  lines.forEach((line, i) => {
+    if (line === null || reported.has(i) || /\/\*\s*raw:/.test(line)) return;
+    // Every declaration on the line, so a rule written on one line is read too.
+    for (const m of line.matchAll(/(?:^|[{;])\s*(font|font-weight|letter-spacing|text-transform)\s*:\s*([^;}]+)/g)) {
+      const [, prop, value] = m;
+      const v = value.trim();
+      if (prop === "text-transform" && v === "uppercase") report(i, "text-transform: uppercase: labels are sentence case (use --type-label or --type-caption)", false);
+      else if (prop === "letter-spacing" && !TRACKING_OK.test(v)) report(i, `letter-spacing: ${v}: use 0 or a --type-*-tracking`, false);
+      else if (prop === "font-weight" && !weightOk(v)) report(i, `font-weight: ${v}: weights are 400 and 500`, false);
+      else if (prop === "font" && /(^|\s)(bold|bolder|lighter|[1-9]00)(\s|$)/.test(v) && !/^var\(/.test(v) && !/(^|\s)(400|500)(\s|$)/.test(v))
+        report(i, `font: ${v}: weights are 400 and 500`, false);
+    }
+  });
 }
 
 // ---- Motion -------------------------------------------------------------------------
@@ -413,9 +439,11 @@ for (const full of cssFiles) {
   const file = path.relative(path.join(root, "web/src"), full).replace(/^styles\//, "");
   const before = fs.readFileSync(full, "utf8");
   const lines = before.split("\n");
-  const report = (i, msg, moved) => findings.push({ where: `${file}:${i + 1}`, msg, moved });
+  const reported = new Set();
+  const report = (i, msg, moved) => (reported.add(i), findings.push({ where: `${file}:${i + 1}`, msg, moved }));
   spacing(file, lines, report);
   type(file, lines, report);
+  bans(file, lines, report, reported);
   motion(file, lines, report);
   controls(file, lines, report);
   layers(file, lines, report);
@@ -482,7 +510,7 @@ const RETIRED = {
 // Textarea stay importable for text surfaces with their own look (the capture line, the
 // title editor); the form look is ours. Button may be imported for an unstyled button, but
 // only as BaseButton, so `Button` always means ours.
-const WRAPPED = { select: "Select", menu: "Menu", popover: "Popover", dialog: "Dialog", "alert-dialog": "AlertDialog", drawer: "Drawer", checkbox: "Checkbox", switch: "Switch", separator: "Separator" };
+const WRAPPED = { select: "Select", menu: "Menu", popover: "Popover", dialog: "Dialog", "alert-dialog": "AlertDialog", drawer: "Drawer", "segmented-control": "SegmentedControl", checkbox: "Checkbox", switch: "Switch", separator: "Separator" };
 {
   const src = path.join(root, "web/src");
   const retired = new Map(Object.entries(RETIRED).flatMap(([by, list]) => list.map((c) => [c, by])));
@@ -574,6 +602,12 @@ for (const f of walkDir(dsDir, /\.meta\.ts$/)) METAS.set(f.replace(/\.meta\.ts$/
 
   /** class → where a design-system part receives it */
   const uses = new Map();
+  // A CSS-only part (Popup) has no call site: its classes stand for it in page rules.
+  for (const meta of METAS.values())
+    for (const [cls, part] of Object.entries(meta.classes ?? {})) {
+      const ok = allowed(meta, part);
+      if (ok) uses.set(cls, [{ part, meta, where: `design-system class .${cls}`, ok, names: (meta.restyle?.[part] ?? ["layout", "motion"]).join(", ") }]);
+    }
   const tsx = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? (e.name === "design-system" ? [] : tsx(path.join(dir, e.name))) : /\.tsx$/.test(e.name) ? [path.join(dir, e.name)] : []);
   for (const file of tsx(src)) {
@@ -592,8 +626,19 @@ for (const f of walkDir(dsDir, /\.meta\.ts$/)) METAS.set(f.replace(/\.meta\.ts$/
       const hit = parts.get(m[1]);
       if (!hit) continue;
       const attrs = topAttrs(attrsOf(text, m.index + m[0].length));
-      if (attrs.has("unstyled")) continue;
       const where = `${rel}:${lineAt(text, m.index)}`;
+      if (attrs.has("unstyled")) {
+        // `unstyled` drops the shared look, so it is only for the surfaces a meta names.
+        const allowedFor = Object.keys(hit.meta.unstyledAllowed ?? {});
+        if (!words(attrs.get("className")).some((c) => allowedFor.includes(c)))
+          findings.push({
+            where,
+            msg: `unstyled on ${hit.part}: ${allowedFor.length ? `only for ${allowedFor.map((c) => "." + c).join(", ")}` : "this component allows none"}. Use the shared look, or add the class with a reason to unstyledAllowed in ${hit.meta.file}`,
+            moved: false,
+            key: `unstyled on ${hit.part}`,
+          });
+        continue;
+      }
       const ok = allowed(hit.meta, hit.part);
       const names = (hit.meta.restyle?.[hit.part] ?? hit.meta.restyle?.["*"] ?? ["layout", "motion"]).join(", ");
       for (const cls of words(attrs.get("className"))) {

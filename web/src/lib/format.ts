@@ -1,3 +1,4 @@
+import { agentColorVar } from './agent-identity'
 import type { Author, Entry, EntryEvent } from './api'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -79,7 +80,7 @@ export function ago(iso: string | null, now = new Date()) {
 }
 
 export const authorName = (a: Author) => (a.kind === 'agent' ? a.name : a.kind === 'owner' ? 'You' : 'Sidenote')
-export const authorColor = (a: Author) => (a.kind === 'agent' ? a.color : 'var(--color-text-tertiary)')
+export const authorColor = (a: Author) => (a.kind === 'agent' ? agentColorVar(a) : 'var(--color-text-tertiary)')
 
 /** The first lines of a markdown body as plain text, for a card. */
 export function snippet(body: string) {

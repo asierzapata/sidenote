@@ -79,13 +79,6 @@
   overflow-wrap: anywhere;
 }
 
-.urgent-author-dot {
-  width: 7px;
-  height: 7px;
-  flex-shrink: 0;
-  border-radius: 50%;
-}
-
 .urgent-author-desc {
   color: var(--color-text-tertiary);
 }

@@ -55,6 +55,11 @@
     outline: none;
   }
 
+  /* A fill on the popup is the strong one: the usual fill is the popup's own gray in dark. */
+  .popup .input {
+    background: var(--color-surface-active);
+  }
+
   /* A row in a popup: select options and menu items. */
   .popup-item {
     min-height: var(--control-md);
@@ -69,7 +74,7 @@
   }
 
   .popup-item[data-highlighted] {
-    background: var(--color-surface-raised);
+    background: var(--color-surface-active); /* raised is too faint on the dark popup surface */
   }
 
   .popup-item[data-disabled] {

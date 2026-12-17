@@ -2,11 +2,6 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertDialog, AlertDialogActions, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '../design-system/primitives/Dialog/AlertDialog'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
-import {
-  SegmentedControl as BaseSegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem as BaseSegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -365,23 +360,20 @@ function AgentsScreen() {
         </PageHeaderActions>
       </PageHeader>
 
-      <div className="lg-mobile-switch-wrap">
-        <BaseSegmentedControl
+      <div className="lg-mobile-views">
+        <SegmentedControl
           aria-label="Filter agents"
-          className="lg-mobile-switch"
+          size="sm"
           value={filter}
           onValueChange={(v) => {
             if (v === 'all' || v === 'quiet') setFilter(v)
           }}
         >
-          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
-          <BaseSegmentedControlItem value="all" className="lg-mobile-switch-item">
-            All · {formatCount(agents.length)}
-          </BaseSegmentedControlItem>
-          <BaseSegmentedControlItem value="quiet" className="lg-mobile-switch-item">
+          <SegmentedControlItem value="all">All · {formatCount(agents.length)}</SegmentedControlItem>
+          <SegmentedControlItem value="quiet">
             Quiet{quietCount > 0 ? ` · ${formatCount(quietCount)}` : ''}
-          </BaseSegmentedControlItem>
-        </BaseSegmentedControl>
+          </SegmentedControlItem>
+        </SegmentedControl>
       </div>
 
       <SplitPane>

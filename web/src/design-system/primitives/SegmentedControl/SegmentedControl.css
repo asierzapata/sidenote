@@ -52,6 +52,10 @@
     transition: transform var(--motion-press) var(--ease-out);
   }
 
+  .segmented-item svg {
+    flex-shrink: 0;
+  }
+
   .segmented[data-size='sm'] .segmented-item {
     height: var(--control-sm);
   }
@@ -67,6 +71,48 @@
 
   .segmented-item[data-checked] {
     color: var(--color-text);
+  }
+
+  /* Items size to their content, for options of different widths (label chips). The row
+   * overflows its parent, which scrolls it; a long label is clipped with an ellipsis. */
+  .segmented[data-fit] {
+    grid-auto-columns: auto;
+  }
+
+  .segmented[data-fit] .segmented-item {
+    display: block;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: var(--control-xs);
+  }
+
+  .segmented[data-fit][data-size='sm'] .segmented-item {
+    line-height: var(--control-sm);
+  }
+
+  /* Stacked, as a short list of choices in a popover: no track, the thumb a radius-sm
+   * highlight, items left-aligned and as wide as the list. */
+  .segmented[data-orientation='vertical'] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .segmented[data-orientation='vertical'] .segmented-thumb {
+    border-radius: var(--radius-sm);
+  }
+
+  .segmented[data-orientation='vertical'] .segmented-item {
+    justify-content: flex-start;
+    gap: var(--space-4);
+    padding: 0 var(--space-8);
+    border-radius: var(--radius-sm);
+    text-align: left;
   }
 
   /* Touch: grow the hit area to ~44px without changing the look; vertical only, so

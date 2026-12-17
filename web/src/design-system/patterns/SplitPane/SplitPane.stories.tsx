@@ -1,6 +1,7 @@
 import preview from '../../../../.storybook/preview'
 import { Button } from '../../primitives/Button/Button'
 import { Eyebrow } from '../../primitives/Eyebrow/Eyebrow'
+import { Group, GroupRow } from '../Group/Group'
 import { Property, PropertyList } from '../PropertyList/PropertyList'
 import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from './SplitPane'
 
@@ -10,6 +11,7 @@ const meta = preview.meta({
   decorators: [(Story) => <div style={{ height: 360, display: 'flex' }}><Story /></div>],
 })
 
+/** The inspector is flat, so a Group inside it keeps its own fill. */
 export const ListAndInspector = meta.story({
   render: () => (
     <SplitPane>
@@ -24,6 +26,10 @@ export const ListAndInspector = meta.story({
             <Property label="Last seen">12 min ago</Property>
           </PropertyList>
           <PaneLede>Posts a summary of the day every morning at 08:00.</PaneLede>
+          <Group label="Schedule">
+            <GroupRow title="Runs at" value="08:00" />
+            <GroupRow title="Time zone" value="Local" />
+          </Group>
         </PaneSection>
       </SplitPaneInspector>
     </SplitPane>

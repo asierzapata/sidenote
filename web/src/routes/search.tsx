@@ -16,7 +16,6 @@ import { setNavList } from '../lib/nav-list'
 import type { Entry, Kind, SearchScope } from '../lib/api'
 import {
   askingLabel,
-  authorColor,
   authorName,
   dayDate,
   formatCount,
@@ -34,6 +33,7 @@ import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
+import { AgentDot, AuthorMark } from '../components/AuthorMark'
 
 const SCOPES: readonly SearchScope[] = ['all', 'asking', 'open', 'unread', 'deleted']
 const isScope = (v: unknown): v is SearchScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
@@ -391,7 +391,7 @@ function SearchScreen() {
                 </SelectItem>
                 <SelectItem
                   value="owner"
-                  icon={<span className="dot" style={{ background: 'var(--color-text-tertiary)' }} aria-hidden="true" />}
+                  icon={<span className="dot" aria-hidden="true" />}
                 >
                   You
                 </SelectItem>
@@ -400,7 +400,7 @@ function SearchScreen() {
                     key={a.id}
                     value={a.name}
                     title={a.name}
-                    icon={<span className="dot" style={{ background: a.color }} aria-hidden="true" />}
+                    icon={<AgentDot agent={a} />}
                   >
                     <span dir="auto">{a.name}</span>
                   </SelectItem>
@@ -566,20 +566,20 @@ function SearchScreen() {
                       onClick={() => set({ author: authorFilterVal })}
                     >
                       <span className="sr-author-inner">
-                        <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                        <AuthorMark author={entry.author} />
                         <span className="sr-author-name" dir="auto">{authorLabel}</span>
                       </span>
                     </Button>
                   ) : (
                     <span className="sr-author-static" title={authorLabel}>
-                      <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                      <AuthorMark author={entry.author} />
                       <span className="sr-author-name" dir="auto">{authorLabel}</span>
                     </span>
                   )}
                 </div>
 
                 <div className="sr-mobile-meta">
-                  <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                  <AuthorMark author={entry.author} />
                   <span className="sr-mobile-author" dir="auto" title={authorLabel}>{authorLabel}</span>
                   <span className="sr-mobile-sep" aria-hidden="true">·</span>
                   <span className="sr-mobile-kind">{entry.kind}</span>
