@@ -36,9 +36,6 @@
 
 .cx-sec-add {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
 }
 
 /* An empty section is one quiet line that shows the kind of thing that belongs there. */

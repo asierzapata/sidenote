@@ -68,8 +68,7 @@ export function SnoozePopover({
   return (
     <Popover open={isOpen} onOpenChange={setOpen} presentation="auto">
       <PopoverTrigger
-        className="lg-action-btn"
-        render={<Button size={size === 'sm' ? 'sm' : 'md'} />}
+        render={<Button size={size === 'sm' ? 'sm' : 'md'} touch />}
         aria-label={`Snooze ${entryTitle}`}
       >
         <Clock size={size === 'sm' ? 12 : 13} />

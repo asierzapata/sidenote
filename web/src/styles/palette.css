@@ -190,16 +190,6 @@
   color: var(--color-text-tertiary);
 }
 
-.cp-clear {
-  color: var(--color-text-tertiary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .cp-clear:hover {
-    color: var(--color-text);
-  }
-}
-
 /* ---- Results ------------------------------------------------------------- */
 
 .cp-split {
@@ -505,8 +495,5 @@
 }
 
 .cp-copy-ref {
-  gap: var(--space-4);
   width: auto;
-  white-space: nowrap;
-  border-color: var(--color-hairline-strong);
 }

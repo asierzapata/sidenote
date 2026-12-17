@@ -226,7 +226,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
 
           <div className="lg-capture-trail">
             <Button
-              variant="quiet" iconOnly className="lg-capture-attach"
+              variant="quiet" tone="muted" size="sm" iconOnly className="lg-capture-attach"
               aria-label={uploading ? 'Uploading image…' : 'Attach image'}
               title={uploading ? 'Uploading image…' : 'Attach image'}
               disabled={uploading}
@@ -325,7 +325,7 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
             </div>
             <div className="capture-tray-actions">
               <Button
-                variant="quiet" iconOnly className="capture-attach-btn"
+                variant="quiet" tone="muted" size="sm" iconOnly
                 aria-label={uploading ? 'Uploading image…' : 'Attach image'}
                 title={uploading ? 'Uploading image…' : 'Attach image'}
                 disabled={uploading}

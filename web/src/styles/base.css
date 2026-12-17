@@ -380,12 +380,6 @@ code {
   flex-shrink: 0;
 }
 
-.capture-attach-btn {
-  width: var(--control-sm);
-  height: var(--control-sm);
-  color: var(--color-text-tertiary);
-}
-
 .capture-input-row {
   display: flex;
   align-items: flex-start;

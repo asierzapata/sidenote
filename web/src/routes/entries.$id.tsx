@@ -1268,7 +1268,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     {editUpload.uploading ? 'Uploading image…' : 'Markdown · ⌘Enter saves · Esc cancels'}
                   </span>
                   <Button
-                    variant="quiet" iconOnly className="en-attach-btn"
+                    variant="quiet" tone="muted" size="sm" iconOnly
                     aria-label={editUpload.uploading ? 'Uploading image…' : 'Attach image'}
                     title={editUpload.uploading ? 'Uploading image…' : 'Attach image'}
                     disabled={editUpload.uploading}
@@ -1420,7 +1420,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   <span className="en-composer-help">{noteUpload.uploading ? 'Uploading image…' : ''}</span>
                   <div className="en-composer-actions">
                     <Button
-                      variant="quiet" iconOnly className="en-attach-btn"
+                      variant="quiet" tone="muted" size="sm" iconOnly
                       aria-label={noteUpload.uploading ? 'Uploading image…' : 'Attach image'}
                       title={noteUpload.uploading ? 'Uploading image…' : 'Attach image'}
                       disabled={noteUpload.uploading}

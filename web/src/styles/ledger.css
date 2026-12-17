@@ -648,10 +648,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-capture-attach {
-  width: 26px;
-  height: 26px;
   flex-shrink: 0;
-  color: var(--color-text-tertiary);
 }
 
 .lg-capture-icon {
@@ -1645,12 +1642,6 @@ body:has(.lg-home:not(.dy)) {
     -webkit-line-clamp: 2;
   }
 
-  .lg-action-btn {
-    min-height: var(--control-lg);
-    padding: 0 var(--space-12);
-    font-size: var(--type-footnote-size);
-  }
-
   .lg-row-actions {
     gap: var(--space-8);
     margin-top: 2px;
@@ -1803,9 +1794,5 @@ body:has(.lg-home:not(.dy)) {
   /* Done, Snooze and Dismiss stay on one line beside the tick at 320px. */
   .lg-row-actions {
     gap: var(--space-4);
-  }
-
-  .lg-row-actions .lg-action-btn {
-    padding: 0 var(--space-12);
   }
 }

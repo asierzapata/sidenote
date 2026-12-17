@@ -517,7 +517,7 @@ function LedgerRow({
           <div className="lg-row-actions">
             {entry.kind === 'task' && (
               <Button
-                size="sm" className="lg-action-btn"
+                size="sm" touch
                 aria-label={`Mark ${entry.title} done`}
                 onClick={() => attention.setDone(entry, true)}
               >
@@ -534,7 +534,7 @@ function LedgerRow({
               onPick={(until) => attention.snooze(entry, until)}
             />
             <Button
-              variant="quiet" size="sm" className="lg-action-btn"
+              variant="quiet" size="sm" touch
               aria-label={`Dismiss ${entry.title}`}
               onClick={() => attention.dismiss(entry)}
             >

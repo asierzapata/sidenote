@@ -32,6 +32,37 @@ export const Small = meta.story({
   ),
 })
 
+/** A control that should recede, like attach or clear: tertiary ink, the text color on hover. */
+export const Muted = meta.story({
+  render: (args) => (
+    <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
+      <Button {...args} variant="quiet" tone="muted" size="sm" voice="label">Clear</Button>
+      <Button {...args} variant="quiet" tone="muted" size="sm" iconOnly aria-label="Attach image">
+        <Plus />
+      </Button>
+    </div>
+  ),
+})
+
+/** On a phone, row actions grow to the touch height so a thumb hits them. */
+export const Touch = meta.story({
+  beforeEach: async () => {
+    if (!('__vitest_browser__' in globalThis)) return
+    const { page } = await import('vitest/browser')
+    await page.viewport(390, 844)
+  },
+  render: (args) => (
+    <div style={{ display: 'flex', gap: 'var(--space-8)' }}>
+      <Button {...args} size="sm" touch variant="primary">Done</Button>
+      <Button {...args} size="sm" touch>Snooze</Button>
+      <Button {...args} size="sm" touch variant="quiet">Dismiss</Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'Done' }).getBoundingClientRect().height).toBe(40)
+  },
+})
+
 export const LabelVoice = meta.story({
   render: (args) => (
     <div style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>

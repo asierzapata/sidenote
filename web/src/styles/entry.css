@@ -1136,7 +1136,6 @@ body:has(.en-root) {
   }
 
   .en-bar .button[data-size='sm'],
-  .en-bar .lg-action-btn,
   .en-bar .en-reader-trigger {
     height: var(--control-md);
     min-height: var(--control-md);
@@ -1338,12 +1337,6 @@ body:has(.en-root) {
   align-items: center;
   gap: var(--space-4);
   flex-shrink: 0;
-}
-
-.en-attach-btn {
-  width: var(--control-sm);
-  height: var(--control-sm);
-  color: var(--color-text-tertiary);
 }
 
 .en-deleted-strip {

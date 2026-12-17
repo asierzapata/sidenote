@@ -173,7 +173,6 @@
 
   .urgent-actions .urgent-open {
     grid-column: 1 / -1;
-    height: var(--control-lg);
   }
 }
 

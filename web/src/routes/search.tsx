@@ -721,7 +721,7 @@ function SearchScreen() {
                     <div className="sr-row-actions">
                       <span className="sr-kind">Deleted {when(entry.deleted_at)}</span>
                       <Button
-                        size="sm" className="lg-action-btn"
+                        size="sm" touch
                         aria-label={`Restore ${entry.title}`}
                         onClick={() => restore(entry)}
                       >
@@ -733,7 +733,7 @@ function SearchScreen() {
                     <div className="sr-row-actions">
                       {entry.kind === 'task' && (
                         <Button
-                          size="sm" className="lg-action-btn"
+                          size="sm" touch
                           aria-label={`Mark ${entry.title} done`}
                           onClick={() => attention.setDone(entry, true)}
                         >
@@ -750,7 +750,7 @@ function SearchScreen() {
                         onPick={(until) => attention.snooze(entry, until)}
                       />
                       <Button
-                        variant="quiet" size="sm" className="lg-action-btn"
+                        variant="quiet" size="sm" touch
                         aria-label={`Dismiss ${entry.title}`}
                         onClick={() => attention.dismiss(entry)}
                       >

@@ -287,7 +287,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
               }
             />
             {query && (
-              <Button variant="quiet" size="sm" voice="label" className="cp-clear" aria-label="Clear search" onClick={() => {
+              <Button variant="quiet" tone="muted" size="sm" voice="label" aria-label="Clear search" onClick={() => {
                   setQuery('')
                   setHighlighted(null)
                 }}>
@@ -446,7 +446,7 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
           {snippet(entry.body) && <p className="cp-excerpt">{snippet(entry.body)}</p>}
           <div className="cp-pane-foot">
             <Button
-              variant="quiet" size="sm" voice="label" className="cp-copy-ref"
+              size="sm" voice="label" className="cp-copy-ref"
               aria-label={`Copy a reference to entry #${entry.id} for an agent`}
               onClick={() => onCopy(entry)}
             >
