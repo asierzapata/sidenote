@@ -77,6 +77,7 @@ export function CiteBubble({ citation: c, onQuote }: { citation: Citation; onQuo
         sideOffset={8}
         initialFocus="none"
         finalFocus="none"
+        unstyled
         className="en-cite"
       >
         <PopoverTitle className="visually-hidden">Quote or cite the selection</PopoverTitle>

@@ -32,6 +32,22 @@
     padding: var(--space-12) var(--space-8) calc(var(--space-20) + env(safe-area-inset-bottom));
   }
 
+  /* Grab handle: tells a thumb the sheet can be pulled down, as on a Drawer. */
+  .popup[data-presentation='sheet']::before {
+    content: '';
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto var(--space-8);
+    border-radius: var(--radius-pill);
+    background: var(--color-hairline-strong);
+  }
+
+  /* The panel takes focus when it has nothing focusable; it isn't a control, so no ring. */
+  .popup:focus-visible {
+    outline: none;
+  }
+
   /* A row in a popup: select options and menu items. */
   .popup-item {
     min-height: var(--control-md);

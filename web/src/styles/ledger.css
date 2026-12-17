@@ -1162,14 +1162,10 @@ body:has(.lg-home:not(.dy)) {
 
 .snooze-popover {
   margin: 0;
+  padding: 0;
   width: 300px;
   max-width: calc(100vw - 16px);
   max-height: var(--available-height);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-raised);
   overflow: hidden;
   transform-origin: var(--transform-origin);
   transition:
@@ -1186,8 +1182,6 @@ body:has(.lg-home:not(.dy)) {
 .snooze-popover[data-presentation='sheet'] {
   width: 100%;
   max-width: none;
-  border-radius: 18px 18px 0 0;
-  border-bottom: 0;
   padding: var(--space-8) 0 calc(var(--space-12) + env(safe-area-inset-bottom));
   transition: none;
 }
@@ -1195,17 +1189,6 @@ body:has(.lg-home:not(.dy)) {
 .snooze-popover[data-presentation='sheet']:is([data-starting-style], [data-ending-style]) {
   opacity: 1;
   transform: none;
-}
-
-/* Grab handle: the sheet can be swiped down. */
-.snooze-popover[data-presentation='sheet']::before {
-  content: '';
-  display: block;
-  width: 36px;
-  height: 4px;
-  margin: 0 auto var(--space-8);
-  border-radius: 999px;
-  background: var(--color-hairline-strong);
 }
 
 /* The sheet is the frame; the command list inside draws no second box. */

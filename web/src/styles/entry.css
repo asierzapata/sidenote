@@ -1697,6 +1697,7 @@ body:has(.en-root) {
 
 /* An ink plate on --radius-sm; 2px padding makes the inner button's 4px corner concentric. */
 .en-cite {
+  margin: 0;
   display: flex;
   flex-direction: row;
   align-items: center;
