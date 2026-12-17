@@ -31,7 +31,6 @@
 /* The column runs the sheet's height; the month inside it stays in view as the day scrolls. */
 .dy-cal-col {
   min-width: 0;
-  border-right: 1px solid var(--color-hairline);
   background: var(--color-surface);
 }
 
@@ -48,33 +47,15 @@
   margin-bottom: var(--space-12);
 }
 
+.dy-cal-toggle {
+  margin-right: auto;
+}
+
 .dy-cal-title {
   flex-grow: 1;
   margin: 0;
   font: var(--type-title);
   letter-spacing: var(--type-title-tracking);
-}
-
-.dy-today {
-  height: var(--control-md);
-  padding: 0 var(--space-12);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--type-footnote-size);
-  font-weight: 500;
-}
-
-.dy-today:disabled {
-  color: var(--color-text-tertiary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .dy-today:not(:disabled):hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
 }
 
 .dy-grid {
@@ -98,8 +79,7 @@
 
 .dy-wd {
   padding: 0 var(--space-8) var(--space-4);
-  font: var(--type-data-small);
-  letter-spacing: var(--type-data-small-tracking);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
 }
 
@@ -111,9 +91,8 @@
   flex-direction: column;
   align-items: flex-start;
   padding: var(--space-8) var(--space-8);
-  border: 1px solid var(--color-hairline);
-  border-radius: 0;
-  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
   color: var(--color-text);
   text-decoration: none;
   /* The selected ring follows ← → and t, so it switches instantly; only hover and press ease. */
@@ -128,17 +107,14 @@
 
 .dy-day[data-future] {
   background: transparent;
-  border-style: dashed;
 }
 
 .dy-n {
-  font: var(--type-body);
-  font-weight: 600;
+  font: var(--type-headline);
   font-variant-numeric: tabular-nums;
 }
 
 .dy-day[data-future] .dy-n {
-  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
@@ -151,14 +127,12 @@
   position: absolute;
   top: 7px;
   right: 7px;
-  font: var(--type-data-small);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
+  font: var(--type-caption);
 }
 
 .dy-count {
   margin-top: auto;
-  font: var(--type-data-small);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -173,7 +147,7 @@
 .dy-ticks span {
   flex: 0 1 12px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
 }
 
 .dy-ahead {
@@ -182,20 +156,22 @@
   bottom: 7px;
   width: 7px;
   height: 7px;
-  border: 1.5px solid var(--color-text);
+  border: 2px solid currentColor;
   border-radius: 50%;
 }
 
 .dy-day[data-selected] {
-  border-color: var(--color-text);
-  background: var(--color-surface-active);
-  box-shadow: inset 0 0 0 1px var(--color-text);
+  background: var(--color-text);
+  color: var(--color-on-accent);
+}
+
+.dy-day[data-selected] :is(.dy-n, .dy-today-tag, .dy-count) {
+  color: var(--color-on-accent);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .dy-day:not([data-selected]):hover {
-    border-color: var(--color-hairline-strong);
-    background: var(--color-surface-raised);
+    background: var(--color-surface-active);
   }
 }
 
@@ -216,8 +192,8 @@
 .dy-legend-tick {
   width: 12px;
   height: 3px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--color-danger) 0 33%, var(--color-text-secondary) 33% 66%, var(--color-text) 66%);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--color-agent-blue) 0 33%, var(--color-agent-green) 33% 66%, var(--color-agent-purple) 66%);
 }
 
 .dy-ahead-static {
@@ -244,7 +220,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--color-hairline);
 }
 
 .dy-row {
@@ -311,8 +286,9 @@
 .dy-burst-list {
   list-style: none;
   margin: var(--space-4) 0 0;
-  padding: 0 0 0 var(--space-12);
-  border-left: 1px solid var(--color-hairline-strong);
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
 }
 
 .dy-burst-list li {
@@ -338,8 +314,6 @@
   }
 
   .dy-cal-col {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-hairline);
   }
 
   .dy-cal {
@@ -355,10 +329,6 @@
 /* ---- Phone: the month folds to a week -------------------------------------------- */
 
 @media (max-width: 820px) {
-  .dy-cal-col {
-    border-top: 1px solid var(--color-hairline);
-  }
-
   .dy-cal {
     padding: var(--space-12) var(--space-16);
   }
@@ -372,34 +342,14 @@
     display: none;
   }
 
-  .dy-cal-head .button[data-icon-only],
-  .dy-today {
-    height: var(--control-lg);
-    min-height: var(--control-lg);
-  }
-
   .dy-cal-head .button[data-icon-only] {
     width: var(--control-lg);
+    height: var(--control-lg);
   }
 
   .dy-page .lg-task {
     min-height: 40px;
     padding-block: var(--space-8);
-  }
-
-  .dy-cal-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-4);
-    height: var(--control-md);
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--color-text);
-    font: var(--type-title);
-    letter-spacing: var(--type-title-tracking);
-    justify-content: flex-start;
-    text-align: left;
   }
 
   .dy-cal-toggle svg {
@@ -413,7 +363,6 @@
   .dy-wd {
     padding: 0 0 var(--space-4);
     text-align: center;
-    font-size: var(--type-label-size);
   }
 
   .dy-day {

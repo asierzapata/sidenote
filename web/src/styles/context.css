@@ -3,10 +3,6 @@
 
 /* ---- Sections ---------------------------------------------------------------- */
 
-.cx-section + .cx-section {
-  border-top: 1px solid var(--color-hairline-strong);
-}
-
 .cx-sec-head {
   position: sticky;
   top: 0;
@@ -17,7 +13,6 @@
   min-width: 0;
   padding: var(--space-16) var(--space-20) var(--space-8);
   background: var(--color-surface);
-  border-bottom: 1px solid var(--color-hairline);
 }
 
 .cx-sec-title {
@@ -26,8 +21,7 @@
 
 .cx-sec-hint {
   min-width: 0;
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  font: var(--type-footnote);
   color: var(--color-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -36,38 +30,6 @@
 
 .cx-sec-add {
   margin-left: auto;
-}
-
-/* An empty section is one quiet line that shows the kind of thing that belongs there. */
-.cx-blank {
-  width: 100%;
-  height: auto;
-  padding: var(--space-12) var(--space-20);
-  padding-left: 102px; /* raw: left edge lines up with the row titles */
-  border: 0;
-  border-bottom: 1px solid var(--color-hairline);
-  border-radius: 0;
-  background: transparent;
-  justify-content: flex-start;
-  text-align: left;
-  white-space: normal;
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
-  color: var(--color-text-tertiary);
-}
-
-.cx-blank-eg {
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  margin-right: var(--space-4);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .cx-blank:hover {
-    color: var(--color-text-secondary);
-    background: var(--color-fill-hover);
-  }
 }
 
 /* ---- Rows -------------------------------------------------------------------- */
@@ -80,16 +42,14 @@
 .cx-gutter[data-tone='strong'],
 .cx-inline-gutter[data-tone='strong'] {
   color: var(--color-text);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Titles wrap to two lines: the line itself is the content. */
 .cx-row-title {
   min-width: 0;
   text-wrap: pretty;
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
-  font-weight: 600;
+  font: var(--type-headline);
   color: var(--color-text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -112,13 +72,10 @@
   white-space: nowrap;
 }
 
-/* Amber means "needs you": a stale line needs a look, like an agent that missed its run. */
+/* A stale line needs a look, like an agent that missed its run. */
 .cx-stale {
   flex-shrink: 0;
-  font: var(--type-data-small);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--type-label-tracking);
+  font: var(--type-caption);
   color: var(--color-text);
 }
 
@@ -127,7 +84,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-secondary);
 }
 
@@ -142,18 +99,17 @@
 }
 
 .cx-pane-when {
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
 
 .cx-notice {
   margin: 0;
-  padding: var(--space-12) 0;
-  border-top: 1px solid var(--color-hairline-strong);
-  border-bottom: 1px solid var(--color-hairline-strong);
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  font: var(--type-footnote);
   color: var(--color-text-secondary);
 }
 
@@ -183,8 +139,7 @@
 }
 
 .cx-review-head {
-  font-size: var(--type-footnote-size);
-  font-weight: 600;
+  font: var(--type-footnote);
   color: var(--color-text);
 }
 
@@ -193,7 +148,7 @@
 }
 
 .cx-review-sub {
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
 }
 
@@ -225,11 +180,10 @@
   align-items: baseline;
   gap: var(--space-8);
   padding: var(--space-8) 0;
-  border-bottom: 1px solid var(--color-hairline);
 }
 
 .cx-history-when {
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -240,13 +194,11 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  font: var(--type-footnote);
 }
 
 .cx-history-action {
   color: var(--color-text);
-  font-weight: 500;
 }
 
 .cx-history-title {
@@ -276,7 +228,6 @@
   flex-wrap: wrap;
   gap: var(--space-8) var(--space-12);
   padding: var(--space-12) var(--space-20);
-  border-bottom: 1px solid var(--color-hairline);
   background: var(--color-surface);
 }
 
@@ -287,13 +238,12 @@
 .cx-preview-help {
   flex: 1 1 220px;
   min-width: 0;
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  font: var(--type-footnote);
   color: var(--color-text-tertiary);
 }
 
 .cx-preview-help code {
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-secondary);
 }
 
@@ -312,9 +262,8 @@
 
 /* ---- Observations: what agents noticed, under my own lines ---------------------- */
 
-/* A lighter register than my own lines: regular weight, secondary ink. */
+/* A lighter register than my own lines: secondary ink. */
 .cx-obs-title {
-  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
@@ -340,25 +289,22 @@
 .cx-obs-claim {
   margin: 0;
   font: var(--type-headline);
-  font-weight: 600;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
 .cx-obs-prose {
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
+  font: var(--type-body);
 }
 
 .cx-about {
-  height: auto;
-  padding: var(--space-12) 0;
-  border: 0;
-  border-top: 1px solid var(--color-hairline);
-  border-bottom: 1px solid var(--color-hairline);
-  border-radius: 0;
-  background: transparent;
+  width: 100%;
+}
+
+.cx-about-body {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
@@ -367,9 +313,7 @@
 }
 
 .cx-about-title {
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
-  font-weight: 600;
+  font: var(--type-footnote);
   color: var(--color-text);
 }
 
@@ -388,8 +332,7 @@
 
 .cx-verdict-line {
   margin: 0;
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  font: var(--type-footnote);
   color: var(--color-text-secondary);
 }
 
@@ -397,8 +340,6 @@
   margin: 0;
   padding: 0;
   font: var(--type-body);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
   color: var(--color-text);
 }
 
@@ -410,13 +351,12 @@
 
 .cx-noticed {
   width: 100%;
-  height: auto;
-  padding: var(--space-8) 0;
-  border: 0;
-  border-bottom: 1px solid var(--color-hairline);
-  border-radius: 0;
-  background: transparent;
+}
+
+.cx-noticed-body {
   display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
   grid-template-columns: 8px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: var(--space-8);
@@ -425,13 +365,12 @@
 }
 
 .cx-noticed-title {
-  font-size: var(--type-footnote-size);
-  line-height: var(--type-footnote-line);
+  font: var(--type-footnote);
   color: var(--color-text);
 }
 
 .cx-noticed-meta {
-  font: var(--type-data);
+  font: var(--type-caption);
   color: var(--color-text-tertiary);
   white-space: nowrap;
 }
@@ -450,10 +389,6 @@
 
   .cx-sec-hint {
     display: none;
-  }
-
-  .cx-blank {
-    padding: var(--space-12) var(--space-16);
   }
 
   .cx-row .list-row-top {

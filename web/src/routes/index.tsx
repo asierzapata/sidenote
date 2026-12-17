@@ -1,14 +1,11 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
+import { Input } from '../design-system/primitives/Input/Input'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
@@ -180,11 +177,17 @@ function HomeScreen() {
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
     return (
-      <main className="lg-empty lg-error-state">
-        <p className="quiet">{error.message}</p>
-        <Button size="sm" onClick={() => refetch()}>
-          Retry
-        </Button>
+      <main className="lg-error-state">
+        <EmptyState
+          title="Today didn’t load"
+          action={
+            <Button size="sm" onClick={() => refetch()}>
+              Retry
+            </Button>
+          }
+        >
+          {error.message}
+        </EmptyState>
       </main>
     )
   }
@@ -206,7 +209,8 @@ function HomeScreen() {
             </span>
           )}
           {asking.length > 0 && (
-            <BaseButton
+            <Button
+              size="sm"
               className="lg-status-pill"
               aria-label={urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}
               data-urgent={urgentCount > 0 || undefined}
@@ -217,7 +221,7 @@ function HomeScreen() {
               <span className="lg-status-long">{urgentCount > 0 ? 'Urgent waiting' : 'Needs your eye'}</span>
               <span className="lg-status-short">{urgentCount > 0 ? 'Urgent' : 'Needs you'}</span>
               <ArrowDown size={11} />
-            </BaseButton>
+            </Button>
           )}
           <PageLabelFilter label={label} onChange={(l) => navigate({ search: { label: l }, replace: true })} />
           {/* Phones: Today's header is the top bar, so it carries the shell's two tools. */}
@@ -235,17 +239,14 @@ function HomeScreen() {
       <div className="lg-mobile-switch-wrap">
         <SegmentedControl
           aria-label="Today view"
-          className="lg-mobile-switch"
+          size="sm"
           value={mobileView}
           onValueChange={(val) => {
             if (val === 'feed' || val === 'tasks') setMobileView(val)
           }}
         >
-          <SegmentedControlIndicator className="lg-mobile-switch-ind" />
-          <SegmentedControlItem value="feed" className="lg-mobile-switch-item">
-            Feed
-          </SegmentedControlItem>
-          <SegmentedControlItem value="tasks" className="lg-mobile-switch-item">
+          <SegmentedControlItem value="feed">Feed</SegmentedControlItem>
+          <SegmentedControlItem value="tasks">
             Tasks{openTasks.length > 0 ? ` · ${formatCount(openTasks.length)}` : ''}
           </SegmentedControlItem>
         </SegmentedControl>
@@ -258,11 +259,11 @@ function HomeScreen() {
       <div className="lg-split">
         <section className="lg-feed-pane" aria-label="Today's timeline">
           {feed.length === 0 ? (
-            <div className="lg-empty">
-              {label
-                ? `No entries under #${label} today.`
-                : 'A quiet desk so far. Your agents write here when they have something for you.'}
-            </div>
+            <EmptyState
+              title={label ? `No entries under #${label} today` : 'A quiet desk so far'}
+            >
+              {label ? undefined : 'Your agents write here when they have something for you.'}
+            </EmptyState>
           ) : (
             <div className="lg-rows">
               {feed.map((entry, idx) => (
@@ -281,7 +282,9 @@ function HomeScreen() {
                   }}
                 />
               ))}
-              <p className="lg-feed-end">That’s everything since this morning.</p>
+              <p className="lg-feed-end">
+                <Eyebrow>That’s everything since this morning.</Eyebrow>
+              </p>
             </div>
           )}
         </section>
@@ -292,13 +295,13 @@ function HomeScreen() {
           <Section title="Your tasks" meta={<SectionMeta>{formatCount(openTasks.length)} open</SectionMeta>}>
             <QuickTask label={label} />
             {openTasks.length === 0 ? (
-              <p className="rail-empty">All clear. Add one above or start capture with [].</p>
+              <Eyebrow render={<p />}>All clear. Add one above or start capture with [].</Eyebrow>
             ) : (
               <TaskList tasks={openTasks} completing={completing} onCompletingChange={setTaskCompleting} />
             )}
             {doneTasks.length > 0 && (
               <Collapsible className="lg-done-wrap">
-                <CollapsibleTrigger className="lg-done-btn">
+                <CollapsibleTrigger render={<Button variant="quiet" size="sm" tone="muted" />}>
                   {(s) => (s.open ? 'Hide completed' : `${formatCount(doneTasks.length)} completed`)}
                 </CollapsibleTrigger>
                 <CollapsiblePanel className="lg-done-panel">
@@ -370,9 +373,9 @@ function NowBlock({ label }: { label?: string }) {
         </ul>
       )}
       {now.length === 0 ? (
-        <p className="rail-empty">
+        <Eyebrow render={<p />}>
           Nothing in Now. <Link to="/context">Say what this week is about</Link> so your agents know.
-        </p>
+        </Eyebrow>
       ) : (
         <ul className="lg-up-list">
           {now.map((i) => (
@@ -574,6 +577,7 @@ function QuickTask({ label }: { label?: string }) {
       <Field>
         <FieldLabel className="visually-hidden">Add a task</FieldLabel>
         <Input
+          shape="pill"
           value={text}
           onValueChange={setText}
           placeholder="+ Add task (e.g. call Lena fri)"

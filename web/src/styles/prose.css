@@ -1,10 +1,10 @@
 /*
- * Rendered markdown. The body reads in the serif; structure (headings, tables, labels)
- * stays in Skyframe's sans so it reads as the interface's voice.
+ * Rendered markdown: one sans family, with the reading size from --prose-size (or the
+ * reader's setting). Code is the only mono.
  */
 
 .prose {
-  font-family: var(--reader-font, var(--font-sans));
+  font-family: var(--font-sans);
   font-size: var(--reader-size, var(--prose-size));
   line-height: var(--reader-line, var(--prose-line));
   letter-spacing: 0;
@@ -32,7 +32,7 @@
   margin: 0 0 var(--space-24);
 }
 
-/* Headings: Skyframe's sans scale, with more space above than below so each heading
+/* Headings: the title and headline presets, with more space above than below so each heading
    belongs to the text that follows it. */
 .prose h1,
 .prose h2,
@@ -40,7 +40,6 @@
 .prose h4,
 .prose h5,
 .prose h6 {
-  font-family: var(--font-sans);
   margin: var(--space-32) 0 var(--space-8);
   text-wrap: balance;
 }
@@ -64,12 +63,12 @@
 .prose h5,
 .prose h6 {
   font: var(--type-body);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
 .prose strong {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .prose a {
@@ -89,7 +88,7 @@
 
 .prose a.entry-ref {
   font-family: var(--font-mono);
-  font-size: 0.86em;
+  font-size: var(--code-inline-scale);
   color: var(--color-accent);
   text-decoration-color: var(--color-accent-line);
   font-variant-numeric: tabular-nums;
@@ -99,9 +98,9 @@
   max-width: 100%;
   height: auto;
   display: block;
-  margin: var(--space-three) 0;
-  border: 1px solid var(--color-hairline);
   cursor: zoom-in;
+  margin: var(--space-16) 0;
+  border-radius: var(--radius-md);
 }
 
 .prose ul,
@@ -139,11 +138,11 @@
 
 .prose hr {
   border: 0;
-  border-top: 1px solid var(--color-hairline-strong);
   margin: var(--space-32) 0;
+  border-top: 1px solid var(--color-hairline);
 }
 
-/* Inline code and code blocks: mono at callout size on the raised surface. */
+/* Inline code and code blocks: mono on the raised surface. */
 .prose code {
   font-size: var(--code-inline-scale);
   background: var(--color-surface-raised);
@@ -153,49 +152,39 @@
 
 .prose pre {
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-hairline);
-  border-radius: 0;
   padding: var(--space-16);
   overflow-x: auto;
   font: var(--type-code);
   tab-size: 2;
+  border-radius: var(--radius-md);
 }
 
 .prose pre code {
   font-size: inherit;
   background: none;
   padding: 0;
-  border-radius: 0;
 }
 
 /* Quotes */
 .prose blockquote {
-  margin-left: 0;
-  padding-left: var(--space-16);
-  border-left: 2px solid var(--color-hairline-strong);
   color: var(--color-text-secondary);
+  margin-left: 0;
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
 }
 
-/* GitHub callouts: flat hairline-framed editorial notes (no rounded left-stripe cards). */
+/* GitHub callouts: the same fill card, with the kind named above. */
 .prose blockquote[class^='markdown-alert-'] {
   color: var(--color-text);
-  background: var(--color-surface);
-  border-left: 0;
-  border-top: 1px solid var(--color-hairline-strong);
-  border-bottom: 1px solid var(--color-hairline-strong);
-  border-radius: 0;
-  padding: var(--space-12) var(--space-16);
-  font-size: calc(var(--reader-size, var(--prose-size)) - 2px);
-  line-height: calc(var(--reader-line, var(--prose-line)) - 3px);
+  font: var(--type-body);
 }
 
 .prose blockquote[class^='markdown-alert-']::before {
   display: block;
   margin-bottom: var(--space-4);
-  font: var(--type-label);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
-  color: var(--color-accent);
+  font: var(--type-caption);
+  color: var(--color-text-secondary);
 }
 
 .prose blockquote.markdown-alert-note::before { content: 'Note'; }
@@ -203,13 +192,6 @@
 .prose blockquote.markdown-alert-important::before { content: 'Important'; }
 .prose blockquote.markdown-alert-warning::before { content: 'Warning'; }
 .prose blockquote.markdown-alert-caution::before { content: 'Caution'; }
-
-.prose blockquote.markdown-alert-warning,
-.prose blockquote.markdown-alert-caution {
-  background: var(--color-surface-raised);
-  border-top-color: transparent;
-  border-bottom-color: transparent;
-}
 
 .prose blockquote.markdown-alert-warning::before,
 .prose blockquote.markdown-alert-caution::before {
@@ -250,7 +232,7 @@
 }
 
 .prose th {
-  font-weight: 600;
+  font-weight: 500;
   border-bottom-color: var(--color-hairline-strong);
   white-space: nowrap;
 }
@@ -269,13 +251,12 @@
 
 /* Footnotes */
 .prose sup {
-  font-size: 0.7em;
+  font-size: var(--type-caption-size);
   line-height: 0;
 }
 
 .prose .footnote-definition {
-  font-size: calc(var(--prose-size) - 3px);
-  line-height: calc(var(--prose-line) - 6px);
+  font: var(--type-footnote);
   color: var(--color-text-secondary);
   display: flex;
   gap: var(--space-8);
@@ -284,8 +265,6 @@
 
 .prose .footnote-definition:first-of-type {
   margin-top: var(--space-32);
-  padding-top: var(--space-16);
-  border-top: 1px solid var(--color-hairline);
 }
 
 .prose .footnote-definition p {
@@ -303,8 +282,7 @@
   color: inherit;
   text-decoration: none;
   background: var(--color-surface-raised);
-  box-shadow: 0 1px 0 transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .prose del.df-del,
@@ -313,40 +291,30 @@
   text-decoration: line-through;
   text-decoration-thickness: 1px;
   background: var(--color-danger-muted);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .en-title ins.df-ins {
   text-decoration: none;
   background: var(--color-surface-raised);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .prose [data-diff]:not(tr) {
-  position: relative;
+  /* A fill behind the changed block; the spread stands in for padding so the text never shifts. */
+  background: var(--color-surface-raised);
+  box-shadow: 0 0 0 var(--space-8) var(--color-surface-raised);
+  border-radius: var(--radius-sm);
 }
 
-.prose [data-diff]:not(tr)::before {
-  content: '';
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: -16px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--color-text);
+.prose [data-diff='changed']:not(tr) {
+  background: var(--color-surface-active);
+  box-shadow: 0 0 0 var(--space-8) var(--color-surface-active);
 }
 
-.prose li[data-diff]::before {
-  left: calc(-16px - 1.4em);
-}
-
-.prose [data-diff='changed']:not(tr)::before {
-  background: var(--color-accent);
-}
-
-.prose [data-diff='removed']:not(tr)::before {
-  background: var(--color-danger);
+.prose [data-diff='removed']:not(tr) {
+  background: var(--color-danger-muted);
+  box-shadow: 0 0 0 var(--space-8) var(--color-danger-muted);
 }
 
 .prose [data-diff='removed'] {
@@ -364,16 +332,8 @@
   background: var(--color-danger-muted);
 }
 
-.prose tr[data-diff] > td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-text);
-}
-
-.prose tr[data-diff='changed'] > td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-accent);
-}
-
-.prose tr[data-diff='removed'] > td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-danger);
+.prose tr[data-diff='changed'] > td {
+  background: var(--color-surface-active);
 }
 
 /* The change the navigator just moved to. */
@@ -418,38 +378,13 @@
 }
 
 .prose .prose-copy-btn {
-  height: 22px;
-  padding: 0 var(--space-8);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-  font: var(--type-data-small);
-  line-height: 1;
-  cursor: pointer;
   opacity: 0;
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
 }
 
 .prose pre.prose-pre-copyable:hover .prose-copy-btn,
 .prose .prose-copy-btn:focus-visible,
 .prose .prose-copy-btn[data-copied] {
   opacity: 1;
-}
-
-.prose .prose-copy-btn[data-copied] {
-  color: var(--color-text);
-  border-color: transparent;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .prose .prose-copy-btn:hover {
-    background: var(--color-surface);
-    color: var(--color-text);
-  }
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -465,42 +400,13 @@
 }
 
 .prose .prose-anchor-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-tertiary);
-  font: var(--type-code);
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
   opacity: 0;
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    background-color var(--motion-fast) var(--ease-out),
-    color var(--motion-fast) var(--ease-out);
 }
 
 .prose .prose-heading-copyable:hover .prose-anchor-btn,
 .prose .prose-anchor-btn:focus-visible,
 .prose .prose-anchor-btn[data-copied] {
   opacity: 1;
-}
-
-.prose .prose-anchor-btn[data-copied] {
-  color: var(--color-text);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .prose .prose-anchor-btn:hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -518,7 +424,7 @@
   text-decoration-color: var(--color-accent-line);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   transition: background-color var(--motion-base) var(--ease-out);
 }
 
@@ -562,8 +468,7 @@
   max-height: 90dvh;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-float);
@@ -586,14 +491,12 @@
   justify-content: space-between;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
-  border-bottom: 1px solid var(--color-hairline);
   background: var(--color-surface);
 }
 
 .prose-lightbox-title {
   margin: 0;
   font: var(--type-code);
-  font-weight: 500;
   color: var(--color-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -635,7 +538,7 @@
   width: auto;
   height: auto;
   display: block;
-  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
 }
 
 @media (prefers-reduced-motion: reduce) {

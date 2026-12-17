@@ -1,19 +1,9 @@
-/* Preferences drawer: right edge on desktop, bottom sheet on phones. */
-
-/* ---- Shared parts ------------------------------------------------------- */
+/* Preferences drawer: right edge on desktop, bottom sheet on phones. The settings sit in Groups. */
 
 .pf-desc {
   margin: 0;
   font: var(--type-footnote);
   color: var(--color-text-secondary);
-}
-
-.pf-note {
-  margin: 0;
-  padding-top: var(--space-8);
-  border-top: 1px solid var(--color-hairline);
-  font: var(--type-footnote);
-  color: var(--color-text-tertiary);
 }
 
 .pf-mono {
@@ -24,70 +14,9 @@
   background: none;
 }
 
-.pf-devices {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pf-device {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'name action' 'meta action';
-  align-items: center;
-  column-gap: var(--space-12);
-  padding: var(--space-8) 0;
-  border-top: 1px solid var(--color-hairline);
-}
-
-.pf-device-name {
-  grid-area: name;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--type-footnote-size);
-}
-
-.pf-device-meta {
-  grid-area: meta;
-  font: var(--type-footnote);
-  color: var(--color-text-tertiary);
-}
-
-.pf-device-action {
-  grid-area: action;
-}
-
-/* Switch */
-.pf-switch-title {
-  font: var(--type-body);
-  font-weight: 500;
+/* The "new version is ready" line under the Version group. */
+[data-update='ready'] {
   color: var(--color-text);
-}
-
-.pf-build {
-  margin-left: var(--space-4);
-  color: var(--color-text-secondary);
-}
-
-.pf-desc[data-update='ready'] {
-  color: var(--color-accent);
-}
-
-.pf-switch-label {
-  flex-shrink: 0;
-  display: inline-flex;
-}
-
-.pf-switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
-  padding: var(--space-12) 0;
-  border-top: 1px solid var(--color-hairline);
-  border-bottom: 1px solid var(--color-hairline);
 }
 
 /* Space between the drawer's header, body and footer. */
@@ -103,37 +32,11 @@
 .pf-margin-body {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-8) var(--space-24) var(--space-20);
-}
-
-.pf-margin-section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-20) 0;
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.pf-margin-section:last-child {
-  border-bottom: 0;
-}
-
-.pf-triggers {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: var(--type-footnote);
-  color: var(--color-text-secondary);
-}
-
-.pf-triggers li {
-  padding: var(--space-4) 0;
-}
-
-.pf-triggers li::before {
-  content: '— ';
-  color: var(--color-text-tertiary);
+  gap: var(--space-24);
+  overflow-y: auto;
+  padding: var(--space-8) var(--space-24) var(--space-20);
 }
 
 .pf-margin-foot {
@@ -143,7 +46,6 @@
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16) var(--space-12) var(--space-24);
   padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--color-hairline);
   background: var(--color-surface);
 }
 
@@ -152,6 +54,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-8);
+  width: 100%;
 }
 
 .pf-swatch-option {
@@ -165,7 +68,7 @@
   display: block;
   width: 100%;
   padding: 2px;
-  border: 1px solid var(--color-hairline);
+  border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   box-shadow: none;
@@ -177,13 +80,11 @@
 }
 
 .pf-swatch-radio[data-checked] {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 1px var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-text-tertiary);
 }
 
 .pf-swatch-label {
   font: var(--type-footnote);
-  font-weight: 500;
   text-align: center;
   color: var(--color-text-secondary);
 }
@@ -194,20 +95,20 @@
 
 .pf-swatch,
 .pf-swatch-half {
-  --sw-desk: var(--l-desk); /* raw: a theme swatch draws that theme's own palette */
-  --sw-sheet: var(--l-sheet); /* raw: a theme swatch draws that theme's own palette */
+  --sw-desk: var(--l-canvas); /* raw: a theme swatch draws that theme's own palette */
+  --sw-sheet: var(--l-fill-strong); /* raw: a theme swatch draws that theme's own palette */
   --sw-ink: var(--l-ink-tertiary); /* raw: a theme swatch draws that theme's own palette */
-  --sw-accent: var(--l-accent); /* raw: a theme swatch draws that theme's own palette */
+  --sw-accent: var(--l-ink); /* raw: a theme swatch draws that theme's own palette */
   display: block;
   background: var(--sw-desk);
 }
 
 .pf-swatch[data-scheme='dark'],
 .pf-swatch-half[data-scheme='dark'] {
-  --sw-desk: var(--d-desk); /* raw: a theme swatch draws that theme's own palette */
-  --sw-sheet: var(--d-sheet); /* raw: a theme swatch draws that theme's own palette */
+  --sw-desk: var(--d-canvas); /* raw: a theme swatch draws that theme's own palette */
+  --sw-sheet: var(--d-fill-strong); /* raw: a theme swatch draws that theme's own palette */
   --sw-ink: var(--d-ink-tertiary); /* raw: a theme swatch draws that theme's own palette */
-  --sw-accent: var(--d-accent); /* raw: a theme swatch draws that theme's own palette */
+  --sw-accent: var(--d-ink); /* raw: a theme swatch draws that theme's own palette */
 }
 
 .pf-swatch {
@@ -270,8 +171,6 @@
   }
 }
 
-/* ---- Overrides for web.css control defaults ------------------------------ */
-
 .pf-swatch-radio {
   width: 100%;
   height: auto;
@@ -282,17 +181,6 @@
 .pf-swatch-radio::before,
 .pf-swatch-radio::after {
   content: none;
-}
-
-.pf-hours {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-12);
-  margin-bottom: var(--space-8);
-}
-
-.pf-hour {
-  display: grid;
 }
 
 .pf-hour-list:not([data-presentation='sheet']) {
@@ -316,42 +204,11 @@
   }
 }
 
-/* Notifications: this device's level, Off | Urgent | All, with what it means below */
-.pf-level {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.pf-level .pf-switch-row {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-
-.pf-error-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
-  padding: var(--space-8) 0;
-  border-top: 1px solid var(--color-hairline);
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.pf-toggle-field {
-  margin: 0;
-}
-
-.pf-toggle-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
 .pf-key-form {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  width: 100%;
 }
 
 .pf-key-field {
@@ -359,13 +216,14 @@
   min-width: 0;
 }
 
+/* A new capture token: a gray fill, shown once. */
 .pf-token-box {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-12) 0;
-  border-top: 1px solid var(--color-hairline-strong);
-  border-bottom: 1px solid var(--color-hairline-strong);
+  padding: var(--space-16);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
 }
 
 .pf-token-head {
@@ -377,9 +235,9 @@
 
 .pf-token-val {
   display: block;
-  padding: var(--space-8) var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-sm);
   background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
   user-select: all;
 }
 

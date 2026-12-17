@@ -19,8 +19,9 @@ import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
 import { useToast } from './Toast'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
+import { Group, GroupRow } from '../design-system/patterns/Group/Group'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
-import { Field, FieldDescription, FieldLabel } from '../design-system/primitives/Field/Field'
+import { Field, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
 import { Switch } from '../design-system/primitives/Switch/Switch'
 
@@ -150,36 +151,35 @@ export function PreferencesDrawer({ open, onClose }: Props) {
           </DrawerHeader>
 
           <div className="pf-margin-body">
-            <section className="pf-margin-section">
-              <Eyebrow render={<h3 />}>Appearance</Eyebrow>
-              <RadioGroup
-                aria-label="Appearance"
-                className="pf-swatches"
-                value={choice}
-                onValueChange={(v) => v && setTheme(v as ThemeChoice)}
-              >
-                {THEMES.map((t) => (
-                  <label key={t.value} className="pf-swatch-option">
-                    <Radio value={t.value} className="pf-swatch-radio">
-                      <ThemeSwatch value={t.value} />
-                    </Radio>
-                    <span className="pf-swatch-label">{t.label}</span>
-                  </label>
-                ))}
-              </RadioGroup>
-            </section>
+            <Group label="Appearance">
+              <GroupRow
+                title={
+                  <RadioGroup
+                    aria-label="Appearance"
+                    className="pf-swatches"
+                    value={choice}
+                    onValueChange={(v) => v && setTheme(v as ThemeChoice)}
+                  >
+                    {THEMES.map((t) => (
+                      <label key={t.value} className="pf-swatch-option">
+                        <Radio value={t.value} className="pf-swatch-radio">
+                          <ThemeSwatch value={t.value} />
+                        </Radio>
+                        <span className="pf-swatch-label">{t.label}</span>
+                      </label>
+                    ))}
+                  </RadioGroup>
+                }
+              />
+            </Group>
 
-            <section className="pf-margin-section">
-              <Eyebrow render={<h3 />}>Notifications</Eyebrow>
+            <Group label="Notifications" footnote={note ?? (support.kind === 'ready' ? (here ? LEVEL[here.level].desc : 'Not set up on this device yet') : undefined)}>
               {support.kind === 'ready' && (
-                <div className="pf-level">
-                  <div className="pf-switch-row">
-                    <span className="pf-switch-title" id="pf-level-label">
-                      This device
-                    </span>
+                <GroupRow
+                  title={<span id="pf-level-label">This device</span>}
+                  control={
                     <SegmentedControl
                       aria-labelledby="pf-level-label"
-                      
                       value={here?.level ?? 'off'}
                       disabled={busy || subs === null}
                       onValueChange={(v) => {
@@ -192,38 +192,33 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                         </SegmentedControlItem>
                       ))}
                     </SegmentedControl>
-                  </div>
-                  <p className="pf-desc">{here ? LEVEL[here.level].desc : 'Not set up on this device yet'}</p>
-                </div>
+                  }
+                />
               )}
-              {note && <p className="pf-note">{note}</p>}
               {pushError && (
-                <div className="pf-error-row" role="alert">
-                  <span className="pf-desc">{pushError}</span>
-                  <Button variant="quiet" size="sm" voice="label" onClick={() => loadPush()}>
-                    Retry
-                  </Button>
-                </div>
+                <GroupRow
+                  role="alert"
+                  title={pushError}
+                  control={
+                    <Button variant="quiet" size="sm" voice="label" onClick={() => loadPush()}>
+                      Retry
+                    </Button>
+                  }
+                />
               )}
-              {others.length > 0 && (
-                <ul className="pf-devices">
-                  {others.map((d) => (
-                    <li key={d.id} className="pf-device">
-                      <span className="pf-device-name" title={d.user_agent || undefined}>
-                        {d.user_agent || 'Subscribed device'}
-                      </span>
-                      <span className="pf-device-meta">
-                        {LEVEL[d.level].name} ·{' '}
-                        {d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}
-                      </span>
-                      <Button variant="quiet" size="sm" voice="label" className="pf-device-action" onClick={() => removeOther(d)}>
-                        Remove
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              {others.map((d) => (
+                <GroupRow
+                  key={d.id}
+                  title={<span title={d.user_agent || undefined}>{d.user_agent || 'Subscribed device'}</span>}
+                  description={`${LEVEL[d.level].name} · ${d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}`}
+                  control={
+                    <Button variant="quiet" size="sm" voice="label" onClick={() => removeOther(d)}>
+                      Remove
+                    </Button>
+                  }
+                />
+              ))}
+            </Group>
 
             <MyDay />
 
@@ -233,12 +228,9 @@ export function PreferencesDrawer({ open, onClose }: Props) {
 
             <BackupsAndExport />
 
-            <section className="pf-margin-section">
-              <Eyebrow render={<h3 />}>Timezone</Eyebrow>
-              <p className="pf-desc">
-                <code className="pf-mono">{tz}</code>, synced from this device.
-              </p>
-            </section>
+            <Group label="Timezone" footnote="Synced from this device.">
+              <GroupRow title="Timezone" value={tz} />
+            </Group>
 
             <Version open={open} />
           </div>
@@ -310,28 +302,25 @@ function Version({ open }: { open: boolean }) {
   else line = 'Not checked yet.'
 
   return (
-    <section className="pf-margin-section">
-      <Eyebrow render={<h3 />}>Version</Eyebrow>
-      <div className="pf-switch-row">
-        <span className="pf-switch-title">
-          Built <code className="pf-mono pf-build">{dev ? 'dev' : built(currentBuild)}</code>
-        </span>
-        {status.waiting ? (
-          <Button variant="primary" size="sm" onClick={reloadApp}>
-            Reload
-          </Button>
-        ) : (
-          !dev && (
-            <Button variant="quiet" size="sm" voice="label" disabled={status.checking} onClick={() => void checkForUpdate(true)}>
-              Check now
+    <Group label="Version" footnote={<span role="status" data-update={status.waiting ? 'ready' : undefined}>{line}</span>}>
+      <GroupRow
+        title="Built"
+        value={dev ? 'dev' : built(currentBuild)}
+        control={
+          status.waiting ? (
+            <Button variant="primary" size="sm" onClick={reloadApp}>
+              Reload
             </Button>
+          ) : (
+            !dev && (
+              <Button variant="quiet" size="sm" voice="label" disabled={status.checking} onClick={() => void checkForUpdate(true)}>
+                Check now
+              </Button>
+            )
           )
-        )}
-      </div>
-      <p className="pf-desc" role="status" data-update={status.waiting ? 'ready' : undefined}>
-        {line}
-      </p>
-    </section>
+        }
+      />
+    </Group>
   )
 }
 
@@ -345,24 +334,30 @@ function MyDay() {
     save.mutate(patch, { onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }) })
 
   return (
-    <section className="pf-margin-section">
-      <Eyebrow render={<h3 />}>My day</Eyebrow>
-      <div className="pf-hours">
-        <HourSelect
-          label="Morning"
-          value={hours.morning_hour}
-          options={HOURS.filter((h) => h < hours.evening_hour)}
-          onChange={(h) => set({ morning_hour: h })}
-        />
-        <HourSelect
-          label="Evening"
-          value={hours.evening_hour}
-          options={HOURS.filter((h) => h > hours.morning_hour)}
-          onChange={(h) => set({ evening_hour: h })}
-        />
-      </div>
-      <p className="pf-desc">Due tasks start asking in the morning. Snooze offers this evening and tomorrow morning.</p>
-    </section>
+    <Group label="My day" footnote="Due tasks start asking in the morning. Snooze offers this evening and tomorrow morning.">
+      <GroupRow
+        title="Morning"
+        control={
+          <HourSelect
+            label="Morning"
+            value={hours.morning_hour}
+            options={HOURS.filter((h) => h < hours.evening_hour)}
+            onChange={(h) => set({ morning_hour: h })}
+          />
+        }
+      />
+      <GroupRow
+        title="Evening"
+        control={
+          <HourSelect
+            label="Evening"
+            value={hours.evening_hour}
+            options={HOURS.filter((h) => h > hours.morning_hour)}
+            onChange={(h) => set({ evening_hour: h })}
+          />
+        }
+      />
+    </Group>
   )
 }
 
@@ -373,18 +368,13 @@ function WeeklyLookback() {
   const enabled = me?.kind === 'owner' ? me.weekly_digest_enabled : false
 
   return (
-    <section className="pf-margin-section">
-      <Eyebrow render={<h3 />}>Weekly look-back</Eyebrow>
-      <Field className="pf-toggle-field">
-        <div className="pf-switch-row">
-          <div className="pf-toggle-copy">
-            <span className="pf-switch-title" id="pf-digest-label">
-              Sunday summary
-            </span>
-            <FieldDescription>File a Sunday evening summary of the week</FieldDescription>
-          </div>
+    <Group label="Weekly look-back">
+      <GroupRow
+        title="Sunday summary"
+        description="File a Sunday evening summary of the week"
+        control={
           <Switch
-            aria-labelledby="pf-digest-label"
+            aria-label="Sunday summary"
             checked={enabled}
             disabled={save.isPending || me?.kind !== 'owner'}
             onCheckedChange={(next) =>
@@ -393,9 +383,9 @@ function WeeklyLookback() {
               })
             }
           />
-        </div>
-      </Field>
-    </section>
+        }
+      />
+    </Group>
   )
 }
 
@@ -437,19 +427,7 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
   }
 
   return (
-    <section className="pf-margin-section">
-      <Eyebrow render={<h3 />}>Capture device keys</Eyebrow>
-      <p className="pf-desc">Capture-only tokens for phones, Shortcuts, or scripts. They can only file new entries.</p>
-
-      {error && (
-        <div className="pf-error-row" role="alert">
-          <span className="pf-desc">{error.message}</span>
-          <Button variant="quiet" size="sm" voice="label" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </div>
-      )}
-
+    <>
       {minted && (
         <div className="pf-token-box">
           <div className="pf-token-head">
@@ -480,39 +458,48 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
         </div>
       )}
 
-      <form className="pf-key-form" onSubmit={handleCreate}>
-        <Field className="pf-key-field">
-          <FieldLabel className="visually-hidden">New capture key name</FieldLabel>
-          <Input
-           
-            value={name}
-            placeholder="New capture key (e.g. iPhone Shortcuts)"
-            onValueChange={setName}
+      <Group
+        label="Capture device keys"
+        footnote="Capture-only tokens for phones, Shortcuts, or scripts. They can only file new entries."
+      >
+        {error && (
+          <GroupRow
+            role="alert"
+            title={error.message}
+            control={
+              <Button variant="quiet" size="sm" voice="label" onClick={() => refetch()}>
+                Retry
+              </Button>
+            }
           />
-        </Field>
-        <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || action.isPending}>
-          Create
-        </Button>
-      </form>
-
-      {deviceKeys && deviceKeys.length > 0 && (
-        <ul className="pf-devices">
-          {deviceKeys.map((k) => (
-            <li key={k.id} className="pf-device">
-              <span className="pf-device-name" title={k.name} dir="auto">
-                {k.name}
-              </span>
-              <span className="pf-device-meta">
-                {k.last_used_at ? `used ${ago(k.last_used_at)}` : `created ${ago(k.created_at)}`}
-              </span>
-              <Button variant="quiet" size="sm" voice="label" data-danger disabled={action.isPending} onClick={() => handleRevoke(k)}>
+        )}
+        {deviceKeys?.map((k) => (
+          <GroupRow
+            key={k.id}
+            title={<span title={k.name} dir="auto">{k.name}</span>}
+            description={k.last_used_at ? `used ${ago(k.last_used_at)}` : `created ${ago(k.created_at)}`}
+            control={
+              <Button variant="quiet" size="sm" voice="label" tone="danger" disabled={action.isPending} onClick={() => handleRevoke(k)}>
                 Revoke
               </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+            }
+          />
+        ))}
+        <GroupRow
+          title={
+            <form className="pf-key-form" onSubmit={handleCreate}>
+              <Field className="pf-key-field">
+                <FieldLabel className="visually-hidden">New capture key name</FieldLabel>
+                <Input value={name} placeholder="New capture key (e.g. iPhone Shortcuts)" onValueChange={setName} />
+              </Field>
+              <Button type="submit" variant="primary" size="sm" disabled={!name.trim() || action.isPending}>
+                Create
+              </Button>
+            </form>
+          }
+        />
+      </Group>
+    </>
   )
 }
 
@@ -545,17 +532,16 @@ function BackupsAndExport() {
   }
 
   return (
-    <section className="pf-margin-section">
-      <Eyebrow render={<h3 />}>Backups &amp; export</Eyebrow>
-      <div className="pf-switch-row">
-        <span className="pf-desc" title={lastBackup ? when(lastBackup) : undefined}>
-          {lastBackup ? `Last backup: ${ago(lastBackup)}` : 'No automatic backup yet'}
-        </span>
-        <Button size="sm" disabled={exporting} onClick={() => void handleExport()}>
-          {exporting ? 'Exporting…' : 'Export JSON'}
-        </Button>
-      </div>
-    </section>
+    <Group label="Backups & export">
+      <GroupRow
+        title={<span title={lastBackup ? when(lastBackup) : undefined}>{lastBackup ? `Last backup: ${ago(lastBackup)}` : 'No automatic backup yet'}</span>}
+        control={
+          <Button size="sm" disabled={exporting} onClick={() => void handleExport()}>
+            {exporting ? 'Exporting…' : 'Export JSON'}
+          </Button>
+        }
+      />
+    </Group>
   )
 }
 
@@ -571,22 +557,18 @@ function HourSelect({
   onChange: (hour: number) => void
 }) {
   return (
-    <Field className="pf-hour">
-      <FieldLabel>{label}</FieldLabel>
-      <Select
-        items={options.map((h) => ({ value: String(h), label: hourLabel(h) }))}
-        value={String(value)}
-        onValueChange={(next) => next != null && Number(next) !== value && onChange(Number(next))}
-       
-      >
-        <SelectTrigger />
-        <SelectContent className="pf-hour-list">
-          {options.map((h) => (
-            <SelectItem key={h} value={String(h)}>{hourLabel(h)}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <Select
+      items={options.map((h) => ({ value: String(h), label: hourLabel(h) }))}
+      value={String(value)}
+      onValueChange={(next) => next != null && Number(next) !== value && onChange(Number(next))}
+    >
+      <SelectTrigger aria-label={label} />
+      <SelectContent className="pf-hour-list">
+        {options.map((h) => (
+          <SelectItem key={h} value={String(h)}>{hourLabel(h)}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

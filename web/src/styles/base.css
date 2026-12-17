@@ -136,13 +136,6 @@ code {
   min-height: 100dvh;
 }
 
-.wordmark {
-  font: var(--type-wordmark);
-  text-transform: uppercase;
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 .mobile-bar,
 .tabbar-wrap {
   display: none;
@@ -153,7 +146,6 @@ code {
   height: 7px;
   border-radius: var(--radius-pill);
   background: var(--color-danger);
-  box-shadow: 0 0 0 2px var(--color-danger-muted);
 }
 
 .page {
@@ -211,20 +203,20 @@ code {
   align-items: center;
   gap: var(--space-12);
   padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-text);
   color: var(--color-surface);
   box-shadow: var(--shadow-float);
-  font-size: var(--type-body-size);
+  font: var(--type-body);
 }
 
 .toast-undo {
   border: 0;
-  padding: var(--space-4) var(--space-8);
-  border-radius: 6px;
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-pill);
   background: var(--color-on-ink-hover);
   color: var(--color-surface);
-  font-weight: 500;
+  font: var(--type-footnote);
   -webkit-user-select: none;
   user-select: none;
   transition:
@@ -350,16 +342,14 @@ code {
 .capture-box {
   display: flex;
   flex-direction: column;
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+  transition: background var(--motion-fast) var(--ease-out);
 }
 
 .capture-box:focus-within {
-  outline: var(--focus-ring);
-  outline-offset: 0;
+  background: var(--color-surface-active);
 }
 
 .capture-box[data-busy] {
@@ -367,8 +357,8 @@ code {
 }
 
 .capture-box[data-dragging] {
-  border-color: var(--color-accent);
-  background: var(--color-surface-raised);
+  outline: var(--focus-ring);
+  background: var(--color-surface-active);
 }
 
 .capture-tray-actions {
@@ -415,8 +405,6 @@ code {
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-12);
-  border-top: 1px solid var(--color-hairline);
-  background: var(--color-surface);
 }
 
 .capture-syntax {
@@ -427,8 +415,8 @@ code {
 .capture-syntax code {
   font-size: var(--type-caption-size);
   padding: 1px var(--space-4);
-  border-radius: 4px;
-  background: var(--color-surface-raised);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-active);
   color: var(--color-text-secondary);
 }
 
@@ -442,13 +430,12 @@ code {
 
 .chip {
   height: var(--control-xs);
-  padding: 0 var(--space-8) 0 var(--space-8);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-hairline);
-  background: var(--color-surface);
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--color-surface-active);
   color: var(--color-text-secondary);
-  font-size: var(--type-footnote-size);
-  font-weight: 500;
+  font: var(--type-footnote);
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
@@ -461,24 +448,6 @@ code {
 
 .chip[data-kind='task'] {
   color: var(--color-text);
-  border-color: var(--color-hairline-strong);
-}
-
-.chip[data-kind='attention'] {
-  background: var(--color-surface-raised);
-  border-color: transparent;
-  color: var(--color-text);
-}
-
-.chip[data-kind='filter'] {
-  padding-right: var(--space-8);
-}
-
-.chip[data-kind='due'],
-.chip[data-kind='remind'] {
-  background: var(--color-surface-raised);
-  border-color: transparent;
-  color: var(--color-text-secondary);
 }
 
 /* Differentiated Feed Cards */
@@ -500,12 +469,6 @@ code {
   gap: var(--space-24);
   padding-left: var(--space-24);
   border-left: 1px solid var(--color-hairline);
-}
-
-.rail-empty {
-  margin: 0;
-  font: var(--type-footnote);
-  color: var(--color-text-tertiary);
 }
 
 .tasks {
@@ -646,7 +609,6 @@ code {
     padding: calc(var(--space-12) + env(safe-area-inset-top)) calc(var(--space-16) + env(safe-area-inset-right)) var(--space-12)
       calc(16px + env(safe-area-inset-left));
     background: var(--color-surface);
-    border-bottom: 1px solid var(--color-hairline);
   }
 
   /* Today draws its own top bar (date, Urgent, search, Preferences). */
@@ -674,8 +636,7 @@ code {
     display: none;
   }
 
-  /* Floating icon-only bottom bar: full-width frosted blur across the entire bar.
-   * Seamless on empty canvas, softly blurs scrolled content underneath. */
+  /* The bottom bar: a solid canvas with one hairline above it, no glass. */
   .tabbar-wrap {
     position: fixed;
     left: 0;
@@ -722,7 +683,7 @@ code {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     color: var(--color-text-secondary);
     text-decoration: none;
     -webkit-user-drag: none;
@@ -767,7 +728,6 @@ code {
       font: var(--type-caption);
       font-size: var(--type-label-size);
       line-height: var(--type-label-line);
-      font-weight: 500;
     }
   }
 
@@ -795,17 +755,14 @@ code {
     top: 0;
     bottom: 0;
     left: 0;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-pill);
     background: var(--color-surface-active);
-    box-shadow: inset 0 0 0 1px var(--color-hairline);
     transition: opacity var(--motion-fast) var(--ease-out);
     pointer-events: none;
   }
 
   .tabbar[data-dragging] .tabbar-ind {
-    box-shadow:
-      inset 0 0 0 1px var(--color-hairline-strong),
-      var(--shadow-float);
+    box-shadow: var(--shadow-float);
   }
 
   .tabbar-ind[data-hidden] {
@@ -829,33 +786,11 @@ code {
     }
   }
 
+  /* A Button (primary, icon-only, touch): this only sizes and places it. */
   .tabbar-add {
     pointer-events: auto;
     width: var(--control-lg);
-    height: var(--control-lg);
     flex-shrink: 0;
-    border: 0;
-    border-radius: 8px;
-    background: var(--color-text);
-    color: var(--color-on-accent);
-    box-shadow: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-    touch-action: manipulation;
-    transition: transform var(--motion-press) var(--ease-out);
-  }
-
-  .tabbar-add svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .tabbar-add:active {
-    transform: scale(var(--motion-press-scale));
   }
 
   .sheet-handle {
@@ -899,13 +834,11 @@ code {
   }
 
   /* Presses keep their colour change and drop the scale. */
-  .tabbar-add,
   .tabbar-item,
   .toast-undo {
     transition-property: background-color, border-color, color;
   }
 
-  .tabbar-add:active,
   .tabbar-item:active,
   .toast-undo:active {
     transform: none;
@@ -948,13 +881,10 @@ code {
   z-index: var(--layer-toast);
   margin: 0;
   padding: 2px var(--space-8);
-  border: 1px solid var(--color-hairline-strong);
-  border-top: 0;
-  background: var(--color-surface);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--color-surface-raised);
   color: var(--color-text-secondary);
-  font: var(--type-data-small);
-  letter-spacing: var(--type-label-tracking);
-  text-transform: uppercase;
+  font: var(--type-caption);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -967,9 +897,9 @@ code {
 
 .eb-inner {
   max-width: 480px;
-  padding: var(--space-20) 0;
-  border-top: 1px solid var(--color-hairline-strong);
-  border-bottom: 1px solid var(--color-hairline);
+  padding: var(--space-20);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -983,8 +913,7 @@ code {
 
 .eb-message {
   margin: 0;
-  font: var(--type-data);
-  font-weight: 400;
+  font: var(--type-caption);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
@@ -994,11 +923,4 @@ code {
   align-items: center;
   gap: var(--space-8);
   padding-top: var(--space-4);
-}
-
-.lg-error-state {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-12);
 }

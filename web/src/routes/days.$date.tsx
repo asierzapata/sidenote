@@ -4,7 +4,6 @@
 
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible'
 import { useEffect, useState } from 'react'
@@ -33,6 +32,7 @@ import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
 import { keys, undoLast, useDay, useEntryAction, useMonth } from '../lib/queries'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
@@ -147,22 +147,23 @@ function MonthPane({ date, today, label, go }: { date: string; today: string; la
     <section className="dy-cal" aria-label={title} data-week={week || undefined}>
       <div className="dy-cal-head">
         {phone ? (
-          <BaseButton
-            className="dy-cal-title dy-cal-toggle"
+          <Button
+            variant="quiet"
+            className="dy-cal-toggle"
             aria-expanded={expanded}
             onClick={() => {
               setExpanded(!expanded)
               setReveal(true)
             }}
           >
-            {title}
+            <span className="dy-cal-title">{title}</span>
             <Chevron open={expanded} />
-          </BaseButton>
+          </Button>
         ) : (
           <h2 className="dy-cal-title">{title}</h2>
         )}
         <Button variant="quiet" iconOnly aria-label={`Previous ${unit}`} onClick={() => step(-1)}>‹</Button>
-        <BaseButton className="dy-today" disabled={date === today} onClick={() => go(today)}>Today</BaseButton>
+        <Button variant="quiet" size="sm" disabled={date === today} onClick={() => go(today)}>Today</Button>
         <Button variant="quiet" iconOnly aria-label={`Next ${unit}`} onClick={() => step(1)}>›</Button>
       </div>
 
@@ -234,10 +235,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
   if (error) {
     return (
       <section className="dy-page lg-error-state">
-        <p className="lg-empty">{error.message}</p>
-        <Button size="sm" onClick={() => refetch()}>
-          Retry
-        </Button>
+        <EmptyState action={<Button size="sm" onClick={() => refetch()}>Retry</Button>}>{error.message}</EmptyState>
       </section>
     )
   }
@@ -276,11 +274,11 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
       )}
 
       {future ? (
-        day.due.length + day.returning.length === 0 && <p className="lg-empty">Nothing due, and nothing coming back.</p>
+        day.due.length + day.returning.length === 0 && <EmptyState>Nothing due, and nothing coming back.</EmptyState>
       ) : (
         <Section className="dy-happened" title="Happened" meta={day.happened.length > 0 && <SectionMeta>{day.happened.length}</SectionMeta>}>
           {day.happened.length === 0 ? (
-            <p className="lg-empty">{past ? 'A quiet day. Nothing happened.' : 'Nothing has happened yet today.'}</p>
+            <EmptyState>{past ? 'A quiet day. Nothing happened.' : 'Nothing has happened yet today.'}</EmptyState>
           ) : (
             <ol className="dy-rows">
               {/* The API lists the day in order of time; newest reads first, like the feed. */}

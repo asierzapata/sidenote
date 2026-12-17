@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { expect, fn, screen } from 'storybook/test'
 
 import preview from '../../.storybook/preview'
-import '../styles/entry.css'
+import '../styles/ledger.css'
 import { CiteBubble } from './CiteBubble'
 import { ToastProvider } from './Toast'
 

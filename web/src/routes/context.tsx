@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import {
@@ -35,6 +34,7 @@ import {
   useLabels,
   useVerdict,
 } from '../lib/queries'
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
@@ -323,11 +323,8 @@ function ContextScreen() {
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
     return (
-      <main className="ag-error">
-        <p className="quiet">{error.message}</p>
-        <Button size="sm" onClick={() => refetch()}>
-          Retry
-        </Button>
+      <main>
+        <EmptyState action={<Button size="sm" onClick={() => refetch()}>Retry</Button>}>{error.message}</EmptyState>
       </main>
     )
   }
@@ -419,17 +416,18 @@ function ContextScreen() {
       }
     />
   ) : (
-    <div className="ag-pane-empty">
-      <Eyebrow>Context</Eyebrow>
-      <PaneLede>
-        Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
-        to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
-      </PaneLede>
-      <Button variant="primary" size="sm" onClick={() => openCreate('now')}>
-        <Plus size={13} />
-        <span>Start with Now</span>
-      </Button>
-    </div>
+    <EmptyState
+      title="Context"
+      action={
+        <Button variant="primary" size="sm" onClick={() => openCreate('now')}>
+          <Plus size={13} />
+          <span>Start with Now</span>
+        </Button>
+      }
+    >
+      Write down what you’re working on and thinking about. Every agent reads it before it writes to you, and uses it
+      to decide what matters. What they notice about your work shows up here too, for you to confirm or correct.
+    </EmptyState>
   )
 
   const pickView = (v: string | null) => {
@@ -524,9 +522,7 @@ function ContextScreen() {
                     </Button>
                   </header>
                   {items.length === 0 && noticed.length === 0 ? (
-                    <BaseButton className="cx-blank" onClick={() => openCreate(s.id)}>
-                      <span className="cx-blank-eg">e.g.</span> {s.example}
-                    </BaseButton>
+                    <EmptyState className="cx-blank">e.g. {s.example}</EmptyState>
                   ) : (
                     <List>
                       {items.map((item) => (
@@ -725,12 +721,14 @@ function ObservationInspector({
       {o.body.trim() && <Prose html={o.body_html} className="cx-obs-prose" />}
 
       {about && (
-        <BaseButton className="cx-about" onClick={() => onSelectItem(about.id)}>
-          <Eyebrow>About your line</Eyebrow>
-          <span className="cx-about-title" dir="auto">
-            {about.title}
+        <Button variant="quiet" className="cx-about" onClick={() => onSelectItem(about.id)}>
+          <span className="cx-about-body">
+            <Eyebrow>About your line</Eyebrow>
+            <span className="cx-about-title" dir="auto">
+              {about.title}
+            </span>
           </span>
-        </BaseButton>
+        </Button>
       )}
 
       {o.faded && !o.verdict && (
@@ -982,13 +980,15 @@ function ItemInspector({
             <ul className="cx-noticed-list">
               {noticed.map((o) => (
                 <li key={o.id}>
-                  <BaseButton className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
-                    <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
-                    <span className="cx-noticed-title" dir="auto">
-                      {o.title}
+                  <Button variant="quiet" className="cx-noticed" onClick={() => onSelectObservation(o.id)}>
+                    <span className="cx-noticed-body">
+                      <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+                      <span className="cx-noticed-title" dir="auto">
+                        {o.title}
+                      </span>
+                      <span className="cx-noticed-meta">{o.verdict ?? `seen ${o.seen_count}×`}</span>
                     </span>
-                    <span className="cx-noticed-meta">{o.verdict ?? `seen ${o.seen_count}×`}</span>
-                  </BaseButton>
+                  </Button>
                 </li>
               ))}
             </ul>

@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Field, FieldLabel } from '@ui-sdk/react/field'
-import { Input } from '@ui-sdk/react/input'
+import { Input } from '../design-system/primitives/Input/Input'
+import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../design-system/primitives/Select/Select'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -331,7 +331,7 @@ function SearchScreen() {
             <Input
               ref={inputRef}
               type="search"
-              className="sr-input"
+              shape="pill"
               placeholder="Search entries and margin notes…"
               value={text}
               onValueChange={setText}
@@ -339,13 +339,15 @@ function SearchScreen() {
             />
           </Field>
           {text && (
-            <BaseButton
-              className="sr-input-clear"
+            <Button
+              variant="quiet"
+              iconOnly
+              size="sm"
               aria-label="Clear search query"
               onClick={() => setText('')}
             >
               <Close size={12} />
-            </BaseButton>
+            </Button>
           )}
         </form>
 
@@ -441,43 +443,42 @@ function SearchScreen() {
               </SelectContent>
             </Select>
 
-            <div className="sr-date-range" data-active={params.from || params.to ? true : undefined}>
-              <Field className="sr-date-field">
-                <FieldLabel className="sr-date-label">From</FieldLabel>
-                <Input
-                  type="date"
-                  className="sr-date-input"
-                  aria-label="From date"
-                  value={params.from ?? ''}
-                  onValueChange={(val) => set({ from: isDate(val) ? val : undefined })}
-                />
-              </Field>
-              <span className="sr-date-sep" aria-hidden="true">–</span>
-              <Field className="sr-date-field">
-                <FieldLabel className="sr-date-label">To</FieldLabel>
-                <Input
-                  type="date"
-                  className="sr-date-input"
-                  aria-label="To date"
-                  value={params.to ?? ''}
-                  onValueChange={(val) => set({ to: isDate(val) ? val : undefined })}
-                />
-              </Field>
+            <div className="sr-date-range">
+              <Eyebrow aria-hidden="true">From</Eyebrow>
+              <Input
+                type="date"
+                shape="pill"
+                className="sr-date-input"
+                aria-label="From date"
+                value={params.from ?? ''}
+                onValueChange={(val) => set({ from: isDate(val) ? val : undefined })}
+              />
+              <Eyebrow aria-hidden="true">to</Eyebrow>
+              <Input
+                type="date"
+                shape="pill"
+                className="sr-date-input"
+                aria-label="To date"
+                value={params.to ?? ''}
+                onValueChange={(val) => set({ to: isDate(val) ? val : undefined })}
+              />
               {(params.from || params.to) && (
-                <BaseButton
-                  className="sr-date-clear"
+                <Button
+                  variant="quiet"
+                  iconOnly
+                  size="sm"
                   aria-label="Clear date range"
                   onClick={() => set({ from: undefined, to: undefined })}
                 >
                   <Close size={11} />
-                </BaseButton>
+                </Button>
               )}
             </div>
 
             {filtered && (
-              <BaseButton className="sr-reset-btn" onClick={resetAll}>
+              <Button variant="quiet" size="sm" className="sr-reset-btn" onClick={resetAll}>
                 Reset
-              </BaseButton>
+              </Button>
             )}
           </div>
 
@@ -494,13 +495,6 @@ function SearchScreen() {
       </section>
 
       <section className="sr-table-wrap" aria-label="Archive register">
-        <div className="sr-head" aria-hidden="true">
-          <span>Date</span>
-          <span>Author</span>
-          <span>Entry</span>
-          <span className="sr-head-right">Kind / State</span>
-        </div>
-
         {error ? (
           <EmptyState
             title="Could not load archive"
@@ -519,9 +513,9 @@ function SearchScreen() {
             title={scope === 'deleted' ? 'Nothing deleted' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
             action={
               filtered && (
-                <BaseButton className="sr-reset-btn" onClick={resetAll}>
+                <Button size="sm" className="sr-reset-btn" onClick={resetAll}>
                   Reset filters
-                </BaseButton>
+                </Button>
               )
             }
           >
@@ -564,14 +558,18 @@ function SearchScreen() {
 
                 <div className="sr-col-author">
                   {authorFilterVal ? (
-                    <BaseButton
+                    <Button
+                      variant="quiet"
+                      size="sm"
                       className="sr-author-btn"
                       title={`Filter by ${authorLabel}`}
                       onClick={() => set({ author: authorFilterVal })}
                     >
-                      <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
-                      <span className="sr-author-name" dir="auto">{authorLabel}</span>
-                    </BaseButton>
+                      <span className="sr-author-inner">
+                        <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
+                        <span className="sr-author-name" dir="auto">{authorLabel}</span>
+                      </span>
+                    </Button>
                   ) : (
                     <span className="sr-author-static" title={authorLabel}>
                       <span className="dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />

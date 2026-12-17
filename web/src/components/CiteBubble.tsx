@@ -1,4 +1,5 @@
-import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
+import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 import { Popover, PopoverContent, PopoverTitle } from '../design-system/primitives/Popover/Popover'
 import { useEffect, useState, type RefObject } from 'react'
 
@@ -32,7 +33,7 @@ export function useCitation(container: RefObject<HTMLElement | null>, entry: Ref
     // The bubble waits for the pointer to lift, so it doesn't chase the selection while you drag.
     const down = (e: PointerEvent) => {
       const t = e.target as HTMLElement
-      if (container.current?.contains(t) && !t.closest('.en-cite')) setDragging(true)
+      if (container.current?.contains(t) && !t.closest('.cite-bubble')) setDragging(true)
     }
     const up = () => setDragging(false)
     document.addEventListener('selectionchange', onChange)
@@ -77,36 +78,27 @@ export function CiteBubble({ citation: c, onQuote }: { citation: Citation; onQuo
         sideOffset={8}
         initialFocus="none"
         finalFocus="none"
-        unstyled
-        className="en-cite"
+        className="cite-bubble"
       >
         <PopoverTitle className="visually-hidden">Quote or cite the selection</PopoverTitle>
         {onQuote && (
-          <>
-            <BaseButton
-              className="en-cite-btn"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => c.selected && onQuote(c.selected.text)}
-            >
-              Quote
-            </BaseButton>
-            <span className="en-cite-sep" aria-hidden="true" />
-            <kbd className="en-cite-kbd">N</kbd>
-            <span className="en-cite-divider" aria-hidden="true" />
-          </>
+          <Button
+            variant="quiet"
+            size="sm"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => c.selected && onQuote(c.selected.text)}
+          >
+            Quote
+            <Kbd aria-hidden="true">N</Kbd>
+          </Button>
         )}
-        <BaseButton className="en-cite-btn" onMouseDown={(e) => e.preventDefault()} onClick={c.copy}>
-          <span className="en-cite-label" key={c.copied ? 'done' : 'cite'}>
+        <Button variant="quiet" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={c.copy}>
+          <span className="cite-bubble-label" key={c.copied ? 'done' : 'cite'}>
             {c.copied && <Check size={11} />}
             {c.copied ? 'Cited' : 'Cite for agent'}
           </span>
-        </BaseButton>
-        {!c.copied && (
-          <>
-            <span className="en-cite-sep" aria-hidden="true" />
-            <kbd className="en-cite-kbd">C</kbd>
-          </>
-        )}
+          {!c.copied && <Kbd aria-hidden="true">C</Kbd>}
+        </Button>
       </PopoverContent>
     </Popover>
   )

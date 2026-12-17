@@ -1,6 +1,5 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { AlertDialog, AlertDialogActions, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '../design-system/primitives/Dialog/AlertDialog'
-import { Button as BaseButton } from '@ui-sdk/react/button'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import {
@@ -25,10 +24,14 @@ import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTitle,
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldError, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
-import { Separator } from '../design-system/primitives/Separator/Separator'
 import { Badge } from '../design-system/primitives/Badge/Badge'
 import { PaneHeader, PaneLede, PaneSection, SplitPane, SplitPaneInspector, SplitPaneList } from '../design-system/patterns/SplitPane/SplitPane'
 import { Property, PropertyList } from '../design-system/patterns/PropertyList/PropertyList'
+import { Group, GroupRow } from '../design-system/patterns/Group/Group'
+import { AgentMark } from '../design-system/primitives/AgentMark/AgentMark'
+import { AGENT_MARK_COLORS, AGENT_MARK_SHAPES, type AgentMarkColor, type AgentMarkShape } from '../design-system/primitives/AgentMark/agent-marks'
+import { AgentMarkPicker } from '../components/AgentMarkPicker'
+import { AGENT_COLOR_HEX, agentColorName, agentMark, defaultAgentShape, setShapeOverride, useAgentShapes } from '../lib/agent-identity'
 import { Form, FormActions } from '../design-system/patterns/Form/Form'
 
 type Lives = 'machine' | 'chat'
@@ -38,16 +41,6 @@ export const Route = createFileRoute('/agents')({
     search.new === 'machine' || search.new === 'chat' ? { new: search.new } : {},
   component: AgentsScreen,
 })
-
-const AGENT_COLORS = [
-  { hex: '#2f5fa3', name: 'Cobalt' },
-  { hex: '#2d7350', name: 'Pine' },
-  { hex: '#6b5ba8', name: 'Iris' },
-  { hex: '#9e5516', name: 'Ochre' },
-  { hex: '#8a6d1f', name: 'Brass' },
-  { hex: '#2f7f87', name: 'Teal' },
-  { hex: '#a33f6b', name: 'Plum' },
-] as const
 
 const CADENCE_PRESETS: { value: string; label: string; minutes: number | null }[] = [
   { value: 'none', label: 'Whenever it has something', minutes: null },
@@ -84,7 +77,11 @@ function AgentsScreen() {
   const [newName, setNewName] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [newScope, setNewScope] = useState<AgentScope>('write')
-  const [newColor, setNewColor] = useState<string>(AGENT_COLORS[0].hex)
+  const [newColor, setNewColor] = useState<AgentMarkColor>('ink')
+  const [newShape, setNewShape] = useState<AgentMarkShape>('circle')
+  // A shape chosen before the agent has an id waits here until the list shows the new agent.
+  const pendingShape = useRef<{ name: string; shape: AgentMarkShape } | null>(null)
+  useAgentShapes()
   const [newInterval, setNewInterval] = useState<number | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -114,7 +111,8 @@ function AgentsScreen() {
     setNewName('')
     setNewDescription('')
     setNewScope('write')
-    setNewColor(AGENT_COLORS[agents.length % AGENT_COLORS.length]!.hex)
+    setNewColor(AGENT_MARK_COLORS[(agents.length + 1) % AGENT_MARK_COLORS.length]!)
+    setNewShape(AGENT_MARK_SHAPES[agents.length % AGENT_MARK_SHAPES.length]!)
     setNewInterval(null)
     setMintedToken(null)
     setCreating(true)
@@ -172,6 +170,15 @@ function AgentsScreen() {
     }
   }, [waitingForChat, agents, toast])
 
+  useEffect(() => {
+    const pending = pendingShape.current
+    const made = pending && agents.find((a) => a.name === pending.name)
+    if (pending && made) {
+      setShapeOverride(made.id, pending.shape)
+      pendingShape.current = null
+    }
+  }, [agents])
+
   if (isPending) return <main className="lg-loading" aria-busy="true" />
   if (error) {
     return (
@@ -193,13 +200,14 @@ function AgentsScreen() {
       {
         kind: 'create',
         name: clean,
-        color: newColor,
+        color: AGENT_COLOR_HEX[newColor],
         description: newDescription.trim(),
         scope: newScope,
         ...(newInterval ? { expected_interval_minutes: newInterval } : {}),
       },
       {
         onSuccess: (token) => {
+          pendingShape.current = { name: clean, shape: newShape }
           setCreating(false)
           if (token) setMintedToken({ name: clean, ...token })
           toast({ message: `Created ${clean}` })
@@ -283,6 +291,9 @@ function AgentsScreen() {
             setScope={setNewScope}
             color={newColor}
             setColor={setNewColor}
+            shape={newShape}
+            setShape={setNewShape}
+            defaults={{ color: AGENT_MARK_COLORS[(agents.length + 1) % AGENT_MARK_COLORS.length]!, shape: AGENT_MARK_SHAPES[agents.length % AGENT_MARK_SHAPES.length]! }}
             interval={newInterval}
             setInterval={setNewInterval}
             error={formError}
@@ -300,7 +311,8 @@ function AgentsScreen() {
       key={selected.id}
       agent={selected}
       busy={action.isPending}
-      onSave={(patch) => {
+      onSave={({ shape, ...patch }) => {
+        setShapeOverride(selected.id, shape)
         action.mutate(
           { kind: 'patch', id: selected.id, ...patch },
           {
@@ -411,7 +423,7 @@ function AgentsScreen() {
                       </span>
                       <ListRowBody>
                         <ListRowTop>
-                          <span className="dot" style={{ background: a.color }} aria-hidden="true" />
+                          <AgentMark {...agentMark(a)} size="sm" />
                           <ListRowTitle title={a.name} dir="auto">
                             {a.name}
                           </ListRowTitle>
@@ -522,6 +534,7 @@ function AgentInspector({
   onSave: (patch: {
     name?: string
     color?: string
+    shape: AgentMarkShape
     description?: string
     scope?: AgentScope
     expected_interval_minutes?: number | null
@@ -532,38 +545,41 @@ function AgentInspector({
   const [name, setName] = useState(agent.name)
   const [description, setDescription] = useState(agent.description)
   const [scope, setScope] = useState<AgentScope>(agent.scope)
-  const [color, setColor] = useState(agent.color)
+  const stored = agentMark(agent)
+  const [color, setColor] = useState<AgentMarkColor>(stored.color)
+  const [shape, setShape] = useState<AgentMarkShape>(stored.shape)
   const [interval, setInterval] = useState<number | null>(agent.expected_interval_minutes)
 
   useEffect(() => {
     setName(agent.name)
     setDescription(agent.description)
     setScope(agent.scope)
-    setColor(agent.color)
+    setColor(stored.color)
+    setShape(stored.shape)
     setInterval(agent.expected_interval_minutes)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent])
 
   const dirty =
     name.trim() !== agent.name ||
     description.trim() !== agent.description ||
     scope !== agent.scope ||
-    color !== agent.color ||
+    color !== stored.color ||
+    shape !== stored.shape ||
     interval !== agent.expected_interval_minutes
 
   return (
     <PaneSection>
-      <PaneHeader leading={<span className="dot" style={{ background: agent.color }} aria-hidden="true" />} fullTitle={agent.name} title={agent.name} actions={<Link to="/search" search={{ author: agent.name }} className="ag-link">
+      <PaneHeader leading={<AgentMark color={stored.color} shape={stored.shape} size="md" />} fullTitle={agent.name} title={agent.name} actions={<Link to="/search" search={{ author: agent.name }} className="ag-link">
           View entries →
         </Link>} />
 
-      <PropertyList>
-        <Property label="State" tone={agent.quiet ? 'needs' : 'neutral'}>{agent.quiet ? 'Missed a run' : agent.last_seen_at ? 'Checking in' : 'Awaiting first post'}</Property>
-        <Property label="Last seen"><span className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</span></Property>
-        {agent.connected_app && (
-          <Property label="Lives in"><bdi>{agent.connected_app}</bdi></Property>
-        )}
-        <Property label="Created"><span className="ag-mono">{when(agent.created_at)}</span></Property>
-      </PropertyList>
+      <Group label="Status">
+        <GroupRow title="State" value={agent.quiet ? 'Missed a run' : agent.last_seen_at ? 'Checking in' : 'Awaiting first post'} />
+        <GroupRow title="Last seen" value={<span className="ag-num">{agent.last_seen_at ? ago(agent.last_seen_at) : 'never'}</span>} />
+        {agent.connected_app && <GroupRow title="Lives in" value={<bdi>{agent.connected_app}</bdi>} />}
+        <GroupRow title="Created" value={<span className="ag-num">{when(agent.created_at)}</span>} />
+      </Group>
 
       <AgentScorecard agentId={agent.id} />
 
@@ -577,7 +593,8 @@ function AgentInspector({
             name: name.trim(),
             description: description.trim(),
             scope,
-            color,
+            color: color === stored.color ? agent.color : AGENT_COLOR_HEX[color],
+            shape,
             expected_interval_minutes: interval,
           })
         }}
@@ -591,6 +608,9 @@ function AgentInspector({
           setScope={setScope}
           color={color}
           setColor={setColor}
+          shape={shape}
+          setShape={setShape}
+          defaults={{ color: agentColorName('', agent.id), shape: defaultAgentShape(agent.id) }}
           interval={interval}
           setInterval={setInterval}
           cadence={!agent.connected_app}
@@ -603,7 +623,8 @@ function AgentInspector({
                 setName(agent.name)
                 setDescription(agent.description)
                 setScope(agent.scope)
-                setColor(agent.color)
+                setColor(stored.color)
+                setShape(stored.shape)
                 setInterval(agent.expected_interval_minutes)
               }}
             >
@@ -616,21 +637,10 @@ function AgentInspector({
         )}
       </Form>
 
-      <Separator />
-
-      <div className="ag-danger-zone">
-        <Eyebrow>Credentials</Eyebrow>
-        <div className="ag-cred-actions">
-          {!agent.connected_app && (
-            <Button size="sm" onClick={onAskRotate}>
-              Rotate token
-            </Button>
-          )}
-          <Button variant="quiet" tone="danger" size="sm" onClick={onAskRevoke}>
-            {agent.connected_app ? 'Disconnect and revoke' : 'Revoke'}
-          </Button>
-        </div>
-      </div>
+      <Group label="Credentials">
+        {!agent.connected_app && <GroupRow title="Rotate token" onClick={onAskRotate} />}
+        <GroupRow title={agent.connected_app ? 'Disconnect and revoke' : 'Revoke'} tone="danger" onClick={onAskRevoke} />
+      </Group>
     </PaneSection>
   )
 }
@@ -644,30 +654,37 @@ function AgentScorecard({ agentId }: { agentId: number }) {
   // While it loads, hold the same five rows with dashes so the form below doesn't jump.
   const v = (n: number | undefined) => (card && n !== undefined ? formatCount(n) : '—')
   return (
-    <>
-      <Separator />
-      <section className="ag-score" aria-labelledby={`score-${agentId}`} aria-busy={!card || undefined}>
-        <Eyebrow render={<h3 />} id={`score-${agentId}`}>
-          Last 30 days
-        </Eyebrow>
-        {card && card.filed === 0 && card.edits === 0 ? (
-          <p className="ag-score-empty">Nothing filed or edited.</p>
-        ) : (
-          <PropertyList>
-            <Property label="Filed"><span className="ag-mono">{v(card?.filed)}</span></Property>
-            <Property label="You opened"><span className="ag-mono">{v(card?.opened)}
-                {card && pct(card.opened, card.filed)}</span></Property>
-            <Property label="Dismissed unopened"><span className="ag-mono">{v(card?.dismissed_unopened)}</span></Property>
-            <Property label="Urgent"><span className="ag-mono">{v(card?.urgent)}
-                {card &&
-                  card.urgent_dismissed_unopened > 0 &&
-                  ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}</span></Property>
-            <Property label="Edits"><span className="ag-mono">{v(card?.edits)}
-                {card && card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}</span></Property>
-          </PropertyList>
-        )}
-      </section>
-    </>
+    <div aria-busy={!card || undefined}>
+      {card && card.filed === 0 && card.edits === 0 ? (
+        <Group label="Last 30 days">
+          <GroupRow title="Nothing filed or edited." />
+        </Group>
+      ) : (
+        <Group label="Last 30 days">
+          <GroupRow title="Filed" value={<span className="ag-num">{v(card?.filed)}</span>} />
+          <GroupRow title="You opened" value={<span className="ag-num">{v(card?.opened)}{card && pct(card.opened, card.filed)}</span>} />
+          <GroupRow title="Dismissed unopened" value={<span className="ag-num">{v(card?.dismissed_unopened)}</span>} />
+          <GroupRow
+            title="Urgent"
+            value={
+              <span className="ag-num">
+                {v(card?.urgent)}
+                {card && card.urgent_dismissed_unopened > 0 && ` · ${formatCount(card.urgent_dismissed_unopened)} dismissed unopened`}
+              </span>
+            }
+          />
+          <GroupRow
+            title="Edits"
+            value={
+              <span className="ag-num">
+                {v(card?.edits)}
+                {card && card.reverted > 0 && ` · ${formatCount(card.reverted)} you reverted`}
+              </span>
+            }
+          />
+        </Group>
+      )}
+    </div>
   )
 }
 
@@ -685,34 +702,17 @@ function AgentPreferences({ agentId }: { agentId: number }) {
     [data?.items, agentId],
   )
   return (
-    <>
-      <Separator />
-      <section className="ag-prefs" aria-labelledby={`prefs-${agentId}`}>
-        <div className="ag-prefs-head">
-          <Eyebrow render={<h3 />} id={`prefs-${agentId}`}>
-            Working with me
-          </Eyebrow>
-          <Link to="/context" className="ag-link">
-            Context →
-          </Link>
-        </div>
-        {prefs.length === 0 ? (
-          <p className="ag-score-empty">No preferences set for this agent yet.</p>
-        ) : (
-          <ul className="ag-prefs-list">
-            {prefs.map((item) => (
-              <li key={item.id} className="ag-prefs-item">
-                <Link to="/context" search={{ item: item.id }} className="ag-prefs-link" dir="auto">
-                  <span>{item.title}</span>
-                  <span className="ag-prefs-scope">{item.agent ? 'this agent' : 'all agents'}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Separator />
-    </>
+    <Group label="Working with me" footnote={prefs.length === 0 ? 'No preferences set for this agent yet.' : undefined}>
+      {prefs.map((item) => (
+        <GroupRow
+          key={item.id}
+          title={<span dir="auto">{item.title}</span>}
+          value={item.agent ? 'this agent' : 'all agents'}
+          render={<Link to="/context" search={{ item: item.id }} />}
+        />
+      ))}
+      <GroupRow title="All context" render={<Link to="/context" />} />
+    </Group>
   )
 }
 
@@ -725,6 +725,9 @@ function AgentFormFields({
   setScope,
   color,
   setColor,
+  shape,
+  setShape,
+  defaults,
   interval,
   setInterval,
   error,
@@ -738,8 +741,11 @@ function AgentFormFields({
   setDescription: (v: string) => void
   scope: AgentScope
   setScope: (v: AgentScope) => void
-  color: string
-  setColor: (v: string) => void
+  color: AgentMarkColor
+  setColor: (v: AgentMarkColor) => void
+  shape: AgentMarkShape
+  setShape: (v: AgentMarkShape) => void
+  defaults: { color: AgentMarkColor; shape: AgentMarkShape }
   interval: number | null
   setInterval: (v: number | null) => void
   error?: string | null
@@ -782,59 +788,57 @@ function AgentFormFields({
         />
       </Field>
 
-      <FieldGroup label="Access">
-        <SegmentedControl
-          aria-label="Access"
-          value={scope}
-          onValueChange={(v) => {
-            if (v === 'write' || v === 'read') setScope(v)
-          }}
-        >
-          <SegmentedControlItem value="write">
-            Write
-          </SegmentedControlItem>
-          <SegmentedControlItem value="read">
-            Read only
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </FieldGroup>
+      <AgentMarkPicker
+        color={color}
+        shape={shape}
+        onColorChange={setColor}
+        onShapeChange={setShape}
+        onReset={() => {
+          setColor(defaults.color)
+          setShape(defaults.shape)
+        }}
+      />
 
-      <FieldGroup label="Colour">
-        <div className="ag-swatches" role="group" aria-label="Agent colour">
-          {AGENT_COLORS.map((c) => (
-            <BaseButton
-              key={c.hex}
-              className="ag-swatch"
-              style={{ background: c.hex }}
-              aria-label={c.name}
-              aria-pressed={c.hex === color}
-              data-selected={c.hex === color || undefined}
-              onClick={() => setColor(c.hex)}
-            />
-          ))}
-        </div>
-      </FieldGroup>
+      <Group footnote="Read only can read everything here and file nothing.">
+        <GroupRow
+          title="Access"
+          control={
+            <SegmentedControl
+              aria-label="Access"
+              value={scope}
+              onValueChange={(v) => {
+                if (v === 'write' || v === 'read') setScope(v)
+              }}
+            >
+              <SegmentedControlItem value="write">Write</SegmentedControlItem>
+              <SegmentedControlItem value="read">Read only</SegmentedControlItem>
+            </SegmentedControl>
+          }
+        />
+        {cadence && (
+          <GroupRow
+            title="Cadence"
 
-      {cadence && (
-        <Field>
-          <FieldLabel>Expected cadence</FieldLabel>
-          <Select
-            items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
-            value={selectedCadenceValue}
-            onValueChange={(next) => {
-              const match = cadenceItems.find((o) => o.value === next)
-              setInterval(match ? match.minutes : null)
-            }}
-          >
-            <SelectTrigger />
-            <SelectContent>
-              {cadenceItems.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-      )}
+            control={
+              <Select
+                items={cadenceItems.map((o) => ({ value: o.value, label: o.label }))}
+                value={selectedCadenceValue}
+                onValueChange={(next) => {
+                  const match = cadenceItems.find((o) => o.value === next)
+                  setInterval(match ? match.minutes : null)
+                }}
+              >
+                <SelectTrigger aria-label="Expected cadence" className="ag-cadence" />
+                <SelectContent>
+                  {cadenceItems.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
+      </Group>
     </>
   )
 }

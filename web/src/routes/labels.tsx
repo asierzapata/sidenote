@@ -3,6 +3,7 @@
 // opens in a bottom Drawer when a row is tapped.
 
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { Group, GroupRow } from '../design-system/patterns/Group/Group'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { useEffect, useMemo, useState } from 'react'
@@ -16,7 +17,6 @@ import { useLabelAction, useLabels } from '../lib/queries'
 import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { PageHeader, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
-import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldError, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
@@ -282,29 +282,25 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
       {label.count === 0 && (
         <>
           <Separator />
-          <div className="ag-danger-zone">
-            <Eyebrow>Unused label</Eyebrow>
-            <div className="ag-cred-actions">
-              <Button
-                variant="quiet" tone="danger" size="sm"
-                disabled={remove.isPending}
-                onClick={() =>
-                  remove.mutate(
-                    { kind: 'delete', id: label.id },
-                    {
-                      onSuccess: () => {
-                        toast({ message: `Deleted #${label.name}` })
-                        onMerged()
-                      },
-                      onError: (err) => toast({ message: err.message }),
+          <Group label="Unused label">
+            <GroupRow
+              title={remove.isPending ? 'Deleting…' : 'Delete unused'}
+              tone="danger"
+              disabled={remove.isPending}
+              onClick={() =>
+                remove.mutate(
+                  { kind: 'delete', id: label.id },
+                  {
+                    onSuccess: () => {
+                      toast({ message: `Deleted #${label.name}` })
+                      onMerged()
                     },
-                  )
-                }
-              >
-                {remove.isPending ? 'Deleting…' : 'Delete unused'}
-              </Button>
-            </div>
-          </div>
+                    onError: (err) => toast({ message: err.message }),
+                  },
+                )
+              }
+            />
+          </Group>
         </>
       )}
     </PaneSection>

@@ -1,10 +1,10 @@
-// The phone's floating tab bar: the sections, then the round capture button. A tap opens a
+// The phone's tab bar: the sections, then the round capture button. A tap opens a
 // section. Dragging across the bar scrubs: the selected pill follows the finger 1:1, and on
 // release it is thrown toward where the finger was heading (momentum projection), lands on
 // the nearest tab with a spring that starts at the finger's speed, and opens that section.
 // Labels sit under the icons when each column has room for them (a container query).
 
-import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
 import { cloneElement, useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 
@@ -185,9 +185,9 @@ export function TabBar({
           )
         ))}
       </nav>
-      <BaseButton className="tabbar-add" aria-label="Write something down" onClick={onCapture}>
-        <Plus size={22} />
-      </BaseButton>
+      <Button variant="primary" iconOnly touch className="tabbar-add" aria-label="Write something down" onClick={onCapture}>
+        <Plus size={18} />
+      </Button>
     </div>
   )
 }

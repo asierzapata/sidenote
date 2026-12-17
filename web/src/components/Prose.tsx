@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Button as BaseButton } from '@ui-sdk/react/button'
+import { Button } from '../design-system/primitives/Button/Button'
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -93,14 +93,16 @@ function CodeCopyButton({ code }: { code: string }) {
   }
 
   return (
-    <BaseButton
+    <Button
+      variant="quiet"
+      size="sm"
       className="prose-copy-btn"
       data-copied={copied || undefined}
       aria-label={copied ? 'Copied code' : 'Copy code'}
       onClick={copy}
     >
       {copied ? 'Copied' : 'Copy'}
-    </BaseButton>
+    </Button>
   )
 }
 
@@ -137,7 +139,11 @@ function HeadingAnchorButton({
   }
 
   return (
-    <BaseButton
+    <Button
+      variant="quiet"
+      size="sm"
+      iconOnly
+      tone="muted"
       className="prose-anchor-btn"
       data-copied={copied || undefined}
       aria-label={copied ? `Copied link to ${label}` : `Copy link to ${label}`}
@@ -145,7 +151,7 @@ function HeadingAnchorButton({
       onClick={copy}
     >
       {copied ? '✓' : '#'}
-    </BaseButton>
+    </Button>
   )
 }
 

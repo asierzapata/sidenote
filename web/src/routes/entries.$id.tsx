@@ -6,11 +6,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from '../design-system/primitives/Menu/Menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design-system/primitives/Popover/Popover'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
+import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
 import { Textarea } from '@ui-sdk/react/textarea'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -82,6 +78,7 @@ import { PageHeader, PageHeaderActions, PageHeaderLeading } from '../design-syst
 import { EdgeOutline, type EdgeOutlineItem } from '../design-system/patterns/EdgeOutline/EdgeOutline'
 import { IMAGE_ACCEPT, imageFilesFromDataTransfer, insertMarkdownAtCursor, useImageUpload } from '../lib/uploads'
 import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
+import { ListRow, ListRowBody, ListRowTitle } from '../design-system/patterns/ListRow/ListRow'
 import { Badge } from '../design-system/primitives/Badge/Badge'
 
 export const Route = createFileRoute('/entries/$id')({
@@ -93,16 +90,14 @@ export const Route = createFileRoute('/entries/$id')({
 
 type ReaderWidth = 'normal' | 'wide'
 type ReaderSize = 'sm' | 'md' | 'lg'
-type ReaderFont = 'serif' | 'sans'
 
 interface ReaderPrefs {
   width: ReaderWidth
   size: ReaderSize
-  font: ReaderFont
 }
 
 const READER_KEY = 'sidenote.reader'
-const DEFAULT_PREFS: ReaderPrefs = { width: 'normal', size: 'md', font: 'serif' }
+const DEFAULT_PREFS: ReaderPrefs = { width: 'normal', size: 'md' }
 
 const BADGE_TONE = { urgent: 'danger', normal: 'needs', done: 'positive' } as const
 
@@ -113,7 +108,6 @@ function loadReaderPrefs(): ReaderPrefs {
     return {
       width: raw.width === 'wide' ? 'wide' : 'normal',
       size: raw.size === 'sm' || raw.size === 'lg' ? raw.size : 'md',
-      font: raw.font === 'sans' ? 'sans' : 'serif',
     }
   } catch {
     return DEFAULT_PREFS
@@ -850,10 +844,10 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       <div className="en-chrome" ref={chromeRef}>
         <PageHeader className="en-bar">
           <PageHeaderLeading>
-            <BaseButton className="en-back-btn" onClick={onBack}>
+            <Button variant="quiet" size="sm" onClick={onBack}>
               <Back />
               <span>Back</span>
-            </BaseButton>
+            </Button>
           </PageHeaderLeading>
 
           <PageHeaderActions className="en-bar-actions">
@@ -862,22 +856,26 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 <span className="en-nav-count">
                   {formatCount(navIdx + 1)} of {formatCount(navList.ids.length)}
                 </span>
-                <BaseButton
-                  className="en-nav-btn"
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  iconOnly
                   disabled={prevId === null}
                   aria-label="Previous entry (k)"
                   onClick={() => prevId !== null && goToEntry(prevId)}
                 >
                   ↑
-                </BaseButton>
-                <BaseButton
-                  className="en-nav-btn"
+                </Button>
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  iconOnly
                   disabled={nextId === null}
                   aria-label="Next entry (j)"
                   onClick={() => nextId !== null && goToEntry(nextId)}
                 >
                   ↓
-                </BaseButton>
+                </Button>
               </div>
             )}
 
@@ -1015,7 +1013,6 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           data-outline={hasToc || undefined}
           data-width={prefs.width}
           data-size={prefs.size}
-          data-font={prefs.font}
         >
           <div className="en-measure">
             <div className="en-title-row">
@@ -1072,15 +1069,16 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     <dd>{KIND_LABEL[entry.kind]}</dd>
                     <dt>Entry</dt>
                     <dd className="en-meta-mono">
-                      <BaseButton
-                        className="en-copy-ref"
+                      <Button
+                        variant="quiet"
+                        size="sm"
                         title="Copy a reference for an agent (C)"
                         aria-label={`Copy a reference to #${entry.id} for an agent`}
                         onClick={() => copyReference(entry)}
                       >
                         #{entry.id}
                         {entry.key ? ` · ${entry.key}` : ''}
-                      </BaseButton>
+                      </Button>
                     </dd>
                     <dt>Updated</dt>
                     <dd className="en-meta-mono">{when(entry.updated_at)}</dd>
@@ -1150,12 +1148,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 </span>
               )}
 
-              <BaseButton className="en-meta-edit en-jump" onClick={() => jumpTo(NOTES_ID)}>
+              <Button variant="quiet" size="sm" className="en-jump" onClick={() => jumpTo(NOTES_ID)}>
                 {formatCount(entry.notes.length)} {entry.notes.length === 1 ? 'note' : 'notes'}
                 {events.length > 0 && ` · ${formatCount(events.length)} ${events.length === 1 ? 'change' : 'changes'}`}
                 {unseen && <span className="en-unseen-dot" aria-label="with changes you haven't seen" />}
                 <ArrowDown size={11} />
-              </BaseButton>
+              </Button>
             </div>
 
             {entry.deleted_at && (
@@ -1165,9 +1163,9 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   This entry is in the trash
                   <span className="en-edited-meta"> · deleted {when(entry.deleted_at)}</span>
                 </span>
-                <BaseButton className="en-inline-action" disabled={action.isPending} onClick={handleRestore}>
+                <Button variant="quiet" size="sm" disabled={action.isPending} onClick={handleRestore}>
                   Restore
-                </BaseButton>
+                </Button>
               </div>
             )}
 
@@ -1655,72 +1653,38 @@ function ReaderPrefsPopover({
 }) {
   return (
     <Popover presentation="auto">
-      <PopoverTrigger className="en-reader-trigger" aria-label="Reading display options" title="Reading display">
+      <PopoverTrigger render={<Button variant="quiet" size="sm" />} aria-label="Reading display options" title="Reading display">
         Aa
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" sideOffset={6} className="en-reader-popover">
         <PopoverTitle render={<Eyebrow render={<h2 />} />}>Reading view</PopoverTitle>
 
         <div className="en-pref-group">
-          <span className="en-pref-label">Width</span>
+          <Eyebrow>Width</Eyebrow>
           <SegmentedControl
             aria-label="Reading width"
-            className="en-pref-seg"
             value={prefs.width}
             onValueChange={(val) => {
               if (val === 'normal' || val === 'wide') onChange({ width: val })
             }}
           >
-            <SegmentedControlIndicator className="en-pref-ind" />
-            <SegmentedControlItem value="normal" className="en-pref-item">
-              Normal
-            </SegmentedControlItem>
-            <SegmentedControlItem value="wide" className="en-pref-item">
-              Wide
-            </SegmentedControlItem>
+            <SegmentedControlItem value="normal">Normal</SegmentedControlItem>
+            <SegmentedControlItem value="wide">Wide</SegmentedControlItem>
           </SegmentedControl>
         </div>
 
         <div className="en-pref-group">
-          <span className="en-pref-label">Text size</span>
+          <Eyebrow>Text size</Eyebrow>
           <SegmentedControl
             aria-label="Text size"
-            className="en-pref-seg en-pref-seg-3"
             value={prefs.size}
             onValueChange={(val) => {
               if (val === 'sm' || val === 'md' || val === 'lg') onChange({ size: val })
             }}
           >
-            <SegmentedControlIndicator className="en-pref-ind" />
-            <SegmentedControlItem value="sm" className="en-pref-item">
-              Compact
-            </SegmentedControlItem>
-            <SegmentedControlItem value="md" className="en-pref-item">
-              Default
-            </SegmentedControlItem>
-            <SegmentedControlItem value="lg" className="en-pref-item">
-              Large
-            </SegmentedControlItem>
-          </SegmentedControl>
-        </div>
-
-        <div className="en-pref-group">
-          <span className="en-pref-label">Typeface</span>
-          <SegmentedControl
-            aria-label="Typeface"
-            className="en-pref-seg"
-            value={prefs.font}
-            onValueChange={(val) => {
-              if (val === 'serif' || val === 'sans') onChange({ font: val })
-            }}
-          >
-            <SegmentedControlIndicator className="en-pref-ind" />
-            <SegmentedControlItem value="serif" className="en-pref-item">
-              Serif
-            </SegmentedControlItem>
-            <SegmentedControlItem value="sans" className="en-pref-item">
-              Sans
-            </SegmentedControlItem>
+            <SegmentedControlItem value="sm">Compact</SegmentedControlItem>
+            <SegmentedControlItem value="md">Default</SegmentedControlItem>
+            <SegmentedControlItem value="lg">Large</SegmentedControlItem>
           </SegmentedControl>
         </div>
       </PopoverContent>
@@ -1742,16 +1706,16 @@ function TocList({
       <ol className="en-toc-list">
         {headings.map((h) => (
           <li key={h.id} data-level={h.level}>
-            <BaseButton
+            <ListRow
               className="en-toc-link"
-              data-active={activeId === h.id || undefined}
+              selected={activeId === h.id}
               onClick={() => onJump(h.id)}
               title={h.text}
             >
-              <span className="en-toc-text" dir="auto">
-                {h.text}
-              </span>
-            </BaseButton>
+              <ListRowBody>
+                <ListRowTitle dir="auto">{h.text}</ListRowTitle>
+              </ListRowBody>
+            </ListRow>
           </li>
         ))}
       </ol>
@@ -1786,12 +1750,12 @@ function ChangeNavigator({ hunks, hunk, onJump }: { hunks: number; hunk: number;
       <span className="en-change-count" aria-live="polite">
         Change {formatCount(Math.min(hunk, hunks - 1) + 1)} of {formatCount(hunks)}
       </span>
-      <BaseButton className="en-change-step" aria-label="Previous change ([)" onClick={() => onJump(hunk - 1)}>
+      <Button variant="quiet" size="sm" iconOnly aria-label="Previous change ([)" onClick={() => onJump(hunk - 1)}>
         ↑
-      </BaseButton>
-      <BaseButton className="en-change-step" aria-label="Next change (])" onClick={() => onJump(hunk + 1)}>
+      </Button>
+      <Button variant="quiet" size="sm" iconOnly aria-label="Next change (])" onClick={() => onJump(hunk + 1)}>
         ↓
-      </BaseButton>
+      </Button>
     </div>
   )
 }
@@ -1855,13 +1819,13 @@ function ChangesStrip({
           </span>
         </span>
         {viewable && (
-          <BaseButton className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
+          <Button variant={showing ? 'secondary' : 'quiet'} size="sm" aria-pressed={showing} onClick={onToggle}>
             {showing ? 'Hide changes' : 'Show changes'}
-          </BaseButton>
+          </Button>
         )}
-        <BaseButton className="en-inline-action en-inline-quiet" disabled={seenPending} onClick={onSeen}>
+        <Button variant="quiet" size="sm" tone="muted" disabled={seenPending} onClick={onSeen}>
           Got it
-        </BaseButton>
+        </Button>
       </div>
       {summary.length > 0 && (
         <ul className="en-change-summary">
@@ -1901,15 +1865,15 @@ function LiveUpdateStrip({
         <span className="en-edited-text">
           <span className="en-edited-who">{actor}</span> just updated this
         </span>
-        <BaseButton className="en-inline-action" aria-pressed={showing} onClick={onToggle}>
+        <Button variant={showing ? 'secondary' : 'quiet'} size="sm" aria-pressed={showing} onClick={onToggle}>
           {showing ? 'Hide changes' : 'Show changes'}
-        </BaseButton>
-        <BaseButton className="en-inline-action" onClick={onLoadLatest}>
+        </Button>
+        <Button variant="quiet" size="sm" onClick={onLoadLatest}>
           Load latest
-        </BaseButton>
-        <BaseButton className="en-inline-action en-inline-quiet" onClick={onGotIt}>
+        </Button>
+        <Button variant="quiet" size="sm" tone="muted" onClick={onGotIt}>
           Got it
-        </BaseButton>
+        </Button>
       </div>
       {showing && <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />}
     </div>
@@ -1943,9 +1907,9 @@ function EventStrip({
             'Showing an earlier change'
           )}
         </span>
-        <BaseButton className="en-inline-action" onClick={onClose}>
+        <Button variant="quiet" size="sm" onClick={onClose}>
           Back to current
-        </BaseButton>
+        </Button>
       </div>
       <ChangeNavigator hunks={hunks} hunk={hunk} onJump={onJump} />
     </div>
@@ -1991,15 +1955,15 @@ function HistoryItem({
       {(hasBody || revertable(event)) && (
         <div className="en-history-actions">
           {hasBody && (
-            <BaseButton className="en-history-btn" aria-pressed={showing} onClick={onShow}>
+            <Button variant={showing ? 'secondary' : 'quiet'} size="sm" aria-pressed={showing} onClick={onShow}>
               {showing ? 'Hide in body' : 'Show in body'}
-            </BaseButton>
+            </Button>
           )}
           {revertable(event) && (
-            <BaseButton className="en-history-btn en-revert-btn" aria-label={`Revert: ${describe(event)}`} onClick={onRevert}>
+            <Button variant="quiet" size="sm" aria-label={`Revert: ${describe(event)}`} onClick={onRevert}>
               <UndoIcon size={11} />
               <span>Revert</span>
-            </BaseButton>
+            </Button>
           )}
         </div>
       )}
