@@ -69,7 +69,7 @@
 @media (hover: hover) and (pointer: fine) {
   .cx-blank:hover {
     color: var(--color-text-secondary);
-    background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+    background: var(--color-fill-hover);
   }
 }
 

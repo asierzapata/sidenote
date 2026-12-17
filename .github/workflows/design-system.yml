@@ -1,0 +1,21 @@
+# Holds every pull request to the design system (DESIGN.md): tokens, color roles, what each
+# component lets a page change, and the docs generated from them. Plain Node, no install.
+name: Design system
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tokens, colors and component rules
+        run: node scripts/design-tokens.mjs --ci
+      - name: Generated token and component docs
+        run: node scripts/token-docs.mjs --check

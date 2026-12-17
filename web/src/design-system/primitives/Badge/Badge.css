@@ -38,7 +38,7 @@
   }
 
   .badge[data-tone='positive'] {
-    background: color-mix(in srgb, var(--color-positive) 14%, transparent);
+    background: var(--color-positive-muted);
     color: var(--color-positive);
   }
 

@@ -72,7 +72,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .dy-today:not(:disabled):hover {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    background: var(--color-fill-control-hover);
     color: var(--color-text);
   }
 }

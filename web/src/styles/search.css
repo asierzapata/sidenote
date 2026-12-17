@@ -124,7 +124,7 @@ body:has(.sr-root) {
 
 @media (hover: hover) and (pointer: fine) {
   .sr-input-clear:hover {
-    background: color-mix(in srgb, var(--color-text) 12%, transparent);
+    background: var(--color-fill-inset-hover);
     color: var(--color-text);
   }
 }
@@ -221,7 +221,7 @@ body:has(.sr-root) {
 }
 
 .sr-date-clear:hover {
-  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  background: var(--color-fill-inset-hover);
 }
 
 .sr-load-more {
@@ -298,7 +298,7 @@ body:has(.sr-root) {
   padding: var(--space-8) var(--space-20) var(--space-8) var(--space-16);
   border-left: 3px solid transparent;
   border-bottom: 1px solid var(--color-hairline-strong);
-  background: color-mix(in srgb, var(--color-surface) 92%, var(--color-surface-slip));
+  background: var(--color-surface);
   font: var(--type-label);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
@@ -321,13 +321,13 @@ body:has(.sr-root) {
 }
 
 .sr-row[data-focused] {
-  background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+  background: var(--color-fill-hover);
 }
 
 /* Finger-down feedback on the whole row (no tap flash, no scale), and the keyboard
  * ring drawn on the row rather than tight around the link inside it. */
 .sr-row:has(.sr-entry-link:active) {
-  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+  background: var(--color-fill-press);
 }
 
 .sr-entry-link:focus-visible {
@@ -339,12 +339,12 @@ body:has(.sr-root) {
 }
 
 .sr-row[data-asking='normal'] {
-  background: color-mix(in srgb, var(--color-needs-muted) 48%, var(--color-surface));
+  background: var(--color-needs-wash);
   border-left-color: var(--color-needs-mark);
 }
 
 .sr-row[data-asking='urgent'] {
-  background: color-mix(in srgb, var(--color-danger-muted) 54%, var(--color-surface));
+  background: var(--color-danger-wash);
   border-left-color: var(--color-danger);
 }
 

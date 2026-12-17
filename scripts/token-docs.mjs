@@ -71,25 +71,37 @@ function groups(list) {
 
 const pages = {};
 
-// Color: each role token with its light and dark value.
+// Color: each role with its light and dark value, and the job its comment gives it. A
+// derived role (a color-mix of other roles) is drawn from those roles' values per theme.
 {
-  const roles = pick(/^--color-/);
+  const roles = pick(/^--(color|glass-fill)-/);
+  const inTheme = (value, prefix) =>
+    value
+      .replace(/var\(--[ld]-([a-z-]+)\)/g, (m, n) => byName.get(`--${prefix}-${n}`)?.value ?? m)
+      .replace(/var\((--(?:color|glass-fill)-[a-z0-9-]+)\)/g, (m, n) => (byName.has(n) ? inTheme(byName.get(n).value, prefix) : m));
   const items = roles.map((t) => {
-    const light = byName.get(t.value.match(/var\((--l-[a-z-]+)\)/)?.[1]);
-    const dark = light && byName.get(light.name.replace(/^--l-/, "--d-"));
-    return `  <ColorItem title=${js(t.name)} subtitle=${js(light ? `${light.name} / ${dark?.name}` : t.value)} colors={{ Light: ${js(light?.value ?? t.value)}, Dark: ${js(dark?.value ?? "")} }} />`;
+    const primitive = t.value.match(/var\((--l-[a-z-]+)\)/)?.[1];
+    const subtitle = primitive ? `${primitive} / ${primitive.replace(/^--l-/, "--d-")}` : t.value;
+    return `  <ColorItem title=${js(t.name)} subtitle=${js(subtitle)} colors={{ Light: ${js(inTheme(t.value, "l"))}, Dark: ${js(inTheme(t.value, "d"))} }} />`;
   });
+  const jobs = roles.map((t) => `| \`${t.name}\` | ${md(t.role || "")} |`);
   pages["Color"] = `${header()}import { Meta, ColorPalette, ColorItem } from '@storybook/addon-docs/blocks'
 
 <Meta title="Tokens/Color" />
 
 # Color
 
-Sidenote is achromatic: ink on paper, with red kept for danger and urgency. Components use the role tokens below (\`--color-*\`); the \`--l-*\` (light) and \`--d-*\` (dark) palette only feeds them, and the theme switches between the two with \`light-dark()\`. Never write a raw color in a component.
+Sidenote is achromatic: ink on paper, with red kept for danger and urgency. Components use the role tokens below (\`--color-*\`); the \`--l-*\` (light) and \`--d-*\` (dark) palette only feeds them, and the theme switches between the two with \`light-dark()\`. Never write a raw color or a \`color-mix()\` in a component: a tint is a derived role in tokens.css. \`scripts/design-tokens.mjs --check\` enforces it.
 
 <ColorPalette>
 ${items.join("\n")}
 </ColorPalette>
+
+## What each role is for
+
+| Role | Job |
+| --- | --- |
+${jobs.join("\n")}
 `;
 }
 
@@ -252,6 +264,62 @@ ${md(bps[0]?.note ?? "")}
 | --- | --- | --- |
 ${bps.map(row).join("\n")}
 `;
+}
+
+// ---- Design system overview -------------------------------------------------------------
+
+// The Overview page's component tables come from each component's <Name>.meta.ts, so what an
+// agent reads there and what design-tokens.mjs enforces are the same data.
+const dsDir = path.join(root, "web/src/design-system");
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith(".meta.ts") ? [path.join(dir, e.name)] : []);
+const metas = [];
+for (const f of walk(dsDir).sort()) metas.push({ ...(await import(f)).meta, file: path.relative(dsDir, f) });
+// MDX: escape outside code spans only, and keep table cells on one row.
+const cell = (s) => s.split("`").map((part, i) => (i % 2 ? part : md(part))).join("`").replace(/\|/g, "\\|");
+const table = (kind) => {
+  const order = ["Button", "SegmentedControl", "Eyebrow", "Field", "Input", "Select", "Menu", "Popover", "Dialog", "AlertDialog", "Drawer", "Switch", "Checkbox", "Kbd", "Badge", "Separator",
+    "PageHeader", "ListRow", "EmptyState", "Section", "SplitPane", "PropertyList", "Form", "EdgeOutline"];
+  return metas
+    .filter((m) => m.kind === kind)
+    .sort((a, b) => order.indexOf(a.component) - order.indexOf(b.component))
+    .map((m) => `| \`${m.component}\` | ${cell(m.use)} | ${m.whenNotToUse.map((w) => `${cell(w.when)}: use ${cell(w.instead.replace(/^([A-Z])(?=[a-z\s])/, (c) => c.toLowerCase()))}. ${cell(w.why)}`).join("<br />")} |`)
+    .join("\n");
+};
+const overviewFile = path.join(dsDir, "Overview.mdx");
+const START = "{/* From each component's .meta.ts by scripts/token-docs.mjs: edit those, then run it. */}";
+const END = "{/* End of generated tables. */}";
+{
+  const current = fs.readFileSync(overviewFile, "utf8");
+  const generated = `${START}
+
+## Primitives
+
+| Component | Use it for | Not for |
+| --- | --- | --- |
+${table("primitive")}
+
+## Patterns
+
+| Component | Use it for | Not for |
+| --- | --- | --- |
+${table("pattern")}
+
+${END}`;
+  const a = current.indexOf(START), b = current.indexOf(END);
+  const next = a >= 0 && b >= 0 ? current.slice(0, a) + generated + current.slice(b + END.length) : current;
+  if (a < 0 || b < 0) {
+    console.log(`${path.relative(root, overviewFile)} has no generated-table markers`);
+    if (check) process.exit(1);
+  } else if (next !== current) {
+    if (check) {
+      console.log(`${path.relative(root, overviewFile)} is out of date with the .meta.ts files`);
+      process.exitCode = 1;
+    } else {
+      fs.writeFileSync(overviewFile, next);
+      console.log(`wrote ${path.relative(root, overviewFile)}`);
+    }
+  }
 }
 
 // ---- Write or check -------------------------------------------------------------------

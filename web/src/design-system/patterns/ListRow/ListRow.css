@@ -28,14 +28,14 @@
 
   @media (hover: hover) and (pointer: fine) {
     .list-row:not([data-selected]):hover {
-      background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+      background: var(--color-fill-hover);
     }
   }
 
   .list-row[data-selected] {
     /* The inspector's slip tone, nudged toward the text colour so the row still
      * reads as selected in dark themes, where slip and canvas are almost equal. */
-    background: color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip));
+    background: var(--color-fill-selected);
   }
 
   .list-row-body {

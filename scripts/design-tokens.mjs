@@ -33,22 +33,43 @@
 // Design system: web/src/design-system/**/*.css is held to the same scales, and its code
 // imports only itself, React, ui-sdk and Storybook. --check only.
 //
+// Color: outside tokens.css, a color is a --color-* role: no raw colors, palette primitives
+// or color-mix(). --write swaps a color-mix() equal to a derived role for that role.
+// Components: each design-system component's .meta.ts says what a page class or inline style
+// may change on it and which raw elements it replaces; every call site is held to that.
+//
 // A line ending in /* raw: <why> */ is left alone by both modes. Safe to run again.
 import fs from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const stylesDir = path.join(root, "web/src/styles");
+// The scales come from tokens.css, so adding a step there is all a new token needs.
+const tokensCss = fs.readFileSync(path.join(stylesDir, "tokens.css"), "utf8");
+const scale = (prefix, unit) =>
+  [...tokensCss.matchAll(new RegExp(`--${prefix}-([a-z0-9]+):\\s*([\\d.]+)${unit};`, "g"))].map((m) => [Number(m[2]), m[1]]);
 
+// --check   list findings not in the baseline, exit 1 if any; lower the baseline to what's left
+// --ci      the same, but never write the baseline, and fail when it holds fixed findings
+// --hook    a Claude Code PostToolUse hook: stdin names the edited file; new findings go to
+//           stderr with exit 2, so the agent fixes them in the same turn
+// --write   rewrite raw values to their tokens
+// --baseline  record every current finding as the baseline (once, when a new check lands)
 const mode = process.argv[2];
-if (mode !== "--check" && mode !== "--write") {
-  console.error("usage: design-tokens.mjs --check | --write");
+if (!["--check", "--ci", "--hook", "--write", "--baseline"].includes(mode)) {
+  console.error("usage: design-tokens.mjs --check | --ci | --hook | --write | --baseline");
   process.exit(2);
+}
+let edited = null;
+if (mode === "--hook") {
+  const input = JSON.parse(fs.readFileSync(0, "utf8") || "{}");
+  edited = path.relative(path.join(root, "web/src"), path.resolve(input.tool_input?.file_path ?? ""));
+  if (edited.startsWith("..") || !/\.(css|tsx?)$/.test(edited)) process.exit(0);
 }
 
 // ---- Spacing ------------------------------------------------------------------------
 
-const SCALE = [4, 8, 12, 16, 20, 24, 32, 48, 64, 96];
+const SCALE = scale("space", "px").map(([px]) => px);
 const ALLOWED_PX = new Set([0, 1, 2]);
 const SPACING = /^(\s*)((?:scroll-)?(?:padding|margin)(?:-[a-z-]+)?|gap|row-gap|column-gap|inset(?:-[a-z-]+)?)(\s*:\s*)([^;{}]+)(;.*)?$/;
 
@@ -201,7 +222,8 @@ function type(file, lines, report) {
 // ---- Motion -------------------------------------------------------------------------
 
 // Durations by role. A raw time snaps to the nearest; 0 stays.
-const DURATIONS = [[120, "press"], [150, "fast"], [200, "base"], [280, "slow"], [400, "toast"], [900, "flash"]];
+// The spring is for sliding indicators only; a raw time never snaps to it.
+const DURATIONS = scale("motion", "ms").filter(([, name]) => name !== "spring");
 const EASINGS = { ease: "out", "ease-out": "out", "ease-in-out": "in-out" };
 const MOTION_START = /^\s*(transition|animation)(-[a-z-]+)?\s*:/;
 
@@ -261,8 +283,8 @@ function selectors(lines) {
   return out;
 }
 
-const CONTROLS = [24, 28, 32, 40, 44];
-const CONTROL_NAMES = { 24: "xs", 28: "sm", 32: "md", 40: "lg", 44: "touch" };
+const CONTROLS = scale("control", "px").map(([px]) => px);
+const CONTROL_NAMES = Object.fromEntries(scale("control", "px"));
 const CONTROL_WORD = /^(btn|button|add|input|select|trigger|item|pill|chip|tab|seg|step|swatch|toggle|filter|tool|link|more|today|textarea)$/;
 const SIZE = /^(\s*)(height|min-height|width|min-width|block-size|inline-size)(\s*:\s*)(2[4-9]|3\d|4[0-6])px\s*;(.*)$/;
 
@@ -296,7 +318,7 @@ function controls(file, lines, report) {
 }
 
 const LAYERS = { 5: "chrome", 10: "chrome", 15: "bar", 20: "bar", 16: "status", 30: "status", 60: "toast" };
-const LAYER_STEPS = [[10, "chrome"], [20, "bar"], [30, "status"], [60, "toast"]];
+const LAYER_STEPS = scale("layer", "");
 
 function layers(file, lines, report) {
   lines.forEach((line, i) => {
@@ -336,7 +358,6 @@ function focus(file, lines, report) {
 
 // ---- Breakpoints ----------------------------------------------------------------------
 
-const tokensCss = fs.readFileSync(path.join(stylesDir, "tokens.css"), "utf8");
 const BREAKPOINTS = new Map([...tokensCss.matchAll(/--bp-([a-z]+):\s*(\d+)px;/g)].map((m) => [Number(m[2]), m[1]]));
 const fitsBreakpoint = (kind, px) => BREAKPOINTS.has(px) || (kind === "min" && BREAKPOINTS.has(px - 1));
 
@@ -345,6 +366,39 @@ function breakpoints(file, lines, report) {
     if (line === null || !/^\s*@media/.test(line) || /\/\*\s*raw:/.test(line)) return;
     for (const m of line.matchAll(/\((max|min)-width:\s*(\d+)px\)/g))
       if (!fitsBreakpoint(m[1], Number(m[2]))) report(i, `@media ${m[0]} is not a --bp-* step`, true);
+  });
+}
+
+// ---- Color ----------------------------------------------------------------------------
+
+// Every color outside tokens.css is a --color-* role (DESIGN.md, "Color"). The roles and
+// their values come from tokens.css itself: a palette primitive (--l-*/--d-*) names the role
+// that maps to it, and a color-mix() equal to a derived role's definition is replaced by it.
+const COLOR_ROLES = new Map(
+  [...tokensCss.matchAll(/^\s*(--(?:color|glass)-[a-z0-9-]+):\s*([^;]+);/gm)].map((m) => [m[1], m[2].trim()]),
+);
+const ROLE_OF_PRIMITIVE = new Map(
+  [...COLOR_ROLES].flatMap(([role, v]) => [...v.matchAll(/var\((--[ld]-[a-z-]+)\)/g)].map((m) => [m[1], role])),
+);
+const ROLE_OF_MIX = new Map([...COLOR_ROLES].filter(([, v]) => v.startsWith("color-mix(")).map(([role, v]) => [v.replace(/\s+/g, " "), role]));
+const RAW_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/;
+
+function colors(file, lines, report) {
+  lines.forEach((line, i) => {
+    if (line === null || /\/\*\s*raw:/.test(line)) return;
+    const code = line.replace(/\/\*.*?\*\//g, "");
+    let next = code.replace(/color-mix\((?:[^()]|\([^()]*\))*\)/g, (mix) => {
+      const role = ROLE_OF_MIX.get(mix.replace(/\s+/g, " "));
+      report(i, role ? `${mix} → var(${role})` : `${mix}: a tint with no role. Use a --color-* role, or add one to tokens.css (DESIGN.md, Color)`, !role);
+      return role ? `var(${role})` : mix;
+    });
+    if (RAW_COLOR.test(next))
+      report(i, `${next.trim()}: raw color. Use a --color-* role (or a --shadow-* token for a shadow)`, true);
+    for (const m of next.matchAll(/var\((--[ld]-[a-z-]+)\)/g))
+      report(i, `var(${m[1]}) is a palette primitive: use var(${ROLE_OF_PRIMITIVE.get(m[1]) ?? "the --color-* role for its job"})`, true);
+    for (const m of next.matchAll(/var\((--(?:color|glass)-[a-z0-9-]+)/g))
+      if (!COLOR_ROLES.has(m[1])) report(i, `var(${m[1]}) is not a token in tokens.css`, true);
+    if (next !== code) lines[i] = line.replace(code, next);
   });
 }
 
@@ -374,6 +428,7 @@ for (const full of cssFiles) {
   controls(file, lines, report);
   layers(file, lines, report);
   focus(file, lines, report);
+  colors(file, lines, report);
   breakpoints(file, lines, report);
   const after = lines.filter((l) => l !== null).join("\n");
   if (mode === "--write" && after !== before) fs.writeFileSync(full, after);
@@ -461,6 +516,177 @@ const WRAPPED = { select: "Select", menu: "Menu", popover: "Popover", dialog: "D
   }
 }
 
+// ---- Components -----------------------------------------------------------------------
+
+// What each component allows comes from its <Name>.meta.ts (web/src/design-system/meta.ts
+// says how to read one). Three checks hold the app to it:
+//   - a page class passed to a part may only set the CSS properties its `restyle` lists
+//     (layout by default), and so may an inline style on it;
+//   - a raw element a component `replaces` doesn't appear in app code;
+//   - an inline style anywhere carries no literal color or time: those are tokens.
+const { LAYOUT, MOTION, CONTAINER, UTILITIES } = await import(path.join(dsDir, "meta.ts"));
+const METAS = new Map();
+for (const f of walkDir(dsDir, /\.meta\.ts$/)) METAS.set(f.replace(/\.meta\.ts$/, ""), { ...(await import(f)).meta, file: path.relative(root, f) });
+{
+  const src = path.join(root, "web/src");
+  const allowed = (meta, part) => {
+    const r = meta.restyle ?? {};
+    const list = r[part] ?? r["*"] ?? ["layout", "motion"];
+    return list.includes("*") ? null : new Set(list.flatMap((p) => ({ layout: LAYOUT, motion: MOTION, container: CONTAINER })[p] ?? [p]));
+  };
+  const kebab = (k) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+  const lineAt = (text, idx) => text.slice(0, idx).split("\n").length;
+  // The attributes of the JSX tag that starts at `from` (just after its name), up to its `>`.
+  const attrsOf = (text, from) => {
+    let depth = 0, quote = null;
+    for (let i = from; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) { if (ch === quote && text[i - 1] !== "\\") quote = null; continue; }
+      if (ch === "'" || ch === '"' || ch === "`") quote = ch;
+      else if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === ">" && depth === 0) return text.slice(from, i);
+    }
+    return "";
+  };
+  // The tag's own attributes, not those of JSX nested in them (render={<a className=… />}).
+  const topAttrs = (attrs) => {
+    const out = new Map();
+    let i = 0;
+    while (i < attrs.length) {
+      const m = attrs.slice(i).match(/^[\s/]*([A-Za-z][\w-]*)(=)?/);
+      if (!m || !m[1]) { i++; continue; }
+      i += m[0].length;
+      if (!m[2]) { out.set(m[1], true); continue; }
+      const q = attrs[i];
+      if (q === '"' || q === "'") {
+        const end = attrs.indexOf(q, i + 1);
+        out.set(m[1], attrs.slice(i, end + 1));
+        i = end + 1;
+      } else if (q === "{") {
+        let depth = 0, quote = null, j = i;
+        for (; j < attrs.length; j++) {
+          const ch = attrs[j];
+          if (quote) { if (ch === quote && attrs[j - 1] !== "\\") quote = null; continue; }
+          if (ch === "'" || ch === '"' || ch === "`") quote = ch;
+          else if (ch === "{") depth++;
+          else if (ch === "}" && --depth === 0) break;
+        }
+        out.set(m[1], attrs.slice(i, j + 1));
+        i = j + 1;
+      }
+    }
+    return out;
+  };
+  const words = (value) => [...(value ?? "").matchAll(/(['"`])([^'"`]*)\1/g)].flatMap((m) => m[2].split(/\s+/).filter((w) => /^[a-z][\w-]*$/.test(w)));
+
+  /** class → where a design-system part receives it */
+  const uses = new Map();
+  const tsx = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === "design-system" ? [] : tsx(path.join(dir, e.name))) : /\.tsx$/.test(e.name) ? [path.join(dir, e.name)] : []);
+  for (const file of tsx(src)) {
+    const rel = path.relative(src, file);
+    const text = fs.readFileSync(file, "utf8");
+    const parts = new Map(); // local name → { part, meta }
+    for (const m of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]*design-system\/[^'"]+)['"]/g)) {
+      const meta = METAS.get(path.resolve(path.dirname(file), m[2]));
+      if (!meta) continue;
+      for (const spec of m[1].split(",").map((s) => s.trim()).filter(Boolean)) {
+        const [part, local = part] = spec.replace(/^type\s+/, "").split(/\s+as\s+/);
+        parts.set(local, { part, meta });
+      }
+    }
+    for (const m of text.matchAll(/<([A-Z][A-Za-z]*)(?=[\s/>])/g)) {
+      const hit = parts.get(m[1]);
+      if (!hit) continue;
+      const attrs = topAttrs(attrsOf(text, m.index + m[0].length));
+      if (attrs.has("unstyled")) continue;
+      const where = `${rel}:${lineAt(text, m.index)}`;
+      const ok = allowed(hit.meta, hit.part);
+      const names = (hit.meta.restyle?.[hit.part] ?? hit.meta.restyle?.["*"] ?? ["layout", "motion"]).join(", ");
+      for (const cls of words(attrs.get("className"))) {
+        if (UTILITIES.includes(cls) || !ok) continue;
+        if (!uses.has(cls)) uses.set(cls, []);
+        uses.get(cls).push({ ...hit, where, ok, names });
+      }
+      const style = attrs.get("style");
+      if (style && ok)
+        for (const k of style.matchAll(/([A-Za-z]+)\s*:/g))
+          if (!ok.has(kebab(k[1])))
+            findings.push({ where, msg: `style ${kebab(k[1])} on ${hit.part}: it accepts only ${names}. ${hit.meta.file}`, moved: false, key: `style ${kebab(k[1])} on ${hit.part}` });
+    }
+    // Raw elements a component replaces.
+    for (const meta of METAS.values())
+      for (const el of meta.replaces ?? [])
+        for (const m of text.matchAll(new RegExp(`<${el}(?=[\\s/>])`, "g")))
+          findings.push({ where: `${rel}:${lineAt(text, m.index)}`, msg: `raw <${el}>: use ${meta.component} (${meta.example})`, moved: false });
+  }
+  // Inline styles anywhere carry values, not literals.
+  for (const file of walkDir(src, /\.tsx$/).filter((f) => !f.endsWith(".stories.tsx"))) {
+    const rel = path.relative(src, file);
+    const text = fs.readFileSync(file, "utf8");
+    for (const m of text.matchAll(/style=\{\{([^]*?)\}\}/g)) {
+      const body = m[1];
+      for (const lit of body.matchAll(/(['"`])([^'"`]*)\1/g)) {
+        if (/\/\*\s*raw:/.test(body)) break;
+        if (RAW_COLOR.test(lit[2])) findings.push({ where: `${rel}:${lineAt(text, m.index)}`, msg: `inline style color ${lit[2]}: use a --color-* role`, moved: false });
+        if (/(?<![\w-])\d*\.?\d+m?s\b/.test(lit[2])) findings.push({ where: `${rel}:${lineAt(text, m.index)}`, msg: `inline style time ${lit[2]}: use a --motion-* duration`, moved: false });
+      }
+    }
+  }
+  // Page rules whose subject is a class a part receives may set only what the part allows.
+  // Declarations with the selector they sit in and their line, however the rule is laid out.
+  const declarations = (css) => {
+    const out = [];
+    const stack = [];
+    let buf = "", line = 1, at = 1;
+    for (let i = 0; i < css.length; i++) {
+      if (css.startsWith("/*", i)) {
+        const end = css.indexOf("*/", i + 2);
+        const comment = css.slice(i, end + 2);
+        if (/^\/\*\s*raw:/.test(comment) && out.length && out.at(-1).line === line) out.at(-1).raw = true;
+        line += comment.split("\n").length - 1;
+        i = end + 1;
+        continue;
+      }
+      const ch = css[i];
+      if (ch === "{") {
+        const sel = buf.trim().replace(/\s+/g, " ");
+        stack.push(sel.startsWith("@") ? (stack.at(-1) ?? "") : sel);
+        buf = "";
+      } else if (ch === ";" || ch === "}") {
+        const m = buf.match(/^\s*(-?-?[a-z][a-z0-9-]*)\s*:/);
+        if (m && stack.length) out.push({ prop: m[1], selector: stack.at(-1), line: at });
+        if (ch === "}") stack.pop();
+        buf = "";
+      } else {
+        if (!buf.trim() && !/\s/.test(ch)) at = line;
+        buf += ch;
+      }
+      if (ch === "\n") line++;
+    }
+    return out;
+  };
+  for (const f of fs.readdirSync(stylesDir).filter((f) => f.endsWith(".css") && f !== "tokens.css")) {
+    for (const d of declarations(fs.readFileSync(path.join(stylesDir, f), "utf8"))) {
+      if (d.raw) continue;
+      for (const s of d.selector.split(",")) {
+        const subject = s.trim().split(/\s+|>|\+|~/).filter(Boolean).at(-1) ?? "";
+        for (const c of subject.matchAll(/\.([a-z][\w-]*)/g)) {
+          const u = (uses.get(c[1]) ?? []).find((u) => !u.ok.has(d.prop));
+          if (!u) continue;
+          findings.push({
+            where: `${f}:${d.line}`,
+            msg: `.${c[1]} sets ${d.prop} on ${u.part} (${u.where}). A page class may set only ${u.names} on it: use its props (${u.meta.example}) or style a wrapper. ${u.meta.file}`,
+            moved: false,
+            key: `.${c[1]} { ${d.prop} } on ${u.part}`,
+          });
+        }
+      }
+    }
+  }
+}
+
 // TypeScript reads breakpoints from src/lib/breakpoints.ts, whose widths are --bp-* steps;
 // a width query written anywhere else is a copy that can drift.
 {
@@ -498,14 +724,53 @@ const WRAPPED = { select: "Select", menu: "Menu", popover: "Popover", dialog: "D
   if (mode === "--write" && html !== before) fs.writeFileSync(htmlFile, html);
 }
 
-if (mode === "--check") {
-  for (const f of findings) console.log(`${f.where}  ${f.msg}`);
-  if (findings.length) {
-    console.log(`\n${findings.length} design findings. Run: node scripts/design-tokens.mjs --write`);
-    process.exit(1);
-  }
-} else {
+// The baseline holds the findings that predate a check, keyed by file, rule and the
+// offending text (never the line, so an edit above them doesn't make them new), with a count.
+// A finding beyond its count is new. It only shrinks: fixing one lowers the count.
+const baselineFile = path.join(root, "scripts/design-baseline.json");
+const fileOf = (f) => f.where.replace(/:\d+$/, "");
+const keyOf = (f) => `${fileOf(f)} | ${f.key ?? f.msg}`;
+if (mode === "--write") {
   const moved = findings.filter((f) => f.moved);
   for (const f of moved) console.log(`${f.where}  ${f.msg}`);
   console.log(`\n${findings.length} values tokenized, ${moved.length} of them changed what renders.`);
+} else if (mode === "--baseline") {
+  const all = {};
+  for (const f of findings) all[keyOf(f)] = (all[keyOf(f)] ?? 0) + 1;
+  const sorted = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)));
+  fs.writeFileSync(baselineFile, JSON.stringify(sorted, null, 2) + "\n");
+  console.log(`baseline: ${findings.length} findings in ${Object.keys(sorted).length} entries`);
+} else {
+  const baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, "utf8")) : {};
+  const seen = {};
+  const fresh = [];
+  for (const f of findings) {
+    const k = keyOf(f);
+    seen[k] = (seen[k] ?? 0) + 1;
+    if (seen[k] > (baseline[k] ?? 0)) fresh.push(f);
+  }
+  const fixed = Object.keys(baseline).filter((k) => (seen[k] ?? 0) < baseline[k]);
+  if (mode === "--hook") {
+    if (fresh.length) {
+      for (const f of fresh) console.error(`${f.where}  ${f.msg}`);
+      console.error(`\n${fresh.length} new design findings (DESIGN.md; the meta file named says what's allowed).`);
+      process.exit(2);
+    }
+    process.exit(0);
+  }
+  for (const f of fresh) console.log(`${f.where}  ${f.msg}`);
+  if (mode === "--ci" && fixed.length) {
+    for (const k of fixed) console.log(`baseline: ${k} is fixed (${seen[k] ?? 0} of ${baseline[k]} left)`);
+    console.log("\nRun node scripts/design-tokens.mjs --check and commit the smaller scripts/design-baseline.json.");
+  }
+  if (mode === "--check" && fixed.length) {
+    const next = Object.fromEntries(Object.entries(baseline).flatMap(([k, n]) => ((seen[k] ?? 0) > 0 ? [[k, Math.min(n, seen[k])]] : [])));
+    fs.writeFileSync(baselineFile, JSON.stringify(next, null, 2) + "\n");
+    console.log(`baseline lowered: ${fixed.length} entries fixed`);
+  }
+  if (fresh.length) {
+    const writable = fresh.filter((f) => f.moved !== undefined && /→/.test(f.msg)).length;
+    console.log(`\n${fresh.length} new design findings.${writable ? " node scripts/design-tokens.mjs --write fixes the ones marked →." : ""}`);
+  }
+  if (fresh.length || (mode === "--ci" && fixed.length)) process.exit(1);
 }

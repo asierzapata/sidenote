@@ -81,7 +81,7 @@ body {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  background: var(--color-highlight);
   color: inherit;
 }
 
@@ -223,7 +223,7 @@ code {
   border: 0;
   padding: var(--space-4) var(--space-8);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--color-background) 14%, transparent);
+  background: var(--color-on-ink-hover);
   color: var(--color-background);
   font-weight: 500;
   -webkit-user-select: none;
@@ -236,7 +236,7 @@ code {
 /* Undo is a time-pressed tap: confirm it registered the instant the finger lands. */
 .toast-undo:active {
   transform: scale(var(--motion-press-scale));
-  background: color-mix(in srgb, var(--color-background) 24%, transparent);
+  background: var(--color-on-ink-press);
 }
 
 .sheet-handle {
@@ -370,7 +370,7 @@ code {
 
 .capture-box[data-dragging] {
   border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface));
+  background: var(--color-accent-wash);
 }
 
 .capture-tray-actions {
@@ -699,12 +699,12 @@ code {
       max(16px, env(safe-area-inset-left));
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--color-background) 56%, transparent) 0%,
-      color-mix(in srgb, var(--color-background) 84%, transparent) 100%
+      var(--glass-fill-top) 0%,
+      var(--glass-fill-bottom) 100%
     );
     backdrop-filter: blur(24px) saturate(1.5);
     -webkit-backdrop-filter: blur(24px) saturate(1.5);
-    border-top: 1px solid color-mix(in srgb, var(--color-hairline) 70%, transparent);
+    border-top: 1px solid var(--color-hairline-faint);
   }
 
   /* Columns get labels under their icons when each has room (a 300px bar is 5 × ~58px). */

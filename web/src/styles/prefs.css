@@ -203,20 +203,20 @@
 
 .pf-swatch,
 .pf-swatch-half {
-  --sw-desk: var(--l-desk);
-  --sw-sheet: var(--l-sheet);
-  --sw-ink: var(--l-ink-tertiary);
-  --sw-accent: var(--l-accent);
+  --sw-desk: var(--l-desk); /* raw: a theme swatch draws that theme's own palette */
+  --sw-sheet: var(--l-sheet); /* raw: a theme swatch draws that theme's own palette */
+  --sw-ink: var(--l-ink-tertiary); /* raw: a theme swatch draws that theme's own palette */
+  --sw-accent: var(--l-accent); /* raw: a theme swatch draws that theme's own palette */
   display: block;
   background: var(--sw-desk);
 }
 
 .pf-swatch[data-scheme='dark'],
 .pf-swatch-half[data-scheme='dark'] {
-  --sw-desk: var(--d-desk);
-  --sw-sheet: var(--d-sheet);
-  --sw-ink: var(--d-ink-tertiary);
-  --sw-accent: var(--d-accent);
+  --sw-desk: var(--d-desk); /* raw: a theme swatch draws that theme's own palette */
+  --sw-sheet: var(--d-sheet); /* raw: a theme swatch draws that theme's own palette */
+  --sw-ink: var(--d-ink-tertiary); /* raw: a theme swatch draws that theme's own palette */
+  --sw-accent: var(--d-accent); /* raw: a theme swatch draws that theme's own palette */
 }
 
 .pf-swatch {

@@ -16,6 +16,15 @@ Storybook token pages (`web/src/design-system/tokens/*.mdx`) are generated from 
 after changing it, run `node scripts/token-docs.mjs`. Browse them with
 `cd web && npm run storybook` (port 6006).
 
+## Design system checks
+
+`node scripts/design-tokens.mjs --check` holds `web/` to DESIGN.md: tokens, color roles, and
+what each component's `.meta.ts` lets a page class change. Claude Code runs it after every edit
+(`.claude/settings.json`) and CI runs it on every pull request. Other agents: run it after
+every change under `web/`, and fix what it reports before moving on. A finding names the
+fix and the meta file to read. Never add to `scripts/design-baseline.json` by hand: it only
+shrinks.
+
 ## Design system (web/src/design-system)
 
 Primitives and patterns with no Sidenote knowledge live in `web/src/design-system/` (DESIGN.md,

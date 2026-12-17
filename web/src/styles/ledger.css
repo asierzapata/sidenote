@@ -732,16 +732,16 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-row[data-focused] {
-  background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+  background: var(--color-fill-hover);
 }
 
 .lg-row[data-asking='normal'] {
-  background: color-mix(in srgb, var(--color-needs-muted) 52%, var(--color-surface));
+  background: var(--color-needs-wash);
   border-left-color: var(--color-needs-mark);
 }
 
 .lg-row[data-asking='urgent'] {
-  background: color-mix(in srgb, var(--color-danger-muted) 58%, var(--color-surface));
+  background: var(--color-danger-wash);
   border-left-color: var(--color-danger);
 }
 
@@ -803,12 +803,12 @@ body:has(.lg-home:not(.dy)) {
 
 .lg-row:has(.lg-row-link:focus-visible) {
   box-shadow: inset 0 0 0 2px var(--color-accent);
-  background: color-mix(in srgb, var(--color-text) 2.5%, transparent);
+  background: var(--color-fill-hover);
 }
 
 /* Instant press feedback on finger-down; navigation comes after. No transition, no scale. */
 .lg-row:has(.lg-row-link:active) {
-  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+  background: var(--color-fill-press);
 }
 
 .lg-row-link:active .lg-row-title {
@@ -1053,7 +1053,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-task:has(.lg-task-btn:active) {
-  background: color-mix(in srgb, var(--color-text) 4%, transparent);
+  background: var(--color-fill-press);
 }
 
 .lg-task-btn {

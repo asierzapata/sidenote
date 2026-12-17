@@ -6,41 +6,45 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 Everything here works without knowing what Sidenote does. **Primitives** do one job. **Patterns** are shapes the app repeats. Import them from `web/src/design-system/`, never style a page class to look like one, and never import the ui-sdk entry a component wraps (`scripts/design-tokens.mjs --check` rejects both).
 
-Each component's page has its props, its stories and a screenshot test in light and dark.
+Each component's page has its props, its stories and a screenshot test in light and dark. Its `.meta.ts` file says what it is for, what it is not for, and what a page class may change on it; the tables below come from those files, and `scripts/design-tokens.mjs --check` holds every call site to them.
+
+{/* From each component's .meta.ts by scripts/token-docs.mjs: edit those, then run it. */}
 
 ## Primitives
 
 | Component | Use it for | Not for |
 | --- | --- | --- |
-| `Button` | Any action: `variant` primary, secondary or quiet, `tone="danger"`, `iconOnly` with an `aria-label`. A ui-sdk trigger that should look like one takes `render={<Button … />}`. | Navigation: use a link. |
-| `SegmentedControl` | Picking one of a few views or filters that apply at once (`SegmentedControlItem` for each). | Long lists of options: use `Select`. |
-| `Eyebrow` | A small uppercase label over a group of content. Give it `render={<h2 />}` when it heads a section. | Page or pane titles: use `PageHeader` or `PaneHeader`. |
-| `Field`, `FieldLabel`, `FieldDescription`, `FieldError` | Labelling a form control and showing its hint and error. `FieldGroup` labels a set of controls that isn't one input. | Text that isn't attached to a control. |
-| `Input`, `Textarea` | Text a person types into a form. `size="lg"` for a field that is the whole page, like sign-in. | Text surfaces with their own look (the capture line, the title editor): those use ui-sdk's input directly. |
-| `Select` | Choosing one of a list that doesn't fit in a segmented control. `SelectTrigger size="sm"` for a filter in a toolbar. | Actions: use `Menu`. |
-| `Menu` | A list of actions behind a button, like an entry's ⋯ menu. `destructive` on an item draws it in danger red. | Choosing a value: use `Select`. |
-| `Popover` | A small panel anchored to its trigger, like reading options. | Anything that blocks the page: use `Dialog`. |
-| `Dialog` | A centred panel over the page. `unstyled` for a surface of its own, such as the command palette. | Asking to confirm: use `AlertDialog`. |
-| `AlertDialog` | Confirming something that can't be undone, with `AlertDialogActions`. | Forms or content: use `Dialog`. |
-| `Drawer` | A panel from an edge: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`. | Short choices on phones: `Menu` and `Select` turn into sheets by themselves. |
-| `Switch` | One setting that takes effect the moment it changes. | A choice saved with a button: use a checkbox in a form. |
-| `Checkbox` | Ticking something off, like a task. | Settings: use `Switch`. |
-| `Kbd` | A key in a shortcut hint (`sm`) or a list of shortcuts (`md`). | Code: use `<code>`. |
-| `Badge` | A short status (`tone` needs, danger, positive, accent) or a count beside a tab (`size="sm"`). | Plain counts in running text: use the `--type-data-small` preset. |
-| `Separator` | A hairline between two groups of content. | Borders that belong to a component's own box. |
+| `Button` | Any action: `variant` primary, secondary or quiet, `tone="danger"`, `size` sm or md, `iconOnly` with an `aria-label`. A ui-sdk trigger that should look like one takes `render={<Button … />}`. | Navigating to another page: use a link, or `<Button render={<a href="…" />}>` when it must look like a button. A button announces an action; a link can open in a new tab and shows its address. |
+| `SegmentedControl` | Picking one of a few views or filters that apply at once (`SegmentedControlItem` for each). | More than about five options, or options that grow with data: use `Select`. The thumb row overflows and stops reading as one choice. |
+| `Eyebrow` | A small uppercase label over a group of content. Give it `render={<h2 />}` when it heads a section. | A page or pane title: use `PageHeader` or `PaneHeader`. Titles are light sans at title size; an eyebrow under-ranks the heading. |
+| `Field` | Labelling a form control and showing its hint and error (`FieldLabel`, `FieldDescription`, `FieldError`). `FieldGroup` labels a set of controls that isn't one input. | Text that isn't attached to a control: use plain text, or `Eyebrow` for a group label. Field wires the label to its control for screen readers; without one it names nothing. |
+| `Input` | Text a person types into a form (`Input`, `Textarea`). `size="lg"` for a field that is the whole page, like sign-in. | A text surface with its own look, like the capture line or the title editor: use ui-sdk's input directly. The form field look would fight the surface it sits in. |
+| `Select` | Choosing one of a list that doesn't fit in a segmented control. `SelectTrigger size="sm"` for a filter in a toolbar. | Running an action: use `Menu`. A select holds a value; picking an item should not do something else. |
+| `Menu` | A list of actions behind a button, like an entry's ⋯ menu. `destructive` on an item draws it in danger red. | Choosing a value: use `Select`. A menu runs actions and forgets; it doesn't show what is chosen. |
+| `Popover` | A small panel anchored to its trigger, like reading options. Size `PopoverContent` with a page class. | Anything that blocks the page: use `Dialog`. A popover closes on an outside click, so the person can lose a half-done task. |
+| `Dialog` | A centred panel over the page. Size or lay out `DialogContent` with a page class; `unstyled` for a surface of its own, such as the command palette. | Asking to confirm: use `AlertDialog`. A confirmation needs the alert role and a forced choice. |
+| `AlertDialog` | Confirming something that can't be undone, with `AlertDialogActions`. | Forms or content: use `Dialog`. An alert dialog interrupts; reading or filling in needs a calmer surface. |
+| `Drawer` | A panel from an edge: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`. | Short choices on phones: use `Menu` or `Select`. Menu and Select already turn into sheets by themselves. |
+| `Switch` | One setting that takes effect the moment it changes. | A choice saved with a button: use `Checkbox` in a form. A switch promises the change already happened. |
+| `Checkbox` | Ticking something off, like a task. Name it with `aria-label`. | Settings: use `Switch`. A setting takes effect at once, which a switch says and a checkbox doesn't. |
+| `Kbd` | A key in a shortcut hint (`size="sm"`) or a list of shortcuts (`size="md"`). | Code: use `<code>`. A key cap reads as something to press, not to type. |
+| `Badge` | A short status (`tone` needs, danger, positive, accent) or a count beside a tab (`size="sm"`). | A plain count in running text: use the `--type-data-small` preset. A badge pulls the eye; a number in a sentence shouldn't. |
+| `Separator` | A hairline between two groups of content. | A border that belongs to a component's own box: use a `border` with `--color-hairline` on that box. A separate element drifts from the box it edges. |
 
 ## Patterns
 
-| Component | Use it for |
-| --- | --- |
-| `PageHeader` | The one bar at the top of a page: `PageHeaderLeading` (title and meta) and `PageHeaderActions`. |
-| `ListRow` | Selectable rows in a `List` (`ListItem`), with `ListRowBody`, `ListRowTop`, `ListRowTitle` and `ListRowDescription`. |
-| `EmptyState` | What an empty pane says: what is missing, why, and the way out. |
-| `Section` | A titled group in a side column or a pane: an eyebrow row with optional `meta`, then content. |
-| `SplitPane` | A list beside an inspector (`SplitPaneList`, `SplitPaneInspector`). On phones the inspector hides; show the chosen item in a `Drawer`. Inside, `PaneSection`, `PaneHeader` and `PaneLede`. |
-| `PropertyList` | Facts about one thing, label left and value right (`Property`, `tone="needs"` for a value waiting on the owner). |
-| `Form` | A form that stacks its fields with one rhythm, ending in `FormActions`. |
-| `EdgeOutline` | A long document's outline as a mark per heading on the left edge of its pane, opening to labels on hover or focus. `trailing` items (notes, history) come after the headings, dotted. |
+| Component | Use it for | Not for |
+| --- | --- | --- |
+| `PageHeader` | The one bar at the top of a page: `PageHeaderLeading` (title and meta) and `PageHeaderActions`. | A heading inside a pane or side column: use `PaneHeader` or `Section`. A second page bar breaks the one-bar-per-page rhythm. |
+| `ListRow` | Selectable rows in a `List` (`ListItem`), with `ListRowBody`, `ListRowTop`, `ListRowTitle` and `ListRowDescription`. | A row that doesn't open or select anything: use a plain `li` with hairline dividers, or `PropertyList`. A ListRow is a button; a static row announces an action that isn't there. |
+| `EmptyState` | What an empty pane says: what is missing, why, and the way out. | Loading or an error: use a skeleton or the error's own message. An empty state says there is nothing; while loading that isn't known yet. |
+| `Section` | A titled group in a side column or a pane: an eyebrow row with optional `meta`, then content. | The top of a page: use `PageHeader`. The page title belongs to the one page bar. |
+| `SplitPane` | A list beside an inspector (`SplitPaneList`, `SplitPaneInspector`). On phones the inspector hides; show the chosen item in a `Drawer`. Inside, `PaneSection`, `PaneHeader` and `PaneLede`. | A reading screen: use a single column with the reading measure. Detail screens are one document in one column (DESIGN.md). |
+| `PropertyList` | Facts about one thing, label left and value right (`Property`, `tone="needs"` for a value waiting on the owner). | Values the person edits here: use the value with its picker in a `Popover`. Detail screens edit in place from the meta line, not in a property strip (DESIGN.md). |
+| `Form` | A form that stacks its fields with one rhythm, ending in `FormActions`. | Editing a document's own fields: use in-place editing in the reading measure. Entries edit in place, never in a form (DESIGN.md). |
+| `EdgeOutline` | A long document's outline as a mark per heading on the left edge of its pane, opening to labels on hover or focus. `trailing` items (notes, history) come after the headings, dotted. | Phones: use a `Contents` popover from the top bar. There is no hover edge on touch. |
+
+{/* End of generated tables. */}
 
 ## When something new becomes a component
 

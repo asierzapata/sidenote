@@ -44,7 +44,7 @@
 
   .select-trigger[data-size='sm']:hover:not([data-active]) {
     background: var(--color-surface-slip);
-    border-color: color-mix(in srgb, var(--color-text) 26%, transparent);
+    border-color: var(--color-hairline-strong);
   }
 
   .select-trigger[data-active] {

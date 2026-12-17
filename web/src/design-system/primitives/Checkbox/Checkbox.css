@@ -6,7 +6,7 @@
     height: 17px;
     padding: 0;
     border-radius: var(--radius-pill);
-    border: 1.5px solid color-mix(in srgb, var(--color-text) 34%, transparent);
+    border: 1.5px solid var(--color-border-control);
     background: var(--color-surface);
     color: var(--color-surface);
     display: inline-flex;

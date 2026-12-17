@@ -74,31 +74,55 @@
   --d-due-fg: rgba(255, 255, 255, 0.82);
 
   /* Fallback defaults (light) for browsers without light-dark() */
-  --color-background: var(--l-desk);
-  --color-surface: var(--l-sheet);
-  --color-surface-raised: var(--l-inset);
-  --color-surface-active: var(--l-active);
-  --color-surface-slip: var(--l-slip);
-  --color-chrome: var(--l-chrome);
-  --color-hairline: var(--l-hairline);
-  --color-hairline-strong: var(--l-hairline-strong);
-  --color-text: var(--l-ink);
-  --color-text-secondary: var(--l-ink-secondary);
-  --color-text-tertiary: var(--l-ink-tertiary);
-  --color-accent: var(--l-accent);
-  --color-accent-muted: var(--l-accent-muted);
-  --color-on-accent: var(--l-on-accent);
-  --color-danger: var(--l-danger);
-  --color-danger-muted: var(--l-danger-muted);
-  --color-positive: var(--l-positive);
-  --color-needs: var(--l-needs);
-  --color-needs-mark: var(--l-needs-mark);
-  --color-needs-muted: var(--l-needs-muted);
-  --color-needs-line: var(--l-needs-line);
-  --color-urgent-line: var(--l-urgent-line);
-  --color-scrim: var(--l-scrim);
-  --color-due-bg: var(--l-due-bg);
-  --color-due-fg: var(--l-due-fg);
+  --color-background: var(--l-desk); /* The desk behind the sheet: page stage, masthead, phone bars. Use: the outermost backdrop, never a panel. */
+  --color-surface: var(--l-sheet); /* The sheet everything reads on. Use: page canvas, panes, popovers, dialogs. */
+  --color-surface-raised: var(--l-inset); /* A filled control or chip on the sheet. Use: secondary Button, Badge, code chips, hovered quiet controls. */
+  --color-surface-active: var(--l-active); /* A pressed or selected fill. Use: Button hover/press, the selected day, the sliding tab plate. */
+  --color-surface-slip: var(--l-slip); /* A recessed side surface. Use: inspector panes, the capture tray, palette preview and footers. */
+  --color-chrome: var(--l-chrome); /* Translucent material for floating bars. Use: the scrolled masthead tab and the phone top bar, with a blur. */
+  --color-hairline: var(--l-hairline); /* The default divider. Use: rows, sections and pane edges. Avoid on controls that need to read as edges: use hairline-strong. */
+  --color-hairline-strong: var(--l-hairline-strong); /* A border that must read as an edge. Use: inputs, popovers, dialogs, tags. */
+  --color-text: var(--l-ink); /* Primary ink. Use: titles, body text, icons that act. */
+  --color-text-secondary: var(--l-ink-secondary); /* Supporting ink that is still read. Use: descriptions, meta values, row subtitles. */
+  --color-text-tertiary: var(--l-ink-tertiary); /* Metadata ink, 4.5:1 on every surface. Use: timestamps, placeholders, field labels. Avoid for sentences you expect read: use text-secondary. */
+  --color-accent: var(--l-accent); /* The action and focus color (ink, in this achromatic theme). Use: links, focus borders, the primary action. */
+  --color-accent-muted: var(--l-accent-muted); /* A faint accent fill. Use: the focus halo, the accent Badge, the selected history item. */
+  --color-on-accent: var(--l-on-accent); /* Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. */
+  --color-danger: var(--l-danger); /* Destruction and lateness. Use: destructive actions, overdue dates, removed text in diffs. */
+  --color-danger-muted: var(--l-danger-muted); /* A faint danger fill. Use: the danger Badge, removed rows in diffs. */
+  --color-positive: var(--l-positive); /* Done and added. Use: done marks, copied confirmations, inserted text in diffs. */
+  --color-needs: var(--l-needs); /* Something waiting on the owner. Use: the needs Badge, attention chips, quiet gutter times. */
+  --color-needs-mark: var(--l-needs-mark); /* The edge mark of a row that is asking. Use: the asking-row stripe, days ahead. */
+  --color-needs-muted: var(--l-needs-muted); /* A faint fill for something waiting. Use: the needs Badge and attention chip backgrounds. */
+  --color-needs-line: var(--l-needs-line); /* The border of something waiting. Use: the needs Badge and attention chip outlines. */
+  --color-urgent-line: var(--l-urgent-line); /* The border of something urgent. Use: the danger Badge, the urgent status pill, caution alerts. */
+  --color-scrim: var(--l-scrim); /* The dim behind a modal. Use: Dialog and Drawer backdrops only. */
+  --color-due-bg: var(--l-due-bg); /* The fill of a reminder chip. Use: due/remind chips. */
+  --color-due-fg: var(--l-due-fg); /* The ink of a due date. Use: due chips and the due line in an entry. */
+
+  /* Derived roles: tints of the roles above, so they follow the theme. Page and component
+   * CSS uses these instead of its own color-mix(); a new tint is a new role here. */
+  --color-fill-hover: color-mix(in srgb, var(--color-text) 2.5%, transparent); /* A whole row under the pointer or keyboard focus. Use: list, feed and search rows. */
+  --color-fill-press: color-mix(in srgb, var(--color-text) 4%, transparent); /* A whole row while pressed. Use: the :active state of a row link. */
+  --color-fill-selected: color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip)); /* The chosen row in a master list. Use: ListRow[data-selected]. */
+  --color-fill-control-hover: color-mix(in srgb, var(--color-text) 6%, transparent); /* A small borderless control under the pointer. Use: back, Today and outline links. Avoid for Buttons: they bring their own. */
+  --color-fill-inset-hover: color-mix(in srgb, var(--color-text) 12%, transparent); /* Hover on a small control inside a filled field. Use: the clear (×) buttons of search fields. */
+  --color-needs-wash: color-mix(in srgb, var(--color-needs-muted) 52%, var(--color-surface)); /* The background of a whole row that is asking. Use: asking rows in the feed and search. */
+  --color-danger-wash: color-mix(in srgb, var(--color-danger-muted) 58%, var(--color-surface)); /* The background of a whole urgent block. Use: urgent rows, caution alerts. */
+  --color-accent-wash: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface)); /* A field ready to take a drop. Use: capture and composer while dragging a file. */
+  --color-accent-line: color-mix(in srgb, var(--color-accent) 40%, transparent); /* An accent underline. Use: entry references and cited-passage marks. */
+  --color-highlight: color-mix(in srgb, var(--color-accent) 24%, transparent); /* Selected or flashed text. Use: ::selection, the flash on a jumped-to passage. */
+  --color-positive-muted: color-mix(in srgb, var(--color-positive) 14%, transparent); /* A faint positive fill. Use: the positive Badge, inserted text and rows in diffs. */
+  --color-positive-line: color-mix(in srgb, var(--color-positive) 40%, transparent); /* A positive border or underline. Use: copied buttons, inserted-text underline. */
+  --color-border-control: color-mix(in srgb, var(--color-text) 34%, transparent); /* The outline of an empty toggle control. Use: an unchecked Checkbox. */
+  --color-hairline-faint: color-mix(in srgb, var(--color-hairline) 60%, transparent); /* A divider quieter than hairline. Use: shortcut list rows, the phone tab bar edge. */
+  --color-on-ink-hover: color-mix(in srgb, var(--color-surface) 14%, transparent); /* A control on an ink plate (toast, cite bubble) at rest or hovered. */
+  --color-on-ink-press: color-mix(in srgb, var(--color-surface) 24%, transparent); /* A control on an ink plate while pressed. */
+  --color-on-ink-line: color-mix(in srgb, var(--color-surface) 40%, transparent); /* A divider between two actions on an ink plate. */
+  --color-on-ink-tick: color-mix(in srgb, var(--color-surface) 25%, transparent); /* The short tick between a label and its key hint on an ink plate. */
+  --color-on-ink-muted: color-mix(in srgb, var(--color-surface) 60%, transparent); /* Secondary text on an ink plate, like a key hint. */
+  --glass-fill-top: color-mix(in srgb, var(--color-background) 56%, transparent); /* The phone tab bar's glass, at its top edge. */
+  --glass-fill-bottom: color-mix(in srgb, var(--color-background) 84%, transparent); /* The phone tab bar's glass, at its bottom edge. */
 
   /* Flat hairline surfaces; subtle elevation reserved for floating chrome */
   --grain-opacity: 0;
@@ -112,6 +136,8 @@
   --shadow-pill:
     0 8px 24px rgba(0, 0, 0, 0.12),
     0 1px 4px rgba(0, 0, 0, 0.08);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.25); /* The knob of a Switch. */
+  --shadow-plate: 0 6px 18px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.1); /* A small ink plate floating over text, like the cite bubble; light in both themes so it never shades the passage. */
   /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
   --glass-edge: rgba(255, 255, 255, 0.72);
 

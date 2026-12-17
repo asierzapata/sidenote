@@ -71,7 +71,7 @@ body:has(.en-root) {
 
 @media (hover: hover) and (pointer: fine) {
   .en-back-btn:hover {
-    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+    background: var(--color-fill-control-hover);
     color: var(--color-text);
   }
 }
@@ -683,7 +683,7 @@ body:has(.en-root) {
 
 @media (hover: hover) and (pointer: fine) {
   .en-toc-link:hover {
-    background: color-mix(in srgb, var(--color-text) 5%, transparent);
+    background: var(--color-fill-control-hover);
     color: var(--color-text);
   }
 }
@@ -1330,7 +1330,7 @@ body:has(.en-root) {
 .en-edit[data-dragging] .en-edit-body,
 .en-composer[data-dragging] .en-textarea {
   border-color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent-muted) 40%, var(--color-surface));
+  background: var(--color-accent-wash);
 }
 
 .en-composer-actions {
@@ -1714,7 +1714,7 @@ body:has(.en-root) {
   border-radius: var(--radius-sm);
   background: var(--color-text);
   color: var(--color-surface);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.1);
+  box-shadow: var(--shadow-plate);
   transform-origin: var(--transform-origin);
   transition:
     opacity var(--motion-fast) var(--ease-out),
@@ -1760,7 +1760,7 @@ body:has(.en-root) {
 
 @media (hover: hover) and (pointer: fine) {
   .en-cite-btn:hover {
-    background: color-mix(in srgb, var(--color-surface) 14%, transparent);
+    background: var(--color-on-ink-hover);
   }
 }
 
@@ -1781,14 +1781,14 @@ body:has(.en-root) {
 .en-cite-sep {
   width: 1px;
   height: 14px;
-  background: color-mix(in srgb, var(--color-surface) 25%, transparent);
+  background: var(--color-on-ink-tick);
 }
 
 .en-cite-divider {
   width: 1px;
   align-self: stretch;
   margin: 0 var(--space-4);
-  background: color-mix(in srgb, var(--color-surface) 40%, transparent);
+  background: var(--color-on-ink-line);
 }
 
 .en-cite-kbd {
@@ -1801,7 +1801,7 @@ body:has(.en-root) {
   box-shadow: none;
   font: var(--type-data-small);
   line-height: 1;
-  color: color-mix(in srgb, var(--color-surface) 60%, transparent);
+  color: var(--color-on-ink-muted);
 }
 
 @media (pointer: coarse) {

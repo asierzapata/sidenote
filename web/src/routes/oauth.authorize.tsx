@@ -137,7 +137,7 @@ function Consent() {
         )}
 
         <div className="consent-actions">
-          <Button  onClick={() => window.location.assign(req.deny_url)} disabled={approve.isPending}>
+          <Button render={<a href={req.deny_url} />} disabled={approve.isPending}>
             Cancel
           </Button>
           <Button
