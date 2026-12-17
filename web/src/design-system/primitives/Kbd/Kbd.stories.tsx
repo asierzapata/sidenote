@@ -19,3 +19,14 @@ export const InAList = meta.story({
     </div>
   ),
 })
+
+/** The key of the selected item reads in full ink. */
+export const Selected = meta.story({
+  render: () => (
+    <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
+      <Kbd tone="primary">1</Kbd>
+      <Kbd>2</Kbd>
+      <Kbd>3</Kbd>
+    </div>
+  ),
+})

@@ -665,13 +665,12 @@ body:has(.sr-root) {
     flex-shrink: 0;
   }
 
-  .sr-scope-mobile {
-    width: 100%;
+  .sr-scope-mobile-wrap {
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .sr-scope-mobile::-webkit-scrollbar {
+  .sr-scope-mobile-wrap::-webkit-scrollbar {
     display: none;
   }
 

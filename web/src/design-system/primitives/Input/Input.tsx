@@ -1,6 +1,6 @@
 import { Input as BaseInput } from '@ui-sdk/react/input'
 import { Textarea as BaseTextarea } from '@ui-sdk/react/textarea'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, CSSProperties } from 'react'
 import { cx } from '../../lib/cx'
 import './Input.css'
 
@@ -16,7 +16,20 @@ export function Input({ size = 'md', className, ...props }: InputProps) {
   return <BaseInput {...props} className={cx('input', className)} data-size={size} />
 }
 
-/** A text box that grows with its text. Put it in a Field, or give it an aria-label. */
-export function Textarea({ className, ...props }: WithClass<ComponentProps<typeof BaseTextarea>>) {
-  return <BaseTextarea {...props} className={cx('input', className)} data-multiline="" />
+/** A text box that grows with its text, never shorter than `rows`. Put it in a Field, or give it an aria-label. */
+export function Textarea({ size = 'md', className, style, ...props }: WithClass<ComponentProps<typeof BaseTextarea>> & {
+  /** `lg` for the field that names the thing, like a title. */
+  size?: 'md' | 'lg'
+}) {
+  // autoResize only honours a CSS min-height, so `rows` becomes one.
+  const rows = props.rows ? ({ '--textarea-rows': props.rows } as CSSProperties) : undefined
+  return (
+    <BaseTextarea
+      {...props}
+      style={rows ? { ...rows, ...style } : style}
+      className={cx('input', className)}
+      data-size={size}
+      data-multiline=""
+    />
+  )
 }

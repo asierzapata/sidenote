@@ -144,7 +144,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
         <DrawerBackdrop />
         <DrawerContent className="pf-margin" initialFocus="content">
           <DrawerHeader className="pf-margin-head">
-            <DrawerTitle className="pf-margin-title">Preferences</DrawerTitle>
+            <DrawerTitle>Preferences</DrawerTitle>
             <DrawerDescription className="visually-hidden">Appearance, notifications, my day, timezone, version, and session</DrawerDescription>
             <DrawerCloseButton aria-label="Close preferences" />
           </DrawerHeader>
@@ -378,10 +378,13 @@ function WeeklyLookback() {
       <Field className="pf-toggle-field">
         <div className="pf-switch-row">
           <div className="pf-toggle-copy">
-            <FieldLabel className="pf-switch-title">Sunday summary</FieldLabel>
-            <FieldDescription className="pf-desc">File a Sunday evening summary of the week</FieldDescription>
+            <span className="pf-switch-title" id="pf-digest-label">
+              Sunday summary
+            </span>
+            <FieldDescription>File a Sunday evening summary of the week</FieldDescription>
           </div>
           <Switch
+            aria-labelledby="pf-digest-label"
             checked={enabled}
             disabled={save.isPending || me?.kind !== 'owner'}
             onCheckedChange={(next) =>
@@ -569,7 +572,7 @@ function HourSelect({
 }) {
   return (
     <Field className="pf-hour">
-      <FieldLabel className="pf-hour-label">{label}</FieldLabel>
+      <FieldLabel>{label}</FieldLabel>
       <Select
         items={options.map((h) => ({ value: String(h), label: hourLabel(h) }))}
         value={String(value)}

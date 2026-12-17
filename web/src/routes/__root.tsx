@@ -231,7 +231,7 @@ function SignedIn() {
           <DialogContent unstyled className="mobile-capture-sheet" initialFocus=".mobile-capture-sheet textarea">
             <div className="sheet-handle" aria-hidden="true" />
             <div className="mobile-capture-head">
-              <DialogTitle className="mobile-capture-title">Write something down</DialogTitle>
+              <DialogTitle>Write something down</DialogTitle>
               <DialogCloseButton aria-label="Close capture" size="md" />
             </div>
             <CaptureLine autoFocus label={label} variant="sheet" onSaved={() => setCapturing(false)} />

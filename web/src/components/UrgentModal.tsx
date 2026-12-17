@@ -81,12 +81,12 @@ export function UrgentModal() {
       <AlertDialogContent className="urgent" initialFocus="[data-urgent-first]">
         <div key={shown.id} className="urgent-scroll">
           <header className="urgent-head">
-            <Eyebrow render={<div />} className="urgent-eyebrow">
-              <span className="urgent-tag">
-                Urgent · {when(shown.surfaced_at)}
-              </span>
-              {more > 0 && <span>{more} more waiting</span>}
-            </Eyebrow>
+            <div className="urgent-eyebrow">
+              <Eyebrow render={<span />}>
+                <span className="urgent-tag">Urgent · {when(shown.surfaced_at)}</span>
+              </Eyebrow>
+              {more > 0 && <Eyebrow render={<span />}>{more} more waiting</Eyebrow>}
+            </div>
             <AlertDialogTitle className="urgent-title">
               {shown.title}
             </AlertDialogTitle>

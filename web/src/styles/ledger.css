@@ -247,10 +247,6 @@ body::before {
   opacity: 0;
 }
 
-.lg-tab-item[data-selected] .lg-tab-key {
-  color: var(--color-text);
-  border-color: var(--color-text);
-}
 
 .lg-tab-dot {
   position: absolute;
@@ -1264,12 +1260,6 @@ body:has(.lg-home:not(.dy)) {
   align-items: center;
   justify-content: space-between;
   margin-bottom: var(--space-8);
-}
-
-.mobile-capture-title {
-  margin: 0;
-  font: var(--type-body);
-  font-weight: 600;
 }
 
 /* Top-layer ui-sdk ToastRegion override */

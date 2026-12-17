@@ -347,7 +347,10 @@ export function Prose({
           {lightbox && (
             <>
               <div className="prose-lightbox-head">
-                <DialogTitle className="prose-lightbox-title">{lightbox.alt}</DialogTitle>
+                <DialogTitle className="visually-hidden">{lightbox.alt}</DialogTitle>
+                <p className="prose-lightbox-title" aria-hidden="true">
+                  {lightbox.alt}
+                </p>
                 <div className="prose-lightbox-actions">
                   <a
                     href={lightbox.src}

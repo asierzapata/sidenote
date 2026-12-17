@@ -8,6 +8,8 @@ export const meta = {
     { when: 'Anything that blocks the page', why: 'A popover closes on an outside click, so the person can lose a half-done task.', instead: '`Dialog`' },
   ],
   restyle: {
+    // The design system draws nothing on a popover title; the page lays it out.
+    PopoverTitle: ['*'],
     PopoverContent: ['layout', 'motion', 'container'],
     PopoverTrigger: ['*'],
   },

@@ -16,6 +16,11 @@
     letter-spacing: 0;
   }
 
+  .kbd[data-tone='primary'] {
+    color: var(--color-text);
+    border-color: var(--color-text);
+  }
+
   .kbd[data-size='md'] {
     min-width: 22px;
     height: 21px;

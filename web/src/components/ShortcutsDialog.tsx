@@ -62,7 +62,7 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
       <DialogBackdrop />
       <DialogContent className="sc-dialog">
         <div className="sc-head">
-          <DialogTitle className="sc-title">Keyboard shortcuts</DialogTitle>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogCloseButton aria-label="Close shortcuts" />
         </div>
 

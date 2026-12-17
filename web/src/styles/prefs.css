@@ -95,18 +95,9 @@
   gap: var(--space-16);
 }
 
+/* The header's title lines up with the body's 24px gutter. */
 .pf-margin-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-16) var(--space-16) var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--color-hairline);
-}
-
-.pf-margin-title {
-  margin: 0;
-  font: var(--type-title);
-  letter-spacing: var(--type-title-tracking);
+  padding-left: var(--space-24);
 }
 
 .pf-margin-body {
@@ -302,12 +293,6 @@
 
 .pf-hour {
   display: grid;
-  gap: var(--space-4);
-}
-
-.pf-hour-label {
-  font-size: var(--type-caption-size);
-  color: var(--color-text-secondary);
 }
 
 .pf-hour-list:not([data-presentation='sheet']) {

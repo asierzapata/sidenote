@@ -554,7 +554,7 @@ function ContextScreen() {
             {(archived.length > 0 || retired.length > 0) && show !== 'noticed' && (
               <section className="cx-section cx-archived" aria-label="Archived">
                 <header className="cx-sec-head">
-                  <Eyebrow render={<h2 />} tone="primary" className="cx-sec-title">Archived</Eyebrow>
+                  <Eyebrow render={<h2 />} className="cx-sec-title">Archived</Eyebrow>
                   <span className="cx-sec-hint">Done, dismissed or adopted. Agents don’t read these as context</span>
                   <Button variant="quiet" className="cx-sec-add" onClick={() => setShowArchived((v) => !v)}>
                     {showArchived ? 'Hide' : `Show ${formatCount(archived.length + retired.length)}`}
@@ -664,12 +664,14 @@ function ObservationRow({
               {g.text}
             </span>
           </ListRowTop>
-          <ListRowDescription className="cx-row-sub">
-            <span className="cx-agent">
-              <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
-              {o.agent.name} noticed
+          <ListRowDescription>
+            <span className="cx-row-sub">
+              <span className="cx-agent">
+                <span className="dot" style={{ background: o.agent.color }} aria-hidden="true" />
+                {o.agent.name} noticed
+              </span>
+              {sub && <span className="cx-row-excerpt">{sub}</span>}
             </span>
-            {sub && <span className="cx-row-excerpt">{sub}</span>}
           </ListRowDescription>
         </ListRowBody>
       </ListRow>
@@ -780,8 +782,7 @@ function ObservationInspector({
             <FieldLabel>What’s actually true?</FieldLabel>
             <Textarea
               autoFocus
-              className="cx-body-input"
-              rows={2}
+              rows={3}
               autoResize
               value={note}
               placeholder="Fabric reviews are a favour to Diana, not my project"
@@ -862,7 +863,8 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
             </span>
           </ListRowTop>
           {(sub.length > 0 || item.agent || flagged) && (
-            <ListRowDescription className="cx-row-sub">
+            <ListRowDescription>
+              <span className="cx-row-sub">
               {flagged && <span className="cx-stale">Stale</span>}
               {item.agent && (
                 <span className="cx-agent">
@@ -871,6 +873,7 @@ function Row({ item, selected, onSelect }: { item: ContextItem; selected: boolea
                 </span>
               )}
               {sub.length > 0 && <span className="cx-row-excerpt">{sub.join(' · ')}</span>}
+            </span>
             </ListRowDescription>
           )}
         </ListRowBody>
@@ -1114,7 +1117,6 @@ function ItemForm({
 
   return (
     <Form
-      className="cx-form"
       onSubmit={(e) => {
         e.preventDefault()
         submit()
@@ -1139,7 +1141,7 @@ function ItemForm({
         <FieldLabel>In a line</FieldLabel>
         <Textarea
           autoFocus={autoFocus}
-          className="cx-title-input"
+          size="lg"
           rows={1}
           autoResize
           value={draft.title}
@@ -1178,7 +1180,6 @@ function ItemForm({
               <FieldLabel>{s.date}</FieldLabel>
               <Input
                 type="date"
-                className="cx-date"
                 value={draft.due_on ?? ''}
                 onValueChange={(v) => set({ due_on: v || null })}
               />
@@ -1210,7 +1211,6 @@ function ItemForm({
       <Field>
         <FieldLabel>Why, and what else agents should know</FieldLabel>
         <Textarea
-          className="cx-body-input"
           rows={3}
           autoResize
           value={draft.body}

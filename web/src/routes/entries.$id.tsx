@@ -1622,7 +1622,7 @@ function MarginNote({
               if (v === 'delete') remove()
             }}
           >
-            <MenuTrigger render={<Button variant="quiet" iconOnly />} className="en-margin-more" aria-label="Margin note actions">
+            <MenuTrigger render={<Button variant="quiet" size="sm" iconOnly />} className="en-margin-more" aria-label="Margin note actions">
               <MoreIcon size={14} />
             </MenuTrigger>
             <MenuContent side="bottom" align="end" sideOffset={4}>

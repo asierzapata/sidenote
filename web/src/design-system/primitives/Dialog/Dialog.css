@@ -7,6 +7,7 @@
     background: var(--color-surface);
     color: var(--color-text);
     box-shadow: var(--shadow-raised);
+    --sheet-backdrop: var(--color-scrim);
     display: flex;
     flex-direction: column;
     gap: var(--space-12);
@@ -23,6 +24,11 @@
 
   .dialog[data-ending-style] {
     transition-duration: var(--motion-fast);
+  }
+
+  .dialog[data-presentation='sheet'] {
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    border-bottom: 0;
   }
 
   .dialog-title {

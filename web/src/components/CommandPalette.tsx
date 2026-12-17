@@ -429,10 +429,12 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
       const tag = statusTag(entry)
       return (
         <div className="cp-pane">
-          <Eyebrow render={<div />} className="cp-eyebrow">
-            <span data-tone={tag.tone}>{tag.label}</span>
-            <span>{when(entry.surfaced_at)}</span>
-          </Eyebrow>
+          <div className="cp-eyebrow">
+            <Eyebrow render={<span />}>
+              <span data-tone={tag.tone}>{tag.label}</span>
+            </Eyebrow>
+            <Eyebrow render={<span />}>{when(entry.surfaced_at)}</Eyebrow>
+          </div>
           <h3 className="cp-heading">{entry.title}</h3>
           <div className="cp-byline">
             <span className="cp-dot" style={{ background: authorColor(entry.author) }} aria-hidden="true" />
@@ -463,12 +465,12 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
     case 'label':
       return (
         <div className="cp-pane">
-          <Eyebrow render={<div />} className="cp-eyebrow">
-            <span>Label</span>
-            <span>
+          <div className="cp-eyebrow">
+            <Eyebrow render={<span />}>Label</Eyebrow>
+            <Eyebrow render={<span />}>
               {preview.label.count} {preview.label.count === 1 ? 'entry' : 'entries'}
-            </span>
-          </Eyebrow>
+            </Eyebrow>
+          </div>
           <h3 className="cp-heading">#{preview.label.name}</h3>
           {preview.entries.length > 0 ? (
             <MiniList entries={preview.entries} />
@@ -481,10 +483,12 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
     case 'agent':
       return (
         <div className="cp-pane">
-          <Eyebrow render={<div />} className="cp-eyebrow">
-            <span>Correspondent</span>
-            <span data-tone={preview.agent.quiet ? 'asking' : undefined}>{preview.agent.quiet ? 'Missed' : 'Active'}</span>
-          </Eyebrow>
+          <div className="cp-eyebrow">
+            <Eyebrow render={<span />}>Correspondent</Eyebrow>
+            <Eyebrow render={<span />}>
+              <span data-tone={preview.agent.quiet ? 'asking' : undefined}>{preview.agent.quiet ? 'Missed' : 'Active'}</span>
+            </Eyebrow>
+          </div>
           <div className="cp-agent-head">
             <span className="cp-dot cp-dot-lg" style={{ background: preview.agent.color }} aria-hidden="true" />
             <h3 className="cp-heading">{preview.agent.name}</h3>
@@ -502,10 +506,10 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
     case 'action':
       return (
         <div className="cp-pane">
-          <Eyebrow render={<div />} className="cp-eyebrow">
-            <span>Command</span>
-            <span>{preview.action.destination}</span>
-          </Eyebrow>
+          <div className="cp-eyebrow">
+            <Eyebrow render={<span />}>Command</Eyebrow>
+            <Eyebrow render={<span />}>{preview.action.destination}</Eyebrow>
+          </div>
           <h3 className="cp-heading">{preview.action.title}</h3>
           <p className="cp-excerpt">{preview.action.description}</p>
           <PaneFoot left={preview.action.shortcut ? `Shortcut ${preview.action.shortcut}` : ''} right="Run" />
@@ -514,10 +518,10 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
     case 'search':
       return (
         <div className="cp-pane">
-          <Eyebrow render={<div />} className="cp-eyebrow">
-            <span>Full archive</span>
-            <span>/search</span>
-          </Eyebrow>
+          <div className="cp-eyebrow">
+            <Eyebrow render={<span />}>Full archive</Eyebrow>
+            <Eyebrow render={<span />}>/search</Eyebrow>
+          </div>
           <h3 className="cp-heading">“{preview.query}”</h3>
           <p className="cp-excerpt">
             Open the archive with this query to filter by kind, label, or correspondent and act on tasks inline.

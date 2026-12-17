@@ -94,7 +94,7 @@ export function Masthead({
             {items.map((t, i) => (
               <TabsTab key={t.id} value={t.id} className="lg-tab-item" title={t.label} render={t.render}>
                 {t.icon}
-                <Kbd className="lg-tab-key" aria-hidden="true">
+                <Kbd className="lg-tab-key" tone={t.id === value ? 'primary' : undefined} aria-hidden="true">
                   {shortcutLabel}
                   {i + 1}
                 </Kbd>

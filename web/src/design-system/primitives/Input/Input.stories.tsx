@@ -25,3 +25,16 @@ export const Multiline = meta.story({
     await expect(canvas.getByRole('textbox', { name: 'Why, and what else' })).toHaveAttribute('data-multiline')
   },
 })
+
+/** The field that names the thing, like a title, reads at body size. */
+export const MultilineLarge = meta.story({
+  render: () => <Textarea size="lg" rows={1} aria-label="In a line" defaultValue="Fabric reviews are a favour to Diana" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('textbox', { name: 'In a line' })).toHaveAttribute('data-size', 'lg')
+  },
+})
+
+/** Date and time digits line up as they change. */
+export const DateField = meta.story({
+  args: { 'aria-label': 'Due', type: 'date', defaultValue: '2026-12-17' },
+})

@@ -27,7 +27,7 @@ Each component's page has its props, its stories and a screenshot test in light 
 | `Drawer` | A panel from an edge: a bottom sheet on phones, a side panel on desktop. Fill it with `DrawerHeader` and `DrawerBody`. | Short choices on phones: use `Menu` or `Select`. Menu and Select already turn into sheets by themselves. |
 | `Switch` | One setting that takes effect the moment it changes. | A choice saved with a button: use `Checkbox` in a form. A switch promises the change already happened. |
 | `Checkbox` | Ticking something off, like a task. Name it with `aria-label`. | Settings: use `Switch`. A setting takes effect at once, which a switch says and a checkbox doesn't. |
-| `Kbd` | A key in a shortcut hint (`size="sm"`) or a list of shortcuts (`size="md"`). | Code: use `<code>`. A key cap reads as something to press, not to type. |
+| `Kbd` | A key in a shortcut hint (`size="sm"`) or a list of shortcuts (`size="md"`). `tone="primary"` marks the key of the selected item. | Code: use `<code>`. A key cap reads as something to press, not to type. |
 | `Badge` | A short status (`tone` needs, danger, positive, accent) or a count beside a tab (`size="sm"`). | A plain count in running text: use the `--type-data-small` preset. A badge pulls the eye; a number in a sentence shouldn't. |
 | `Separator` | A hairline between two groups of content. | A border that belongs to a component's own box: use a `border` with `--color-hairline` on that box. A separate element drifts from the box it edges. |
 

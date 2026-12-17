@@ -464,8 +464,6 @@ body:has(.en-root) {
 
 .en-title-check {
   margin-top: var(--space-8);
-  width: 19px;
-  height: 19px;
 }
 
 .en-title {
@@ -1429,8 +1427,6 @@ body:has(.en-root) {
 }
 
 .en-margin-more {
-  width: var(--control-xs);
-  height: var(--control-xs);
   opacity: 0;
 }
 

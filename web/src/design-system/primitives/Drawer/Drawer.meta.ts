@@ -8,6 +8,7 @@ export const meta = {
     { when: 'Short choices on phones', why: 'Menu and Select already turn into sheets by themselves.', instead: '`Menu` or `Select`' },
   ],
   restyle: {
+    DrawerHeader: ['layout', 'motion', 'container'],
     DrawerContent: ['layout', 'motion', 'container'],
     DrawerBody: ['layout', 'motion', 'container'],
   },
