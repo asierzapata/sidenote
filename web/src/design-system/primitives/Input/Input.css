@@ -12,9 +12,8 @@
   }
 
   .input:focus {
-    outline: 0;
-    border-color: var(--color-accent);
-    box-shadow: var(--focus-halo);
+    outline: var(--focus-ring);
+    outline-offset: 0;
   }
 
   .input[data-size='lg'] {

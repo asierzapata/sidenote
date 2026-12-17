@@ -6,24 +6,23 @@ import { Meta } from '@storybook/addon-docs/blocks'
 
 # Type
 
-Type presets. Each is size, line height, weight and family together (--type-x, for `font:`), with its parts (--type-x-size, -line, -tracking) for rules that only change one of them. UI text uses these; reading text uses the prose scale below. scripts/design-tokens.mjs --check enforces it. Titles are light sans.
+Type presets. Each is size, line height, weight and family together (--type-x, for `font:`), with its parts (--type-x-size, -line, -tracking) for rules that only change one of them. UI text uses these; reading text uses the prose scale below. scripts/design-tokens.mjs --check enforces it. Weights are 400 and 500, sans throughout; only code is mono. Hierarchy comes from gray level and size.
 
-Use the whole preset with `font: var(--type-x)`, or one part (`--type-x-size`, `-line`, `-tracking`) when a rule only changes that. Weights are 300, 400, 500 or 600.
+Use the whole preset with `font: var(--type-x)`, or one part (`--type-x-size`, `-line`, `-tracking`) when a rule only changes that. Weights are 400 and 500.
 
 | Preset | Size | Line | Weight | Family | Tracking |
 | --- | --- | --- | --- | --- | --- |
-| `--type-large-title` | 34px | 40px | 300 | sans | -0.02em |
-| `--type-title` | 24px | 30px | 300 | sans | -0.02em |
-| `--type-headline` | 17px | 22px | 500 | sans | -0.015em |
-| `--type-body` | 15px | 22px | 400 | sans | -0.005em |
-| `--type-input` | 16px | 22px | 400 | sans | 0 |
-| `--type-callout` | 14.5px | 21px | 400 | sans | 0 |
+| `--type-large-title` | 32px | 38px | 500 | sans | -0.02em |
+| `--type-title` | 22px | 28px | 500 | sans | -0.01em |
+| `--type-headline` | 16px | 22px | 500 | sans | 0 |
+| `--type-body` | 15px | 22px | 400 | sans | 0 |
+| `--type-input` | 15px | 22px | 400 | sans | 0 |
 | `--type-footnote` | 13px | 18px | 400 | sans | 0 |
 | `--type-caption` | 12px | 16px | 400 | sans | 0 |
-| `--type-label` | 10.5px | 14px | 500 | sans | 0.13em |
-| `--type-data` | 12px | 16px | 500 | mono | 0 |
-| `--type-data-small` | 11px | 14px | 500 | mono | 0 |
-| `--type-code` | 13.5px | 21px | 400 | mono | 0 |
+| `--type-label` | 12px | 16px | 400 | sans | 0 |
+| `--type-data` | 12px | 16px | 400 | sans | 0 |
+| `--type-data-small` | 12px | 16px | 400 | sans | 0 |
+| `--type-code` | 13px | 20px | 400 | mono | 0 |
 
 ### `--type-large-title`
 
@@ -51,23 +50,15 @@ Use the whole preset with `font: var(--type-x)`, or one part (`--type-x-size`, `
 
 ### `--type-input`
 
-Text fields: 16px is the smallest size iOS won't zoom into on focus.
+Text fields: body size, 16px on touch screens (the smallest size iOS won't zoom into on focus).
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-input)', letterSpacing: 'var(--type-input-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
 </div>
 
-### `--type-callout`
-
-Text fields: 16px is the smallest size iOS won't zoom into on focus.
-
-<div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
-  <div style={{ font: 'var(--type-callout)', letterSpacing: 'var(--type-callout-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
-</div>
-
 ### `--type-footnote`
 
-Text fields: 16px is the smallest size iOS won't zoom into on focus.
+Text fields: body size, 16px on touch screens (the smallest size iOS won't zoom into on focus).
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-footnote)', letterSpacing: 'var(--type-footnote-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
@@ -75,7 +66,7 @@ Text fields: 16px is the smallest size iOS won't zoom into on focus.
 
 ### `--type-caption`
 
-Text fields: 16px is the smallest size iOS won't zoom into on focus.
+Text fields: body size, 16px on touch screens (the smallest size iOS won't zoom into on focus).
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-caption)', letterSpacing: 'var(--type-caption-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
@@ -83,15 +74,15 @@ Text fields: 16px is the smallest size iOS won't zoom into on focus.
 
 ### `--type-label`
 
-Uppercase eyebrows and tags; pair with text-transform: uppercase.
+Section labels and tags: caption in sentence case. No uppercase, no tracking.
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
-  <div style={{ font: 'var(--type-label)', letterSpacing: 'var(--type-label-tracking)', textTransform: 'uppercase' }}>Decide whether to quarantine the two flaky planner tests</div>
+  <div style={{ font: 'var(--type-label)', letterSpacing: 'var(--type-label-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
 </div>
 
 ### `--type-data`
 
-Tabular figures: times, counts, keys, ids.
+Times, counts, keys, ids: sans caption; add font-variant-numeric: tabular-nums where digits align.
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-data)', letterSpacing: 'var(--type-data-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
@@ -99,7 +90,7 @@ Tabular figures: times, counts, keys, ids.
 
 ### `--type-data-small`
 
-Tabular figures: times, counts, keys, ids.
+Times, counts, keys, ids: sans caption; add font-variant-numeric: tabular-nums where digits align.
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-data-small)', letterSpacing: 'var(--type-data-small-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
@@ -107,7 +98,7 @@ Tabular figures: times, counts, keys, ids.
 
 ### `--type-code`
 
-Tabular figures: times, counts, keys, ids.
+Code only.
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ font: 'var(--type-code)', letterSpacing: 'var(--type-code-tracking)' }}>Decide whether to quarantine the two flaky planner tests</div>
@@ -115,27 +106,20 @@ Tabular figures: times, counts, keys, ids.
 
 ## Reading scale and brand
 
-Tabular figures: times, counts, keys, ids.
+Code only.
 
 | Token | Value |
 | --- | --- |
-| `--type-wordmark` | `600 12px/16px var(--font-sans)` |
-| `--type-wordmark-tracking` | `0.22em` |
+| `--type-wordmark` | `500 12px/16px var(--font-sans)` |
 | `--type-reader-title` | `var(--type-large-title)` |
-| `--type-reader-title-compact` | `300 26px/32px var(--font-sans)` |
-| `--type-reader-title-tracking` | `-0.02em` |
-| `--type-prose-h1` | `400 22px/28px var(--font-sans)` |
-| `--type-prose-h1-tracking` | `-0.015em` |
-| `--type-prose-h2` | `500 20px/26px var(--font-sans)` |
+| `--type-reader-title-tracking` | `var(--type-large-title-tracking)` |
 | `--code-inline-scale` | `0.86em` |
-| `--type-note` | `400 15px/23px var(--font-sans)` |
-| `--prose-size` | `16.5px` |
-| `--prose-line` | `27px` |
+| `--prose-size` | `17px` |
+| `--prose-line` | `28px` |
 
 ## Families
 
 | Token | Stack |
 | --- | --- |
 | `--font-sans` | `-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif` |
-| `--font-serif` | `ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif` |
 | `--font-mono` | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` |

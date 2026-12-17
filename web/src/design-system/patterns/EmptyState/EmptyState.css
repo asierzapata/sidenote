@@ -10,8 +10,8 @@
 
   .empty-state-title {
     margin: 0;
-    font: var(--type-callout);
-    font-family: var(--font-serif);
+    font: var(--type-body);
+    font-family: var(--font-sans);
     font-style: italic;
     color: var(--color-text-secondary);
   }

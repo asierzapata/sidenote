@@ -26,7 +26,7 @@
 // Controls: on a control's rule (its selector names a -btn, -item, -input, -pill… or an
 // input element), a height or width from 24 to 46px snaps to a --control-* step, ties up.
 // Layers: z-index above 3 is a --layer-*. Focus: the accent outline is var(--focus-ring),
-// the field halo var(--focus-halo), and any other drawn outline is reported.
+// and any other drawn outline is reported.
 // Breakpoints: every width media query, in CSS or TypeScript, is a --bp-* step (min-width:
 // the step or step + 1px), and TypeScript reads them from src/lib/breakpoints.ts. --check only.
 //
@@ -104,34 +104,30 @@ function spacing(file, lines, report) {
 
 // The presets in tokens.css, with what --write needs to choose between them.
 const PRESETS = {
-  "large-title": { size: 34, line: 40, weight: 300, family: "sans", title: true, heading: true },
-  title: { size: 24, line: 30, weight: 300, family: "sans", title: true, heading: true },
-  headline: { size: 17, line: 22, weight: 500, family: "sans", heading: true },
+  "large-title": { size: 32, line: 38, weight: 500, family: "sans", title: true, heading: true },
+  title: { size: 22, line: 28, weight: 500, family: "sans", title: true, heading: true },
+  headline: { size: 16, line: 22, weight: 500, family: "sans", heading: true },
   body: { size: 15, line: 22, weight: 400, family: "sans" },
-  input: { size: 16, line: 22, weight: 400, family: "sans" },
-  callout: { size: 14.5, line: 21, weight: 400, family: "sans" },
+  input: { size: 15, line: 22, weight: 400, family: "sans" },
   footnote: { size: 13, line: 18, weight: 400, family: "sans" },
   caption: { size: 12, line: 16, weight: 400, family: "sans" },
-  label: { size: 10.5, line: 14, weight: 500, family: "sans" },
-  data: { size: 12, line: 16, weight: 500, family: "mono" },
-  "data-small": { size: 11, line: 14, weight: 500, family: "mono" },
-  code: { size: 13.5, line: 21, weight: 400, family: "mono" },
+  label: { size: 12, line: 16, weight: 400, family: "sans" },
+  data: { size: 12, line: 16, weight: 400, family: "sans" },
+  "data-small": { size: 12, line: 16, weight: 400, family: "sans" },
+  code: { size: 13, line: 20, weight: 400, family: "mono" },
 };
 const WEIGHTS = new Set(["300", "400", "500", "600"]);
 const snapWeight = (w) => (w === "450" ? "500" : w === "550" || w === "700" ? "600" : w);
 
 function pickPreset(size, family, upper) {
-  if (family === "mono") return size >= 13 ? "code" : size >= 11.5 ? "data" : "data-small";
-  if (upper && size <= 11.5) return "label";
+  if (family === "mono") return "code";
+  if (upper && size <= 12) return "label";
   if (size >= 28) return "large-title";
   if (size >= 20) return "title";
-  if (size >= 17) return "headline";
-  if (size === 16) return "input";
-  if (size >= 15) return "body";
-  if (size >= 14) return "callout";
+  if (size >= 16) return "headline";
+  if (size >= 14) return "body";
   if (size >= 12.5) return "footnote";
-  if (size >= 11.5) return "caption";
-  return "label";
+  return "caption";
 }
 
 const familyOf = (v) =>
@@ -344,10 +340,6 @@ function focus(file, lines, report) {
       .replace(/^(\s*outline-offset\s*:\s*)2px\b/, (m, head) => {
         report(i, "outline-offset: 2px → var(--focus-ring-offset)", false);
         return `${head}var(--focus-ring-offset)`;
-      })
-      .replace(/(?<!inset )0 0 0 (\d)px var\(--color-accent-muted\)/, (m, w) => {
-        report(i, `${m} → var(--focus-halo)`, w !== "2");
-        return "var(--focus-halo)";
       });
     if (next !== line) lines[i] = next;
     // Any other drawn outline is a focus style that skips the token.
@@ -707,17 +699,17 @@ for (const f of walkDir(dsDir, /\.meta\.ts$/)) METAS.set(f.replace(/\.meta\.ts$/
 }
 
 // index.html paints the browser chrome before any CSS loads, so its theme-color metas carry
-// their own copy of the desk colours (--l-desk, --d-desk). Keep the copy equal.
+// their own copy of the canvas colours (--l-theme-color, --d-theme-color). Keep the copy equal.
 {
   const tokens = fs.readFileSync(path.join(stylesDir, "tokens.css"), "utf8");
   const htmlFile = path.join(root, "web/index.html");
   let html = fs.readFileSync(htmlFile, "utf8");
   const before = html;
   for (const scheme of ["light", "dark"]) {
-    const want = tokens.match(new RegExp(`--${scheme[0]}-desk:\\s*([^;]+);`))[1].trim();
+    const want = tokens.match(new RegExp(`--${scheme[0]}-theme-color:\\s*([^;]+);`))[1].trim();
     html = html.replace(new RegExp(`(<meta name="theme-color"[^>]*prefers-color-scheme: ${scheme}[^>]*content=")([^"]*)(")`), (m, a, got, b) => {
       if (got.toLowerCase() === want.toLowerCase()) return m;
-      findings.push({ where: "index.html", msg: `theme-color (${scheme}): ${got} → ${want} (--${scheme[0]}-desk)`, moved: true });
+      findings.push({ where: "index.html", msg: `theme-color (${scheme}): ${got} → ${want} (--${scheme[0]}-theme-color)`, moved: true });
       return a + want + b;
     });
   }

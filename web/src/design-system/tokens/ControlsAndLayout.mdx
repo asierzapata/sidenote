@@ -35,12 +35,12 @@ Control heights by role, on interactive controls only (buttons, inputs, triggers
 
 ## Focus
 
-Focus. Every focusable thing shows the ring on :focus-visible (base.css); a text field shows focus as an accent border plus the halo instead.
+Focus. One 2px ink ring on :focus-visible for everything (base.css); a text field shows it too.
 
 <div style={{ background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-hairline)', padding: 24 }}>
   <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>
     <button style={{ height: 'var(--control-md)', padding: '0 var(--space-12)', outline: 'var(--focus-ring)', outlineOffset: 'var(--focus-ring-offset)', borderRadius: 'var(--radius-sm)' }}>Focused button</button>
-    <input readOnly value="Focused field" style={{ height: 'var(--control-lg)', padding: '0 var(--space-12)', border: '1px solid var(--color-accent)', boxShadow: 'var(--focus-halo)', borderRadius: 'var(--radius-sm)', outline: 0 }} />
+    <input readOnly value="Focused field" style={{ height: 'var(--control-lg)', padding: '0 var(--space-12)', border: '1px solid var(--color-hairline-strong)', outline: 'var(--focus-ring)', borderRadius: 'var(--radius-sm)' }} />
   </div>
 </div>
 
@@ -50,7 +50,6 @@ Focus. Every focusable thing shows the ring on :focus-visible (base.css); a text
 | `--focus-ring-offset` | `2px` |
 | `--focus-ring-color` | `var(--color-accent)` |
 | `--focus-ring` | `var(--focus-ring-width) solid var(--focus-ring-color)` |
-| `--focus-halo` | `0 0 0 2px var(--color-accent-muted)` |
 
 ## Layers
 

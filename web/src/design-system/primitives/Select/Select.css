@@ -43,13 +43,13 @@
   }
 
   .select-trigger[data-size='sm']:hover:not([data-active]) {
-    background: var(--color-surface-slip);
+    background: var(--color-surface);
     border-color: var(--color-hairline-strong);
   }
 
   .select-trigger[data-active] {
     border-color: var(--color-accent);
-    background: var(--color-accent-muted);
+    background: var(--color-surface-active);
     color: var(--color-accent);
     font-weight: 600;
   }

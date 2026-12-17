@@ -29,7 +29,7 @@ body::before {
   gap: var(--space-16);
   padding: env(safe-area-inset-top) calc(var(--space-16) + env(safe-area-inset-right)) 0
     calc(var(--space-20) + env(safe-area-inset-left));
-  background: var(--color-background);
+  background: var(--color-surface);
 }
 
 .lg-mast-start,
@@ -82,10 +82,8 @@ body::before {
 /* Once the page scrolls, the tab drops from the edge as a material over the sheet. */
 .lg-masthead[data-scrolled] .lg-tab {
   border-color: var(--color-hairline);
-  background: var(--color-chrome);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: var(--shadow-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
 }
 
 .lg-tab-items {
@@ -257,8 +255,8 @@ body::before {
 }
 
 .urgent-dot[data-tone='needs'] {
-  background: var(--color-needs);
-  box-shadow: 0 0 0 2px var(--color-needs-muted);
+  background: var(--color-text);
+  box-shadow: 0 0 0 2px var(--color-surface-raised);
 }
 
 .lg-tab-sep {
@@ -336,7 +334,7 @@ body::before {
   height: var(--segmented-control-indicator-height);
   transform: translate3d(var(--segmented-control-indicator-left), var(--segmented-control-indicator-top), 0);
   border-radius: var(--radius-sm);
-  background: var(--color-accent-muted);
+  background: var(--color-surface-active);
   transition: transform var(--motion-spring) var(--ease-spring);
 }
 
@@ -452,14 +450,6 @@ body::before {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .lg-masthead[data-scrolled] .lg-tab {
-    background: var(--color-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 /* ---- Framed Canvas Stage ----------------------------------------------------- */
 
 .lg-stage {
@@ -491,7 +481,7 @@ body:has(.lg-home:not(.dy)) {
   min-height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background: var(--color-surface);
   border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-plate);
+  border-radius: 0;
   box-shadow: none;
   display: flex;
   flex-direction: column;
@@ -504,7 +494,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-canvas:not([data-sheet]) {
-  background: var(--color-background);
+  background: var(--color-surface);
   border-color: var(--color-hairline);
   box-shadow: none;
 }
@@ -589,7 +579,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-status-pill[data-urgent] {
-  border-color: var(--color-urgent-line);
+  border-color: transparent;
   background: var(--color-danger-muted);
   color: var(--color-danger);
 }
@@ -614,7 +604,7 @@ body:has(.lg-home:not(.dy)) {
   gap: var(--space-8);
   padding: var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
   transition: background var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
 }
 
@@ -628,7 +618,7 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-capture[data-dragging] {
-  background: var(--color-accent-muted);
+  background: var(--color-surface-active);
   box-shadow: inset 0 -1.5px 0 var(--color-accent);
 }
 
@@ -640,7 +630,7 @@ body:has(.lg-home:not(.dy)) {
   gap: var(--space-8);
   flex-shrink: 0;
   height: 1lh;
-  font: var(--type-callout);
+  font: var(--type-body);
 }
 
 .lg-capture-attach {
@@ -669,7 +659,7 @@ body:has(.lg-home:not(.dy)) {
   resize: none;
   background: transparent;
   box-shadow: none;
-  font: var(--type-callout);
+  font: var(--type-body);
   color: var(--color-text);
   overflow: hidden;
 }
@@ -729,12 +719,12 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-row[data-asking='normal'] {
-  background: var(--color-needs-wash);
-  border-left-color: var(--color-needs-mark);
+  background: transparent;
+  border-left-color: var(--color-text);
 }
 
 .lg-row[data-asking='urgent'] {
-  background: var(--color-danger-wash);
+  background: var(--color-surface-raised);
   border-left-color: var(--color-danger);
 }
 
@@ -956,7 +946,7 @@ body:has(.lg-home:not(.dy)) {
 /* Right Side Pane (Tasks + Coming Up) */
 .lg-side-pane {
   border-left: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
   padding: var(--space-16) var(--space-16) var(--space-64);
   display: flex;
   flex-direction: column;
@@ -985,9 +975,8 @@ body:has(.lg-home:not(.dy)) {
 }
 
 .lg-side-add input:focus {
-  outline: 0;
-  border-color: var(--color-accent);
-  box-shadow: var(--focus-halo);
+  outline: var(--focus-ring);
+  outline-offset: 0;
 }
 
 .lg-task-list,
@@ -1249,9 +1238,9 @@ body:has(.lg-home:not(.dy)) {
   border: 0;
   border-top: 1px solid var(--color-hairline-strong);
   border-radius: 20px 20px 0 0;
-  background: var(--color-background);
+  background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-float);
   /* No transform/transition: ui-sdk slides the sheet with `translate`. */
 }
 
@@ -1377,9 +1366,7 @@ body:has(.lg-home:not(.dy)) {
    * above the feed. Same height, padding and material as the shell's .mobile-bar. */
   .lg-home:not(.dy) > .page-header {
     padding: calc(var(--space-12) + env(safe-area-inset-top)) var(--space-16) var(--space-12);
-    background: var(--color-chrome);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-hairline);
     margin-bottom: var(--space-8);
   }
@@ -1496,7 +1483,7 @@ body:has(.lg-home:not(.dy)) {
 
   .lg-mobile-label-item[data-checked] {
     border-color: transparent;
-    color: var(--color-background);
+    color: var(--color-surface);
   }
 
   /* Option A: Feed | Tasks editorial mode rail (Darkframe Develop | Refine style) */
@@ -1755,7 +1742,7 @@ body:has(.lg-home:not(.dy)) {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--type-label-tracking);
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 /* Narrow phones: the Urgent pill keeps its dot and arrow so the date and both tools fit. */

@@ -4,177 +4,131 @@
 @layer ui-sdk, reset, design-system;
 
 /*
- * Sidenote Design Tokens — Pure Editorial (ported from Darkframe)
+ * Sidenote Design Tokens: soft monochrome (after docs/plans/design-direction.md)
  *
- * Achromatic monochrome hierarchy:
- *   - canvas  (--color-background)     : #000000 (dark) / #f4f4f4 (light) — outer stage & masthead
- *   - deck    (--color-surface)        : #080808 (dark) / #ffffff (light) — framed ledger sheet
- *   - slip    (--color-surface-slip)   : #0c0c0c (dark) / #fafafa (light) — side pane & capture strip
- *   - surface (--color-surface-raised) : #111111 (dark) / #efefef (light) — tactile control fill
- *   - active  (--color-surface-active) : #1a1a1a (dark) / #e5e5e5 (light) — pressed / selected fill
+ * One canvas, gray fills, ink. Hierarchy comes from gray level and size, not weight.
+ *   - canvas      (--color-surface)        : white (light) / near-black (dark). The page, panes, sheets.
+ *   - fill        (--color-surface-raised) : the gray fill of a group, chip, input or secondary Button.
+ *   - fill-strong (--color-surface-active) : a hovered, pressed or selected fill.
+ *   - popup       (--color-surface-popup)  : menus and popovers: canvas in light, one step lifted in dark.
+ *   - ink         (--color-text and its secondary and tertiary grays): solid grays, 4.5:1 or more on all three fills.
+ *   - accent = ink, on-accent = canvas. The only hue is danger (red), as text with a faint fill.
  *
- * Zero decorative brand hue: primary actions use crisp monochrome inversion (#fff / #000).
+ * Colors are OKLCH, mirrored light/dark. Radii are 10 / 20 / 32 / pill. One floating shadow
+ * (--shadow-float) for menus, popovers and floating buttons; sheets and dialogs dim the page
+ * with the scrim instead. Type is sans (mono for code) at weights 400 and 500, whole pixels.
+ * Focus is one 2px ink ring.
  */
 
 :root {
   color-scheme: light dark;
 
-  /* Pure Editorial Light */
-  --l-desk: #f4f4f4;
-  --l-sheet: #ffffff;
-  --l-inset: #efefef;
-  --l-active: #e5e5e5;
-  --l-slip: #fafafa;
-  --l-chrome: rgba(255, 255, 255, 0.84);
-  --l-hairline: rgba(0, 0, 0, 0.12);
-  --l-hairline-strong: rgba(0, 0, 0, 0.26);
-  --l-ink: #000000;
-  --l-ink-secondary: rgba(0, 0, 0, 0.62);
-  --l-ink-tertiary: rgba(0, 0, 0, 0.55); /* 4.5:1 on --l-active, the darkest surface text sits on */
-  --l-accent: #000000;
-  --l-accent-muted: rgba(0, 0, 0, 0.08);
-  --l-on-accent: #ffffff;
-  --l-danger: #c92a2a;
-  --l-danger-muted: rgba(201, 42, 42, 0.08);
-  --l-positive: #000000;
-  --l-needs: #000000;
-  --l-needs-mark: #000000;
-  --l-needs-muted: rgba(0, 0, 0, 0.05);
-  --l-needs-line: rgba(0, 0, 0, 0.28);
-  --l-urgent-line: rgba(201, 42, 42, 0.42);
-  --l-scrim: rgba(0, 0, 0, 0.36);
-  --l-due-bg: rgba(0, 0, 0, 0.07);
-  --l-due-fg: rgba(0, 0, 0, 0.78);
+  /* Light palette */
+  --l-canvas: oklch(1 0 0);
+  --l-theme-color: #ffffff; /* The canvas as hex, for the browser's theme-color meta (index.html), which doesn't take OKLCH everywhere. */
+  --l-fill: oklch(0.965 0 0);
+  --l-fill-strong: oklch(0.935 0 0);
+  --l-popup: oklch(1 0 0);
+  --l-hairline: oklch(0 0 0 / 0.08);
+  --l-hairline-strong: oklch(0 0 0 / 0.12);
+  --l-ink: oklch(0.18 0 0);
+  --l-ink-secondary: oklch(0.4 0 0);
+  --l-ink-tertiary: oklch(0.46 0 0);
+  --l-danger: oklch(0.52 0.2 27);
+  --l-danger-muted: oklch(0.52 0.2 27 / 0.08);
+  --l-scrim: oklch(0 0 0 / 0.32);
+  --l-hover: oklch(0 0 0 / 0.035);
+  --l-press: oklch(0 0 0 / 0.06);
+  --l-highlight: oklch(0 0 0 / 0.12);
+  --l-float-wide: oklch(0 0 0 / 0.08);
+  --l-float-tight: oklch(0 0 0 / 0.04);
 
-  /* Pure Editorial Dark (Darkframe baseline) */
-  --d-desk: #000000;
-  --d-sheet: #080808;
-  --d-inset: #111111;
-  --d-active: #1a1a1a;
-  --d-slip: #0c0c0c;
-  --d-chrome: rgba(20, 20, 20, 0.84);
-  --d-hairline: rgba(255, 255, 255, 0.14);
-  --d-hairline-strong: rgba(255, 255, 255, 0.28);
-  --d-ink: #ffffff;
-  --d-ink-secondary: rgba(255, 255, 255, 0.62);
-  --d-ink-tertiary: rgba(255, 255, 255, 0.46);
-  --d-accent: #ffffff;
-  --d-accent-muted: rgba(255, 255, 255, 0.1);
-  --d-on-accent: #000000;
-  --d-danger: #ff5a52;
-  --d-danger-muted: rgba(255, 90, 82, 0.12);
-  --d-positive: #ffffff;
-  --d-needs: #ffffff;
-  --d-needs-mark: #ffffff;
-  --d-needs-muted: rgba(255, 255, 255, 0.06);
-  --d-needs-line: rgba(255, 255, 255, 0.32);
-  --d-urgent-line: rgba(255, 90, 82, 0.46);
-  --d-scrim: rgba(0, 0, 0, 0.72);
-  --d-due-bg: rgba(255, 255, 255, 0.1);
-  --d-due-fg: rgba(255, 255, 255, 0.82);
+  /* Dark palette */
+  --d-canvas: oklch(0.17 0 0);
+  --d-theme-color: #0f0f0f; /* The canvas as hex, for the theme-color meta. */
+  --d-fill: oklch(0.22 0 0);
+  --d-fill-strong: oklch(0.27 0 0);
+  --d-popup: oklch(0.24 0 0);
+  --d-hairline: oklch(1 0 0 / 0.1);
+  --d-hairline-strong: oklch(1 0 0 / 0.16);
+  --d-ink: oklch(0.96 0 0);
+  --d-ink-secondary: oklch(0.8 0 0);
+  --d-ink-tertiary: oklch(0.72 0 0);
+  --d-danger: oklch(0.74 0.16 25);
+  --d-danger-muted: oklch(0.74 0.16 25 / 0.14);
+  --d-scrim: oklch(0 0 0 / 0.6);
+  --d-hover: oklch(1 0 0 / 0.05);
+  --d-press: oklch(1 0 0 / 0.08);
+  --d-highlight: oklch(1 0 0 / 0.2);
+  --d-float-wide: oklch(0 0 0 / 0.5);
+  --d-float-tight: oklch(0 0 0 / 0.3);
 
   /* Fallback defaults (light) for browsers without light-dark() */
-  --color-background: var(--l-desk); /* The desk behind the sheet: page stage, masthead, phone bars. Use: the outermost backdrop, never a panel. */
-  --color-surface: var(--l-sheet); /* The sheet everything reads on. Use: page canvas, panes, popovers, dialogs. */
-  --color-surface-raised: var(--l-inset); /* A filled control or chip on the sheet. Use: secondary Button, Badge, code chips, hovered quiet controls. */
-  --color-surface-active: var(--l-active); /* A pressed or selected fill. Use: Button hover/press, the selected day, the sliding tab plate. */
-  --color-surface-slip: var(--l-slip); /* A recessed side surface. Use: inspector panes, the capture tray, palette preview and footers. */
-  --color-chrome: var(--l-chrome); /* Translucent material for floating bars. Use: the scrolled masthead tab and the phone top bar, with a blur. */
-  --color-hairline: var(--l-hairline); /* The default divider. Use: rows, sections and pane edges. Avoid on controls that need to read as edges: use hairline-strong. */
-  --color-hairline-strong: var(--l-hairline-strong); /* A border that must read as an edge. Use: inputs, popovers, dialogs, tags. */
+  --color-surface: var(--l-canvas); /* The one canvas. Use: page, panes, sheets, dialogs, bars. */
+  --color-surface-raised: var(--l-fill); /* A gray fill on the canvas. Use: groups, secondary Button, Badge, chips, inputs, code, the selected row. */
+  --color-surface-active: var(--l-fill-strong); /* A stronger fill. Use: Button hover/press, the selected day, the sliding tab plate, a fill inside a fill. */
+  --color-surface-popup: var(--l-popup); /* A floating surface. Use: menus, popovers, select lists. */
+  --color-hairline: var(--l-hairline); /* The default divider. Use: indented lines between rows inside a group, pane edges. */
+  --color-hairline-strong: var(--l-hairline-strong); /* A border that must read as an edge. Use: unselected choices, and a control that needs an outline. */
   --color-text: var(--l-ink); /* Primary ink. Use: titles, body text, icons that act. */
   --color-text-secondary: var(--l-ink-secondary); /* Supporting ink that is still read. Use: descriptions, meta values, row subtitles. */
-  --color-text-tertiary: var(--l-ink-tertiary); /* Metadata ink, 4.5:1 on every surface. Use: timestamps, placeholders, field labels. Avoid for sentences you expect read: use text-secondary. */
-  --color-accent: var(--l-accent); /* The action and focus color (ink, in this achromatic theme). Use: links, focus borders, the primary action. */
-  --color-accent-muted: var(--l-accent-muted); /* A faint accent fill. Use: the focus halo, the accent Badge, the selected history item. */
-  --color-on-accent: var(--l-on-accent); /* Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. */
-  --color-danger: var(--l-danger); /* Destruction and lateness. Use: destructive actions, overdue dates, removed text in diffs. */
-  --color-danger-muted: var(--l-danger-muted); /* A faint danger fill. Use: the danger Badge, removed rows in diffs. */
-  --color-positive: var(--l-positive); /* Done and added. Use: done marks, copied confirmations, inserted text in diffs. */
-  --color-needs: var(--l-needs); /* Something waiting on the owner. Use: the needs Badge, attention chips, quiet gutter times. */
-  --color-needs-mark: var(--l-needs-mark); /* The edge mark of a row that is asking. Use: the asking-row stripe, days ahead. */
-  --color-needs-muted: var(--l-needs-muted); /* A faint fill for something waiting. Use: the needs Badge and attention chip backgrounds. */
-  --color-needs-line: var(--l-needs-line); /* The border of something waiting. Use: the needs Badge and attention chip outlines. */
-  --color-urgent-line: var(--l-urgent-line); /* The border of something urgent. Use: the danger Badge, the urgent status pill, caution alerts. */
+  --color-text-tertiary: var(--l-ink-tertiary); /* Metadata ink, 4.5:1 on every fill. Use: timestamps, placeholders, field labels. Avoid for sentences you expect read: use text-secondary. */
+  --color-danger: var(--l-danger); /* Destruction and lateness. Use: destructive actions, overdue dates, urgent text, removed text in diffs. */
+  --color-danger-muted: var(--l-danger-muted); /* A faint danger fill. Use: removed rows in diffs and a danger callout. */
   --color-scrim: var(--l-scrim); /* The dim behind a modal. Use: Dialog and Drawer backdrops only. */
-  --color-due-bg: var(--l-due-bg); /* The fill of a reminder chip. Use: due/remind chips. */
-  --color-due-fg: var(--l-due-fg); /* The ink of a due date. Use: due chips and the due line in an entry. */
 
   /* Derived roles: tints of the roles above, so they follow the theme. Page and component
    * CSS uses these instead of its own color-mix(); a new tint is a new role here. */
-  --color-fill-hover: color-mix(in srgb, var(--color-text) 2.5%, transparent); /* A whole row under the pointer or keyboard focus. Use: list, feed and search rows. */
-  --color-fill-press: color-mix(in srgb, var(--color-text) 4%, transparent); /* A whole row while pressed. Use: the :active state of a row link. */
-  --color-fill-selected: color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip)); /* The chosen row in a master list. Use: ListRow[data-selected]. */
-  --color-fill-control-hover: color-mix(in srgb, var(--color-text) 6%, transparent); /* A small borderless control under the pointer. Use: back, Today and outline links. Avoid for Buttons: they bring their own. */
-  --color-fill-inset-hover: color-mix(in srgb, var(--color-text) 12%, transparent); /* Hover on a small control inside a filled field. Use: the clear (×) buttons of search fields. */
-  --color-needs-wash: color-mix(in srgb, var(--color-needs-muted) 52%, var(--color-surface)); /* The background of a whole row that is asking. Use: asking rows in the feed and search. */
-  --color-danger-wash: color-mix(in srgb, var(--color-danger-muted) 58%, var(--color-surface)); /* The background of a whole urgent block. Use: urgent rows, caution alerts. */
-  --color-accent-wash: color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface)); /* A field ready to take a drop. Use: capture and composer while dragging a file. */
+  --color-accent: var(--color-text); /* The action and focus color: ink. Use: links, the focus ring, the primary action. */
+  --color-on-accent: var(--color-surface); /* Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. */
+  --color-fill-hover: var(--l-hover); /* A whole row under the pointer or keyboard focus. Use: list, feed and search rows. */
+  --color-fill-press: var(--l-press); /* A whole row while pressed. Use: the :active state of a row link. */
+  --color-highlight: var(--l-highlight); /* Selected or flashed text. Use: ::selection, the flash on a jumped-to passage. */
   --color-accent-line: color-mix(in srgb, var(--color-accent) 40%, transparent); /* An accent underline. Use: entry references and cited-passage marks. */
-  --color-highlight: color-mix(in srgb, var(--color-accent) 24%, transparent); /* Selected or flashed text. Use: ::selection, the flash on a jumped-to passage. */
-  --color-positive-muted: color-mix(in srgb, var(--color-positive) 14%, transparent); /* A faint positive fill. Use: the positive Badge, inserted text and rows in diffs. */
-  --color-positive-line: color-mix(in srgb, var(--color-positive) 40%, transparent); /* A positive border or underline. Use: copied buttons, inserted-text underline. */
   --color-border-control: color-mix(in srgb, var(--color-text) 34%, transparent); /* The outline of an empty toggle control. Use: an unchecked Checkbox. */
-  --color-hairline-faint: color-mix(in srgb, var(--color-hairline) 60%, transparent); /* A divider quieter than hairline. Use: shortcut list rows, the phone tab bar edge. */
   --color-on-ink-hover: color-mix(in srgb, var(--color-surface) 14%, transparent); /* A control on an ink plate (toast, cite bubble) at rest or hovered. */
   --color-on-ink-press: color-mix(in srgb, var(--color-surface) 24%, transparent); /* A control on an ink plate while pressed. */
   --color-on-ink-line: color-mix(in srgb, var(--color-surface) 40%, transparent); /* A divider between two actions on an ink plate. */
   --color-on-ink-tick: color-mix(in srgb, var(--color-surface) 25%, transparent); /* The short tick between a label and its key hint on an ink plate. */
   --color-on-ink-muted: color-mix(in srgb, var(--color-surface) 60%, transparent); /* Secondary text on an ink plate, like a key hint. */
-  --glass-fill-top: color-mix(in srgb, var(--color-background) 56%, transparent); /* The phone tab bar's glass, at its top edge. */
-  --glass-fill-bottom: color-mix(in srgb, var(--color-background) 84%, transparent); /* The phone tab bar's glass, at its bottom edge. */
 
-  /* Flat hairline surfaces; subtle elevation reserved for floating chrome */
-  --grain-opacity: 0;
-  --grain-blend: normal;
-  --shadow-sheet: none;
-  --shadow-sheet-hover: none;
-  --shadow-slip: none;
-  --shadow-raised:
-    0 12px 32px rgba(0, 0, 0, 0.14),
-    0 2px 8px rgba(0, 0, 0, 0.08);
-  --shadow-pill:
-    0 8px 24px rgba(0, 0, 0, 0.12),
-    0 1px 4px rgba(0, 0, 0, 0.08);
+  /* Shadow: one soft, wide float for everything that floats. Sheets and dialogs take the
+   * scrim instead. The thumb is the Switch knob. */
+  --shadow-float-wide: var(--l-float-wide);
+  --shadow-float-tight: var(--l-float-tight);
+  --shadow-float: 0 8px 32px var(--shadow-float-wide), 0 1px 2px var(--shadow-float-tight);
   --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.25); /* The knob of a Switch. */
-  --shadow-plate: 0 6px 18px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.1); /* A small ink plate floating over text, like the cite bubble; light in both themes so it never shades the passage. */
-  /* Liquid-glass edge: the lit rim along the top of floating glass (tab bar). */
-  --glass-edge: rgba(255, 255, 255, 0.72);
 
-  /* Fonts: Native platform sans + tabular monospace; serif retained for reader typeface toggle */
+  /* Fonts: native platform sans + tabular monospace for code */
   --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
-  --font-serif: ui-serif, "New York", "Iowan Old Style", Charter, Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Type presets. Each is size, line height, weight and family together (--type-x, for
    * `font:`), with its parts (--type-x-size, -line, -tracking) for rules that only change
    * one of them. UI text uses these; reading text uses the prose scale below.
-   * scripts/design-tokens.mjs --check enforces it. Titles are light sans. */
-  --type-large-title-size: 34px;
-  --type-large-title-line: 40px;
+   * scripts/design-tokens.mjs --check enforces it. Weights are 400 and 500, sans throughout;
+   * only code is mono. Hierarchy comes from gray level and size. */
+  --type-large-title-size: 32px;
+  --type-large-title-line: 38px;
   --type-large-title-tracking: -0.02em;
-  --type-large-title: 300 var(--type-large-title-size)/var(--type-large-title-line) var(--font-sans);
-  --type-title-size: 24px;
-  --type-title-line: 30px;
-  --type-title-tracking: -0.02em;
-  --type-title: 300 var(--type-title-size)/var(--type-title-line) var(--font-sans);
-  --type-headline-size: 17px;
+  --type-large-title: 500 var(--type-large-title-size)/var(--type-large-title-line) var(--font-sans);
+  --type-title-size: 22px;
+  --type-title-line: 28px;
+  --type-title-tracking: -0.01em;
+  --type-title: 500 var(--type-title-size)/var(--type-title-line) var(--font-sans);
+  --type-headline-size: 16px;
   --type-headline-line: 22px;
-  --type-headline-tracking: -0.015em;
+  --type-headline-tracking: 0;
   --type-headline: 500 var(--type-headline-size)/var(--type-headline-line) var(--font-sans);
   --type-body-size: 15px;
   --type-body-line: 22px;
-  --type-body-tracking: -0.005em;
+  --type-body-tracking: 0;
   --type-body: 400 var(--type-body-size)/var(--type-body-line) var(--font-sans);
-  /* Text fields: 16px is the smallest size iOS won't zoom into on focus. */
-  --type-input-size: 16px;
+  /* Text fields: body size, 16px on touch screens (the smallest size iOS won't zoom into on focus). */
+  --type-input-size: 15px;
   --type-input-line: 22px;
   --type-input-tracking: 0;
   --type-input: 400 var(--type-input-size)/var(--type-input-line) var(--font-sans);
-  --type-callout-size: 14.5px;
-  --type-callout-line: 21px;
-  --type-callout-tracking: 0;
-  --type-callout: 400 var(--type-callout-size)/var(--type-callout-line) var(--font-sans);
   --type-footnote-size: 13px;
   --type-footnote-line: 18px;
   --type-footnote-tracking: 0;
@@ -183,39 +137,34 @@
   --type-caption-line: 16px;
   --type-caption-tracking: 0;
   --type-caption: 400 var(--type-caption-size)/var(--type-caption-line) var(--font-sans);
-  /* Uppercase eyebrows and tags; pair with text-transform: uppercase. */
-  --type-label-size: 10.5px;
-  --type-label-line: 14px;
-  --type-label-tracking: 0.13em;
-  --type-label: 500 var(--type-label-size)/var(--type-label-line) var(--font-sans);
-  /* Tabular figures: times, counts, keys, ids. */
+  /* Section labels and tags: caption in sentence case. No uppercase, no tracking. */
+  --type-label-size: 12px;
+  --type-label-line: 16px;
+  --type-label-tracking: 0;
+  --type-label: 400 var(--type-label-size)/var(--type-label-line) var(--font-sans);
+  /* Times, counts, keys, ids: sans caption; add font-variant-numeric: tabular-nums where digits align. */
   --type-data-size: 12px;
   --type-data-line: 16px;
   --type-data-tracking: 0;
-  --type-data: 500 var(--type-data-size)/var(--type-data-line) var(--font-mono);
-  --type-data-small-size: 11px;
-  --type-data-small-line: 14px;
+  --type-data: 400 var(--type-data-size)/var(--type-data-line) var(--font-sans);
+  --type-data-small-size: 12px;
+  --type-data-small-line: 16px;
   --type-data-small-tracking: 0;
-  --type-data-small: 500 var(--type-data-small-size)/var(--type-data-small-line) var(--font-mono);
-  --type-code-size: 13.5px;
-  --type-code-line: 21px;
+  --type-data-small: 400 var(--type-data-small-size)/var(--type-data-small-line) var(--font-sans);
+  /* Code only. */
+  --type-code-size: 13px;
+  --type-code-line: 20px;
   --type-code-tracking: 0;
   --type-code: 400 var(--type-code-size)/var(--type-code-line) var(--font-mono);
-  --type-wordmark: 600 12px/16px var(--font-sans);
-  --type-wordmark-tracking: 0.22em;
+  --type-wordmark: 500 12px/16px var(--font-sans);
 
-  /* Reading scale: entry prose, margin notes and the Attention notes. The reader's text
-   * size setting overrides --prose-size/--prose-line. */
+  /* Reading scale: entry prose, margin notes and the Attention notes use the core presets
+   * and this prose size. The reader's text size setting overrides --prose-size/--prose-line. */
   --type-reader-title: var(--type-large-title);
-  --type-reader-title-compact: 300 26px/32px var(--font-sans);
-  --type-reader-title-tracking: -0.02em;
-  --type-prose-h1: 400 22px/28px var(--font-sans);
-  --type-prose-h1-tracking: -0.015em;
-  --type-prose-h2: 500 20px/26px var(--font-sans);
+  --type-reader-title-tracking: var(--type-large-title-tracking);
   --code-inline-scale: 0.86em;
-  --type-note: 400 15px/23px var(--font-sans);
-  --prose-size: 16.5px;
-  --prose-line: 27px;
+  --prose-size: 17px;
+  --prose-line: 28px;
   --measure-prose: 680px;
 
   /* Spacing: a 4px grid. Padding, margin, gap and inset use these steps; 0, 1px and 2px
@@ -234,12 +183,11 @@
   /* Room under scrolling content for the phone's floating tab bar (≤ 820px). */
   --tabbar-clearance: calc(104px + env(safe-area-inset-bottom));
 
-  /* Geometry: sharp plates (0px), continuous controls (10px), capsules (999px) */
-  --radius-plate: 0px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 18px;
+  /* Geometry: controls and tiles (10px), groups, bubbles, cards and popovers (20px),
+   * sheets, dialogs and drawers (32px), capsules, avatars and round buttons (999px) */
+  --radius-sm: 10px;
+  --radius-md: 20px;
+  --radius-lg: 32px;
   --radius-pill: 999px;
 
   /* The tabular time/date gutter on every list screen (DESIGN.md). */
@@ -278,13 +226,12 @@
   --control-lg: 40px; /* form fields, primary actions */
   --control-touch: 44px; /* the smallest tap target on touch screens */
 
-  /* Focus. Every focusable thing shows the ring on :focus-visible (base.css); a text field
-   * shows focus as an accent border plus the halo instead. */
+  /* Focus. One 2px ink ring on :focus-visible for everything (base.css); a text field
+   * shows it too. */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --focus-ring-color: var(--color-accent);
   --focus-ring: var(--focus-ring-width) solid var(--focus-ring-color);
-  --focus-halo: 0 0 0 2px var(--color-accent-muted);
 
   /* Layers for things that sit above the page. Stacking inside one component (-1 to 3)
    * stays a plain number. */
@@ -318,95 +265,51 @@
 
   /* Fallback for browsers without light-dark() */
   @media (prefers-color-scheme: dark) {
-    --color-background: var(--d-desk);
-    --color-surface: var(--d-sheet);
-    --color-surface-raised: var(--d-inset);
-    --color-surface-active: var(--d-active);
-    --color-surface-slip: var(--d-slip);
-    --color-chrome: var(--d-chrome);
+    --color-surface: var(--d-canvas);
+    --color-surface-raised: var(--d-fill);
+    --color-surface-active: var(--d-fill-strong);
+    --color-surface-popup: var(--d-popup);
     --color-hairline: var(--d-hairline);
     --color-hairline-strong: var(--d-hairline-strong);
     --color-text: var(--d-ink);
     --color-text-secondary: var(--d-ink-secondary);
     --color-text-tertiary: var(--d-ink-tertiary);
-    --color-accent: var(--d-accent);
-    --color-accent-muted: var(--d-accent-muted);
-    --color-on-accent: var(--d-on-accent);
     --color-danger: var(--d-danger);
     --color-danger-muted: var(--d-danger-muted);
-    --color-positive: var(--d-positive);
-    --color-needs: var(--d-needs);
-    --color-needs-mark: var(--d-needs-mark);
-    --color-needs-muted: var(--d-needs-muted);
-    --color-needs-line: var(--d-needs-line);
-    --color-urgent-line: var(--d-urgent-line);
     --color-scrim: var(--d-scrim);
-    --color-due-bg: var(--d-due-bg);
-    --color-due-fg: var(--d-due-fg);
-    --shadow-raised:
-      0 0 0 1px rgba(255, 255, 255, 0.14),
-      0 20px 48px rgba(0, 0, 0, 0.78);
-    --shadow-pill:
-      0 0 0 1px rgba(255, 255, 255, 0.14),
-      0 12px 32px rgba(0, 0, 0, 0.72);
-    --glass-edge: rgba(255, 255, 255, 0.18);
+    --color-fill-hover: var(--d-hover);
+    --color-fill-press: var(--d-press);
+    --color-highlight: var(--d-highlight);
+    --shadow-float-wide: var(--d-float-wide);
+    --shadow-float-tight: var(--d-float-tight);
   }
 
   /* Modern light-dark() follows both OS preference and <meta> override automatically */
   @supports (color: light-dark(white, black)) {
-    --color-background: light-dark(var(--l-desk), var(--d-desk));
-    --color-surface: light-dark(var(--l-sheet), var(--d-sheet));
-    --color-surface-raised: light-dark(var(--l-inset), var(--d-inset));
-    --color-surface-active: light-dark(var(--l-active), var(--d-active));
-    --color-surface-slip: light-dark(var(--l-slip), var(--d-slip));
-    --color-chrome: light-dark(var(--l-chrome), var(--d-chrome));
+    --color-surface: light-dark(var(--l-canvas), var(--d-canvas));
+    --color-surface-raised: light-dark(var(--l-fill), var(--d-fill));
+    --color-surface-active: light-dark(var(--l-fill-strong), var(--d-fill-strong));
+    --color-surface-popup: light-dark(var(--l-popup), var(--d-popup));
     --color-hairline: light-dark(var(--l-hairline), var(--d-hairline));
     --color-hairline-strong: light-dark(var(--l-hairline-strong), var(--d-hairline-strong));
     --color-text: light-dark(var(--l-ink), var(--d-ink));
     --color-text-secondary: light-dark(var(--l-ink-secondary), var(--d-ink-secondary));
     --color-text-tertiary: light-dark(var(--l-ink-tertiary), var(--d-ink-tertiary));
-    --color-accent: light-dark(var(--l-accent), var(--d-accent));
-    --color-accent-muted: light-dark(var(--l-accent-muted), var(--d-accent-muted));
-    --color-on-accent: light-dark(var(--l-on-accent), var(--d-on-accent));
     --color-danger: light-dark(var(--l-danger), var(--d-danger));
     --color-danger-muted: light-dark(var(--l-danger-muted), var(--d-danger-muted));
-    --color-positive: light-dark(var(--l-positive), var(--d-positive));
-    --color-needs: light-dark(var(--l-needs), var(--d-needs));
-    --color-needs-mark: light-dark(var(--l-needs-mark), var(--d-needs-mark));
-    --color-needs-muted: light-dark(var(--l-needs-muted), var(--d-needs-muted));
-    --color-needs-line: light-dark(var(--l-needs-line), var(--d-needs-line));
-    --color-urgent-line: light-dark(var(--l-urgent-line), var(--d-urgent-line));
     --color-scrim: light-dark(var(--l-scrim), var(--d-scrim));
-    --color-due-bg: light-dark(var(--l-due-bg), var(--d-due-bg));
-    --color-due-fg: light-dark(var(--l-due-fg), var(--d-due-fg));
+    --color-fill-hover: light-dark(var(--l-hover), var(--d-hover));
+    --color-fill-press: light-dark(var(--l-press), var(--d-press));
+    --color-highlight: light-dark(var(--l-highlight), var(--d-highlight));
+    --shadow-float-wide: light-dark(var(--l-float-wide), var(--d-float-wide));
+    --shadow-float-tight: light-dark(var(--l-float-tight), var(--d-float-tight));
   }
 }
 
-/* Explicit dark/light overrides for non-color shadow & glass tokens */
-:root:has(> head > meta[name="color-scheme"][content="dark"]) {
-  --shadow-raised:
-    0 0 0 1px rgba(255, 255, 255, 0.14),
-    0 20px 48px rgba(0, 0, 0, 0.78);
-  --shadow-pill:
-    0 0 0 1px rgba(255, 255, 255, 0.14),
-    0 12px 32px rgba(0, 0, 0, 0.72);
-  --glass-edge: rgba(255, 255, 255, 0.18);
-}
-
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
-  --shadow-raised:
-    0 12px 32px rgba(0, 0, 0, 0.14),
-    0 2px 8px rgba(0, 0, 0, 0.08);
-  --shadow-pill:
-    0 8px 24px rgba(0, 0, 0, 0.12),
-    0 1px 4px rgba(0, 0, 0, 0.08);
-  --glass-edge: rgba(255, 255, 255, 0.72);
-}
-
-@media (max-width: 600px) {
+/* Text fields stay 16px on touch screens: iOS zooms into anything smaller on focus. */
+@media (pointer: coarse) {
   :root {
-    --prose-size: 16px;
-    --prose-line: 26px;
+    --type-input-size: 16px;
   }
 }
 
@@ -414,8 +317,8 @@
  * server's CSP (img-src 'self' blob:) blocks. The same icons are served as files instead
  * (public/ui-icons, copied from @ui-sdk/core/dist/web.css). */
 :root {
-  /* ui-sdk's own focus styles (where ours don't override them) match the field focus. */
-  --ui-ring: var(--color-accent-muted);
+  /* ui-sdk's own focus styles (where ours don't override them) match the focus ring. */
+  --ui-ring: var(--color-accent);
   --ui-ring-border: var(--color-accent);
   --ui-icon-chevron: url('/ui-icons/chevron.svg');
   --ui-icon-check: url('/ui-icons/check.svg');

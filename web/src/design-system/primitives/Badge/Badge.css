@@ -26,24 +26,24 @@
   }
 
   .badge[data-tone='needs'] {
-    background: var(--color-needs-muted);
-    color: var(--color-needs);
-    border-color: var(--color-needs-line);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    border-color: transparent;
   }
 
   .badge[data-tone='danger'] {
     background: var(--color-danger-muted);
     color: var(--color-danger);
-    border-color: var(--color-urgent-line);
+    border-color: transparent;
   }
 
   .badge[data-tone='positive'] {
-    background: var(--color-positive-muted);
-    color: var(--color-positive);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
   }
 
   .badge[data-tone='accent'] {
-    background: var(--color-accent-muted);
+    background: var(--color-surface-active);
     color: var(--color-accent);
   }
 }

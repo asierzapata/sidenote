@@ -9,101 +9,57 @@ import { Meta, ColorPalette, ColorItem } from '@storybook/addon-docs/blocks'
 Sidenote is achromatic: ink on paper, with red kept for danger and urgency. Components use the role tokens below (`--color-*`); the `--l-*` (light) and `--d-*` (dark) palette only feeds them, and the theme switches between the two with `light-dark()`. Never write a raw color or a `color-mix()` in a component: a tint is a derived role in tokens.css. `scripts/design-tokens.mjs --check` enforces it.
 
 <ColorPalette>
-  <ColorItem title="--color-background" subtitle="--l-desk / --d-desk" colors={{ Light: "#f4f4f4", Dark: "#000000" }} />
-  <ColorItem title="--color-surface" subtitle="--l-sheet / --d-sheet" colors={{ Light: "#ffffff", Dark: "#080808" }} />
-  <ColorItem title="--color-surface-raised" subtitle="--l-inset / --d-inset" colors={{ Light: "#efefef", Dark: "#111111" }} />
-  <ColorItem title="--color-surface-active" subtitle="--l-active / --d-active" colors={{ Light: "#e5e5e5", Dark: "#1a1a1a" }} />
-  <ColorItem title="--color-surface-slip" subtitle="--l-slip / --d-slip" colors={{ Light: "#fafafa", Dark: "#0c0c0c" }} />
-  <ColorItem title="--color-chrome" subtitle="--l-chrome / --d-chrome" colors={{ Light: "rgba(255, 255, 255, 0.84)", Dark: "rgba(20, 20, 20, 0.84)" }} />
-  <ColorItem title="--color-hairline" subtitle="--l-hairline / --d-hairline" colors={{ Light: "rgba(0, 0, 0, 0.12)", Dark: "rgba(255, 255, 255, 0.14)" }} />
-  <ColorItem title="--color-hairline-strong" subtitle="--l-hairline-strong / --d-hairline-strong" colors={{ Light: "rgba(0, 0, 0, 0.26)", Dark: "rgba(255, 255, 255, 0.28)" }} />
-  <ColorItem title="--color-text" subtitle="--l-ink / --d-ink" colors={{ Light: "#000000", Dark: "#ffffff" }} />
-  <ColorItem title="--color-text-secondary" subtitle="--l-ink-secondary / --d-ink-secondary" colors={{ Light: "rgba(0, 0, 0, 0.62)", Dark: "rgba(255, 255, 255, 0.62)" }} />
-  <ColorItem title="--color-text-tertiary" subtitle="--l-ink-tertiary / --d-ink-tertiary" colors={{ Light: "rgba(0, 0, 0, 0.55)", Dark: "rgba(255, 255, 255, 0.46)" }} />
-  <ColorItem title="--color-accent" subtitle="--l-accent / --d-accent" colors={{ Light: "#000000", Dark: "#ffffff" }} />
-  <ColorItem title="--color-accent-muted" subtitle="--l-accent-muted / --d-accent-muted" colors={{ Light: "rgba(0, 0, 0, 0.08)", Dark: "rgba(255, 255, 255, 0.1)" }} />
-  <ColorItem title="--color-on-accent" subtitle="--l-on-accent / --d-on-accent" colors={{ Light: "#ffffff", Dark: "#000000" }} />
-  <ColorItem title="--color-danger" subtitle="--l-danger / --d-danger" colors={{ Light: "#c92a2a", Dark: "#ff5a52" }} />
-  <ColorItem title="--color-danger-muted" subtitle="--l-danger-muted / --d-danger-muted" colors={{ Light: "rgba(201, 42, 42, 0.08)", Dark: "rgba(255, 90, 82, 0.12)" }} />
-  <ColorItem title="--color-positive" subtitle="--l-positive / --d-positive" colors={{ Light: "#000000", Dark: "#ffffff" }} />
-  <ColorItem title="--color-needs" subtitle="--l-needs / --d-needs" colors={{ Light: "#000000", Dark: "#ffffff" }} />
-  <ColorItem title="--color-needs-mark" subtitle="--l-needs-mark / --d-needs-mark" colors={{ Light: "#000000", Dark: "#ffffff" }} />
-  <ColorItem title="--color-needs-muted" subtitle="--l-needs-muted / --d-needs-muted" colors={{ Light: "rgba(0, 0, 0, 0.05)", Dark: "rgba(255, 255, 255, 0.06)" }} />
-  <ColorItem title="--color-needs-line" subtitle="--l-needs-line / --d-needs-line" colors={{ Light: "rgba(0, 0, 0, 0.28)", Dark: "rgba(255, 255, 255, 0.32)" }} />
-  <ColorItem title="--color-urgent-line" subtitle="--l-urgent-line / --d-urgent-line" colors={{ Light: "rgba(201, 42, 42, 0.42)", Dark: "rgba(255, 90, 82, 0.46)" }} />
-  <ColorItem title="--color-scrim" subtitle="--l-scrim / --d-scrim" colors={{ Light: "rgba(0, 0, 0, 0.36)", Dark: "rgba(0, 0, 0, 0.72)" }} />
-  <ColorItem title="--color-due-bg" subtitle="--l-due-bg / --d-due-bg" colors={{ Light: "rgba(0, 0, 0, 0.07)", Dark: "rgba(255, 255, 255, 0.1)" }} />
-  <ColorItem title="--color-due-fg" subtitle="--l-due-fg / --d-due-fg" colors={{ Light: "rgba(0, 0, 0, 0.78)", Dark: "rgba(255, 255, 255, 0.82)" }} />
-  <ColorItem title="--color-fill-hover" subtitle="color-mix(in srgb, var(--color-text) 2.5%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 2.5%, transparent)", Dark: "color-mix(in srgb, #ffffff 2.5%, transparent)" }} />
-  <ColorItem title="--color-fill-press" subtitle="color-mix(in srgb, var(--color-text) 4%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 4%, transparent)", Dark: "color-mix(in srgb, #ffffff 4%, transparent)" }} />
-  <ColorItem title="--color-fill-selected" subtitle="color-mix(in srgb, var(--color-text) 5%, var(--color-surface-slip))" colors={{ Light: "color-mix(in srgb, #000000 5%, #fafafa)", Dark: "color-mix(in srgb, #ffffff 5%, #0c0c0c)" }} />
-  <ColorItem title="--color-fill-control-hover" subtitle="color-mix(in srgb, var(--color-text) 6%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 6%, transparent)", Dark: "color-mix(in srgb, #ffffff 6%, transparent)" }} />
-  <ColorItem title="--color-fill-inset-hover" subtitle="color-mix(in srgb, var(--color-text) 12%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 12%, transparent)", Dark: "color-mix(in srgb, #ffffff 12%, transparent)" }} />
-  <ColorItem title="--color-needs-wash" subtitle="color-mix(in srgb, var(--color-needs-muted) 52%, var(--color-surface))" colors={{ Light: "color-mix(in srgb, rgba(0, 0, 0, 0.05) 52%, #ffffff)", Dark: "color-mix(in srgb, rgba(255, 255, 255, 0.06) 52%, #080808)" }} />
-  <ColorItem title="--color-danger-wash" subtitle="color-mix(in srgb, var(--color-danger-muted) 58%, var(--color-surface))" colors={{ Light: "color-mix(in srgb, rgba(201, 42, 42, 0.08) 58%, #ffffff)", Dark: "color-mix(in srgb, rgba(255, 90, 82, 0.12) 58%, #080808)" }} />
-  <ColorItem title="--color-accent-wash" subtitle="color-mix(in srgb, var(--color-accent-muted) 45%, var(--color-surface))" colors={{ Light: "color-mix(in srgb, rgba(0, 0, 0, 0.08) 45%, #ffffff)", Dark: "color-mix(in srgb, rgba(255, 255, 255, 0.1) 45%, #080808)" }} />
-  <ColorItem title="--color-accent-line" subtitle="color-mix(in srgb, var(--color-accent) 40%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 40%, transparent)", Dark: "color-mix(in srgb, #ffffff 40%, transparent)" }} />
-  <ColorItem title="--color-highlight" subtitle="color-mix(in srgb, var(--color-accent) 24%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 24%, transparent)", Dark: "color-mix(in srgb, #ffffff 24%, transparent)" }} />
-  <ColorItem title="--color-positive-muted" subtitle="color-mix(in srgb, var(--color-positive) 14%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 14%, transparent)", Dark: "color-mix(in srgb, #ffffff 14%, transparent)" }} />
-  <ColorItem title="--color-positive-line" subtitle="color-mix(in srgb, var(--color-positive) 40%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 40%, transparent)", Dark: "color-mix(in srgb, #ffffff 40%, transparent)" }} />
-  <ColorItem title="--color-border-control" subtitle="color-mix(in srgb, var(--color-text) 34%, transparent)" colors={{ Light: "color-mix(in srgb, #000000 34%, transparent)", Dark: "color-mix(in srgb, #ffffff 34%, transparent)" }} />
-  <ColorItem title="--color-hairline-faint" subtitle="color-mix(in srgb, var(--color-hairline) 60%, transparent)" colors={{ Light: "color-mix(in srgb, rgba(0, 0, 0, 0.12) 60%, transparent)", Dark: "color-mix(in srgb, rgba(255, 255, 255, 0.14) 60%, transparent)" }} />
-  <ColorItem title="--color-on-ink-hover" subtitle="color-mix(in srgb, var(--color-surface) 14%, transparent)" colors={{ Light: "color-mix(in srgb, #ffffff 14%, transparent)", Dark: "color-mix(in srgb, #080808 14%, transparent)" }} />
-  <ColorItem title="--color-on-ink-press" subtitle="color-mix(in srgb, var(--color-surface) 24%, transparent)" colors={{ Light: "color-mix(in srgb, #ffffff 24%, transparent)", Dark: "color-mix(in srgb, #080808 24%, transparent)" }} />
-  <ColorItem title="--color-on-ink-line" subtitle="color-mix(in srgb, var(--color-surface) 40%, transparent)" colors={{ Light: "color-mix(in srgb, #ffffff 40%, transparent)", Dark: "color-mix(in srgb, #080808 40%, transparent)" }} />
-  <ColorItem title="--color-on-ink-tick" subtitle="color-mix(in srgb, var(--color-surface) 25%, transparent)" colors={{ Light: "color-mix(in srgb, #ffffff 25%, transparent)", Dark: "color-mix(in srgb, #080808 25%, transparent)" }} />
-  <ColorItem title="--color-on-ink-muted" subtitle="color-mix(in srgb, var(--color-surface) 60%, transparent)" colors={{ Light: "color-mix(in srgb, #ffffff 60%, transparent)", Dark: "color-mix(in srgb, #080808 60%, transparent)" }} />
-  <ColorItem title="--glass-fill-top" subtitle="color-mix(in srgb, var(--color-background) 56%, transparent)" colors={{ Light: "color-mix(in srgb, #f4f4f4 56%, transparent)", Dark: "color-mix(in srgb, #000000 56%, transparent)" }} />
-  <ColorItem title="--glass-fill-bottom" subtitle="color-mix(in srgb, var(--color-background) 84%, transparent)" colors={{ Light: "color-mix(in srgb, #f4f4f4 84%, transparent)", Dark: "color-mix(in srgb, #000000 84%, transparent)" }} />
+  <ColorItem title="--color-surface" subtitle="--l-canvas / --d-canvas" colors={{ Light: "oklch(1 0 0)", Dark: "oklch(0.17 0 0)" }} />
+  <ColorItem title="--color-surface-raised" subtitle="--l-fill / --d-fill" colors={{ Light: "oklch(0.965 0 0)", Dark: "oklch(0.22 0 0)" }} />
+  <ColorItem title="--color-surface-active" subtitle="--l-fill-strong / --d-fill-strong" colors={{ Light: "oklch(0.935 0 0)", Dark: "oklch(0.27 0 0)" }} />
+  <ColorItem title="--color-surface-popup" subtitle="--l-popup / --d-popup" colors={{ Light: "oklch(1 0 0)", Dark: "oklch(0.24 0 0)" }} />
+  <ColorItem title="--color-hairline" subtitle="--l-hairline / --d-hairline" colors={{ Light: "oklch(0 0 0 / 0.08)", Dark: "oklch(1 0 0 / 0.1)" }} />
+  <ColorItem title="--color-hairline-strong" subtitle="--l-hairline-strong / --d-hairline-strong" colors={{ Light: "oklch(0 0 0 / 0.12)", Dark: "oklch(1 0 0 / 0.16)" }} />
+  <ColorItem title="--color-text" subtitle="--l-ink / --d-ink" colors={{ Light: "oklch(0.18 0 0)", Dark: "oklch(0.96 0 0)" }} />
+  <ColorItem title="--color-text-secondary" subtitle="--l-ink-secondary / --d-ink-secondary" colors={{ Light: "oklch(0.4 0 0)", Dark: "oklch(0.8 0 0)" }} />
+  <ColorItem title="--color-text-tertiary" subtitle="--l-ink-tertiary / --d-ink-tertiary" colors={{ Light: "oklch(0.46 0 0)", Dark: "oklch(0.72 0 0)" }} />
+  <ColorItem title="--color-danger" subtitle="--l-danger / --d-danger" colors={{ Light: "oklch(0.52 0.2 27)", Dark: "oklch(0.74 0.16 25)" }} />
+  <ColorItem title="--color-danger-muted" subtitle="--l-danger-muted / --d-danger-muted" colors={{ Light: "oklch(0.52 0.2 27 / 0.08)", Dark: "oklch(0.74 0.16 25 / 0.14)" }} />
+  <ColorItem title="--color-scrim" subtitle="--l-scrim / --d-scrim" colors={{ Light: "oklch(0 0 0 / 0.32)", Dark: "oklch(0 0 0 / 0.6)" }} />
+  <ColorItem title="--color-accent" subtitle="var(--color-text)" colors={{ Light: "oklch(0.18 0 0)", Dark: "oklch(0.96 0 0)" }} />
+  <ColorItem title="--color-on-accent" subtitle="var(--color-surface)" colors={{ Light: "oklch(1 0 0)", Dark: "oklch(0.17 0 0)" }} />
+  <ColorItem title="--color-fill-hover" subtitle="--l-hover / --d-hover" colors={{ Light: "oklch(0 0 0 / 0.035)", Dark: "oklch(1 0 0 / 0.05)" }} />
+  <ColorItem title="--color-fill-press" subtitle="--l-press / --d-press" colors={{ Light: "oklch(0 0 0 / 0.06)", Dark: "oklch(1 0 0 / 0.08)" }} />
+  <ColorItem title="--color-highlight" subtitle="--l-highlight / --d-highlight" colors={{ Light: "oklch(0 0 0 / 0.12)", Dark: "oklch(1 0 0 / 0.2)" }} />
+  <ColorItem title="--color-accent-line" subtitle="color-mix(in srgb, var(--color-accent) 40%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(0.18 0 0) 40%, transparent)", Dark: "color-mix(in srgb, oklch(0.96 0 0) 40%, transparent)" }} />
+  <ColorItem title="--color-border-control" subtitle="color-mix(in srgb, var(--color-text) 34%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(0.18 0 0) 34%, transparent)", Dark: "color-mix(in srgb, oklch(0.96 0 0) 34%, transparent)" }} />
+  <ColorItem title="--color-on-ink-hover" subtitle="color-mix(in srgb, var(--color-surface) 14%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(1 0 0) 14%, transparent)", Dark: "color-mix(in srgb, oklch(0.17 0 0) 14%, transparent)" }} />
+  <ColorItem title="--color-on-ink-press" subtitle="color-mix(in srgb, var(--color-surface) 24%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(1 0 0) 24%, transparent)", Dark: "color-mix(in srgb, oklch(0.17 0 0) 24%, transparent)" }} />
+  <ColorItem title="--color-on-ink-line" subtitle="color-mix(in srgb, var(--color-surface) 40%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(1 0 0) 40%, transparent)", Dark: "color-mix(in srgb, oklch(0.17 0 0) 40%, transparent)" }} />
+  <ColorItem title="--color-on-ink-tick" subtitle="color-mix(in srgb, var(--color-surface) 25%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(1 0 0) 25%, transparent)", Dark: "color-mix(in srgb, oklch(0.17 0 0) 25%, transparent)" }} />
+  <ColorItem title="--color-on-ink-muted" subtitle="color-mix(in srgb, var(--color-surface) 60%, transparent)" colors={{ Light: "color-mix(in srgb, oklch(1 0 0) 60%, transparent)", Dark: "color-mix(in srgb, oklch(0.17 0 0) 60%, transparent)" }} />
 </ColorPalette>
 
 ## What each role is for
 
 | Role | Job |
 | --- | --- |
-| `--color-background` | The desk behind the sheet: page stage, masthead, phone bars. Use: the outermost backdrop, never a panel. |
-| `--color-surface` | The sheet everything reads on. Use: page canvas, panes, popovers, dialogs. |
-| `--color-surface-raised` | A filled control or chip on the sheet. Use: secondary Button, Badge, code chips, hovered quiet controls. |
-| `--color-surface-active` | A pressed or selected fill. Use: Button hover/press, the selected day, the sliding tab plate. |
-| `--color-surface-slip` | A recessed side surface. Use: inspector panes, the capture tray, palette preview and footers. |
-| `--color-chrome` | Translucent material for floating bars. Use: the scrolled masthead tab and the phone top bar, with a blur. |
-| `--color-hairline` | The default divider. Use: rows, sections and pane edges. Avoid on controls that need to read as edges: use hairline-strong. |
-| `--color-hairline-strong` | A border that must read as an edge. Use: inputs, popovers, dialogs, tags. |
+| `--color-surface` | The one canvas. Use: page, panes, sheets, dialogs, bars. |
+| `--color-surface-raised` | A gray fill on the canvas. Use: groups, secondary Button, Badge, chips, inputs, code, the selected row. |
+| `--color-surface-active` | A stronger fill. Use: Button hover/press, the selected day, the sliding tab plate, a fill inside a fill. |
+| `--color-surface-popup` | A floating surface. Use: menus, popovers, select lists. |
+| `--color-hairline` | The default divider. Use: indented lines between rows inside a group, pane edges. |
+| `--color-hairline-strong` | A border that must read as an edge. Use: unselected choices, and a control that needs an outline. |
 | `--color-text` | Primary ink. Use: titles, body text, icons that act. |
 | `--color-text-secondary` | Supporting ink that is still read. Use: descriptions, meta values, row subtitles. |
-| `--color-text-tertiary` | Metadata ink, 4.5:1 on every surface. Use: timestamps, placeholders, field labels. Avoid for sentences you expect read: use text-secondary. |
-| `--color-accent` | The action and focus color (ink, in this achromatic theme). Use: links, focus borders, the primary action. |
-| `--color-accent-muted` | A faint accent fill. Use: the focus halo, the accent Badge, the selected history item. |
-| `--color-on-accent` | Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. |
-| `--color-danger` | Destruction and lateness. Use: destructive actions, overdue dates, removed text in diffs. |
-| `--color-danger-muted` | A faint danger fill. Use: the danger Badge, removed rows in diffs. |
-| `--color-positive` | Done and added. Use: done marks, copied confirmations, inserted text in diffs. |
-| `--color-needs` | Something waiting on the owner. Use: the needs Badge, attention chips, quiet gutter times. |
-| `--color-needs-mark` | The edge mark of a row that is asking. Use: the asking-row stripe, days ahead. |
-| `--color-needs-muted` | A faint fill for something waiting. Use: the needs Badge and attention chip backgrounds. |
-| `--color-needs-line` | The border of something waiting. Use: the needs Badge and attention chip outlines. |
-| `--color-urgent-line` | The border of something urgent. Use: the danger Badge, the urgent status pill, caution alerts. |
+| `--color-text-tertiary` | Metadata ink, 4.5:1 on every fill. Use: timestamps, placeholders, field labels. Avoid for sentences you expect read: use text-secondary. |
+| `--color-danger` | Destruction and lateness. Use: destructive actions, overdue dates, urgent text, removed text in diffs. |
+| `--color-danger-muted` | A faint danger fill. Use: removed rows in diffs and a danger callout. |
 | `--color-scrim` | The dim behind a modal. Use: Dialog and Drawer backdrops only. |
-| `--color-due-bg` | The fill of a reminder chip. Use: due/remind chips. |
-| `--color-due-fg` | The ink of a due date. Use: due chips and the due line in an entry. |
+| `--color-accent` | The action and focus color: ink. Use: links, the focus ring, the primary action. |
+| `--color-on-accent` | Ink on an accent fill. Use: primary Button text, a checked Checkbox, the Switch thumb. |
 | `--color-fill-hover` | A whole row under the pointer or keyboard focus. Use: list, feed and search rows. |
 | `--color-fill-press` | A whole row while pressed. Use: the :active state of a row link. |
-| `--color-fill-selected` | The chosen row in a master list. Use: ListRow[data-selected]. |
-| `--color-fill-control-hover` | A small borderless control under the pointer. Use: back, Today and outline links. Avoid for Buttons: they bring their own. |
-| `--color-fill-inset-hover` | Hover on a small control inside a filled field. Use: the clear (×) buttons of search fields. |
-| `--color-needs-wash` | The background of a whole row that is asking. Use: asking rows in the feed and search. |
-| `--color-danger-wash` | The background of a whole urgent block. Use: urgent rows, caution alerts. |
-| `--color-accent-wash` | A field ready to take a drop. Use: capture and composer while dragging a file. |
-| `--color-accent-line` | An accent underline. Use: entry references and cited-passage marks. |
 | `--color-highlight` | Selected or flashed text. Use: ::selection, the flash on a jumped-to passage. |
-| `--color-positive-muted` | A faint positive fill. Use: the positive Badge, inserted text and rows in diffs. |
-| `--color-positive-line` | A positive border or underline. Use: copied buttons, inserted-text underline. |
+| `--color-accent-line` | An accent underline. Use: entry references and cited-passage marks. |
 | `--color-border-control` | The outline of an empty toggle control. Use: an unchecked Checkbox. |
-| `--color-hairline-faint` | A divider quieter than hairline. Use: shortcut list rows, the phone tab bar edge. |
 | `--color-on-ink-hover` | A control on an ink plate (toast, cite bubble) at rest or hovered. |
 | `--color-on-ink-press` | A control on an ink plate while pressed. |
 | `--color-on-ink-line` | A divider between two actions on an ink plate. |
 | `--color-on-ink-tick` | The short tick between a label and its key hint on an ink plate. |
 | `--color-on-ink-muted` | Secondary text on an ink plate, like a key hint. |
-| `--glass-fill-top` | The phone tab bar's glass, at its top edge. |
-| `--glass-fill-bottom` | The phone tab bar's glass, at its bottom edge. |

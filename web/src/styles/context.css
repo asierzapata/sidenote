@@ -87,8 +87,8 @@
 .cx-row-title {
   min-width: 0;
   text-wrap: pretty;
-  font-size: var(--type-callout-size);
-  line-height: var(--type-callout-line);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
   font-weight: 600;
   color: var(--color-text);
   display: -webkit-box;
@@ -119,7 +119,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--type-label-tracking);
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 .cx-agent {
@@ -189,7 +189,7 @@
 }
 
 .cx-review[data-stale] .cx-review-head {
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 .cx-review-sub {
@@ -277,7 +277,7 @@
   gap: var(--space-8) var(--space-12);
   padding: var(--space-12) var(--space-20);
   border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .cx-preview-picker {
@@ -346,8 +346,8 @@
 }
 
 .cx-obs-prose {
-  font-size: var(--type-callout-size);
-  line-height: var(--type-callout-line);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
 }
 
 .cx-about {
@@ -396,7 +396,7 @@
 .cx-verdict-note {
   margin: 0;
   padding: 0;
-  font: var(--type-note);
+  font: var(--type-body);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   color: var(--color-text);

@@ -7,8 +7,6 @@
     padding: 0;
     border: 0;
     background: var(--color-scrim);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
     transition: opacity var(--motion-base) var(--ease-out);
   }
 

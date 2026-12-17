@@ -35,7 +35,7 @@
   .list-row[data-selected] {
     /* The inspector's slip tone, nudged toward the text colour so the row still
      * reads as selected in dark themes, where slip and canvas are almost equal. */
-    background: var(--color-fill-selected);
+    background: var(--color-surface-raised);
   }
 
   .list-row-body {
@@ -55,9 +55,9 @@
   .list-row-title {
     min-width: 0;
     overflow: hidden;
-    font-size: var(--type-callout-size);
+    font-size: var(--type-body-size);
     font-weight: 600;
-    line-height: var(--type-callout-line);
+    line-height: var(--type-body-line);
     color: var(--color-text);
     white-space: nowrap;
     text-overflow: ellipsis;

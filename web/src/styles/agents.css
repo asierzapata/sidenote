@@ -47,7 +47,7 @@ body:has(.ag-root) {
 }
 
 .ag-gutter-time[data-quiet] {
-  color: var(--color-needs);
+  color: var(--color-text);
   font-weight: 600;
 }
 
@@ -62,7 +62,7 @@ body:has(.ag-root) {
 }
 
 .ag-inline-seen[data-quiet] {
-  color: var(--color-needs);
+  color: var(--color-text);
   font-weight: 600;
 }
 
@@ -118,7 +118,7 @@ body:has(.ag-root) {
 
 .ag-swatch[data-selected] {
   box-shadow:
-    0 0 0 2px var(--color-surface-slip),
+    0 0 0 2px var(--color-surface),
     0 0 0 4px var(--color-text);
 }
 

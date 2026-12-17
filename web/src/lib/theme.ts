@@ -17,13 +17,13 @@ function readStored(): ThemeChoice {
   return 'system'
 }
 
-// The desk colour at the top of the page, which the status bar and browser chrome
-// should match: --l-desk / --d-desk in tokens.css. index.html ships the same values in
+// The canvas colour at the top of the page, which the status bar and browser chrome
+// should match: --l-theme-color / --d-theme-color in tokens.css. index.html ships the same values in
 // its theme-color metas for the first paint; scripts/design-tokens.mjs --check keeps them
 // equal.
-function deskColour(scheme: 'light' | 'dark'): string {
+function canvasColour(scheme: 'light' | 'dark'): string {
   return getComputedStyle(document.documentElement)
-    .getPropertyValue(scheme === 'light' ? '--l-desk' : '--d-desk')
+    .getPropertyValue(scheme === 'light' ? '--l-theme-color' : '--d-theme-color')
     .trim()
 }
 
@@ -45,7 +45,7 @@ export function applyThemeMeta(choice: ThemeChoice) {
           : 'dark'
     m.dataset.scheme = scheme
     // Without the stylesheet yet, keep what index.html shipped.
-    const colour = deskColour(choice === 'system' ? scheme : choice)
+    const colour = canvasColour(choice === 'system' ? scheme : choice)
     if (colour) m.content = colour
   })
 }

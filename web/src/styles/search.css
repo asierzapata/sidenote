@@ -29,7 +29,7 @@ body:has(.sr-root) {
 }
 
 .sr-mark {
-  background: var(--color-accent-muted);
+  background: var(--color-surface-active);
   color: var(--color-text);
   border-radius: 3px;
   padding: 0 2px;
@@ -50,7 +50,7 @@ body:has(.sr-root) {
   display: flex;
   flex-direction: column;
   border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .sr-input-row {
@@ -124,7 +124,7 @@ body:has(.sr-root) {
 
 @media (hover: hover) and (pointer: fine) {
   .sr-input-clear:hover {
-    background: var(--color-fill-inset-hover);
+    background: var(--color-surface-active);
     color: var(--color-text);
   }
 }
@@ -166,7 +166,7 @@ body:has(.sr-root) {
 
 .sr-date-range[data-active] {
   border-color: var(--color-accent);
-  background: var(--color-accent-muted);
+  background: var(--color-surface-active);
   color: var(--color-accent);
 }
 
@@ -221,7 +221,7 @@ body:has(.sr-root) {
 }
 
 .sr-date-clear:hover {
-  background: var(--color-fill-inset-hover);
+  background: var(--color-surface-active);
 }
 
 .sr-load-more {
@@ -339,12 +339,12 @@ body:has(.sr-root) {
 }
 
 .sr-row[data-asking='normal'] {
-  background: var(--color-needs-wash);
-  border-left-color: var(--color-needs-mark);
+  background: transparent;
+  border-left-color: var(--color-text);
 }
 
 .sr-row[data-asking='urgent'] {
-  background: var(--color-danger-wash);
+  background: var(--color-surface-raised);
   border-left-color: var(--color-danger);
 }
 
@@ -433,8 +433,8 @@ body:has(.sr-root) {
 }
 
 .sr-entry-title {
-  font-size: var(--type-callout-size);
-  line-height: var(--type-callout-line);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
   font-weight: 500;
   color: var(--color-text);
   display: -webkit-box;
@@ -538,7 +538,7 @@ body:has(.sr-root) {
 }
 
 .sr-kind[data-asking='normal'] {
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 .sr-kind[data-asking='urgent'] {
@@ -739,7 +739,7 @@ body:has(.sr-root) {
   }
 
   .sr-mobile-state[data-asking='normal'] {
-    color: var(--color-needs);
+    color: var(--color-text);
   }
 
   .sr-mobile-state[data-asking='urgent'] {

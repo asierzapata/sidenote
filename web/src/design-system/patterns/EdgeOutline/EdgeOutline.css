@@ -35,7 +35,7 @@
   .edge-outline:focus-within {
     background: var(--color-surface);
     border-color: var(--color-hairline-strong);
-    box-shadow: var(--shadow-raised);
+    box-shadow: var(--shadow-float);
   }
 
   .edge-outline-item {

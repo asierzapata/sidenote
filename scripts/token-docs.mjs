@@ -144,7 +144,7 @@ ${others.map((t) => `| \`${t.name}\` | \`${md(t.value)}\` | ${md(t.note)} |`).jo
   const samples = presets
     .map((p) => {
       const n = notes.get(p) !== intro ? `\n\n${md(notes.get(p))}` : "";
-      const upper = p === "--type-label" ? ", textTransform: 'uppercase'" : "";
+      const upper = "";
       return `### \`${p}\`${n}\n\n${sheet(`  <div style={{ font: 'var(${p})', letterSpacing: 'var(${p}-tracking)'${upper} }}>Decide whether to quarantine the two flaky planner tests</div>`)}`;
     })
     .join("\n\n");
@@ -163,7 +163,7 @@ ${others.map((t) => `| \`${t.name}\` | \`${md(t.value)}\` | ${md(t.note)} |`).jo
 
 ${md(intro)}
 
-Use the whole preset with \`font: var(--type-x)\`, or one part (\`--type-x-size\`, \`-line\`, \`-tracking\`) when a rule only changes that. Weights are 300, 400, 500 or 600.
+Use the whole preset with \`font: var(--type-x)\`, or one part (\`--type-x-size\`, \`-line\`, \`-tracking\`) when a rule only changes that. Weights are 400 and 500.
 
 | Preset | Size | Line | Weight | Family | Tracking |
 | --- | --- | --- | --- | --- | --- |
@@ -190,7 +190,7 @@ ${pick(/^--font-/).map((t) => `| \`${t.name}\` | \`${md(t.value)}\` |`).join("\n
 // Shape and motion: radius, elevation, timing.
 {
   const radius = pick(/^--radius-/);
-  const shadows = pick(/^--shadow-/).filter((t) => t.value !== "none");
+  const shadows = pick(/^--shadow-/).filter((t) => t.value !== "none" && !/-(wide|tight)$/.test(t.name));
   const motion = pick(/^--(motion|ease)-/);
   const box = (style) => `<div style={{ width: 96, height: 64, border: '1px solid var(--color-hairline-strong)', background: 'var(--color-surface)', ${style} }} />`;
   pages["Shape and motion"] = `${header()}import { Meta } from '@storybook/addon-docs/blocks'
@@ -207,7 +207,7 @@ ${sheet(radius.map((t) => `  <figure style={{ margin: 0 }}>\n    ${box(`borderRa
 
 ## Elevation
 
-${md((shadows[0]?.note ?? "").replace(/([^.])$/, "$1."))} Shadows are for floating chrome only (menus, popovers, the tab bar); sheets and rows are flat.
+${md((shadows[0]?.note ?? "").replace(/([^.])$/, "$1."))} Shadows are for floating chrome only (menus, popovers, floating buttons); sheets and dialogs dim the page with the scrim, and rows are flat.
 
 ${sheet(shadows.map((t) => `  <figure style={{ margin: 0 }}>\n    ${box(`boxShadow: 'var(${t.name})', borderRadius: 'var(--radius-md)'`)}\n    <figcaption><code>${t.name}</code></figcaption>\n  </figure>`).join("\n"), ", display: 'flex', gap: 32, flexWrap: 'wrap'")}
 
@@ -242,7 +242,7 @@ ${sheet(controls.map((t) => `  <figure style={{ margin: 0, display: 'flex', alig
 
 ${md(focusTokens[0]?.note ?? "")}
 
-${sheet(`  <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>\n    <button style={{ height: 'var(--control-md)', padding: '0 var(--space-12)', outline: 'var(--focus-ring)', outlineOffset: 'var(--focus-ring-offset)', borderRadius: 'var(--radius-sm)' }}>Focused button</button>\n    <input readOnly value="Focused field" style={{ height: 'var(--control-lg)', padding: '0 var(--space-12)', border: '1px solid var(--color-accent)', boxShadow: 'var(--focus-halo)', borderRadius: 'var(--radius-sm)', outline: 0 }} />\n  </div>`)}
+${sheet(`  <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>\n    <button style={{ height: 'var(--control-md)', padding: '0 var(--space-12)', outline: 'var(--focus-ring)', outlineOffset: 'var(--focus-ring-offset)', borderRadius: 'var(--radius-sm)' }}>Focused button</button>\n    <input readOnly value="Focused field" style={{ height: 'var(--control-lg)', padding: '0 var(--space-12)', border: '1px solid var(--color-hairline-strong)', outline: 'var(--focus-ring)', borderRadius: 'var(--radius-sm)' }} />\n  </div>`)}
 
 | Token | Value |
 | --- | --- |

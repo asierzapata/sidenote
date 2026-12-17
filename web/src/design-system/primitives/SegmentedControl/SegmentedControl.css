@@ -23,7 +23,6 @@
     border: 0;
     border-radius: calc(var(--radius-sm) - 2px);
     background: var(--color-surface);
-    box-shadow: var(--shadow-slip);
     transition: transform var(--motion-base) var(--ease-in-out);
   }
 

@@ -33,10 +33,10 @@ html {
 
 body {
   margin: 0;
-  background: var(--color-background);
+  background: var(--color-surface);
   color: var(--color-text);
-  font: var(--type-callout);
-  letter-spacing: var(--type-callout-tracking);
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -138,7 +138,6 @@ code {
 
 .wordmark {
   font: var(--type-wordmark);
-  letter-spacing: var(--type-wordmark-tracking);
   text-transform: uppercase;
   color: var(--color-text);
   text-decoration: none;
@@ -214,9 +213,9 @@ code {
   padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16);
   border-radius: var(--radius-lg);
   background: var(--color-text);
-  color: var(--color-background);
-  box-shadow: var(--shadow-raised);
-  font-size: var(--type-callout-size);
+  color: var(--color-surface);
+  box-shadow: var(--shadow-float);
+  font-size: var(--type-body-size);
 }
 
 .toast-undo {
@@ -224,7 +223,7 @@ code {
   padding: var(--space-4) var(--space-8);
   border-radius: 6px;
   background: var(--color-on-ink-hover);
-  color: var(--color-background);
+  color: var(--color-surface);
   font-weight: 500;
   -webkit-user-select: none;
   user-select: none;
@@ -246,7 +245,7 @@ code {
 .snooze-menu-search {
   padding: var(--space-12) var(--space-12);
   border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .snooze-typed {
@@ -254,7 +253,7 @@ code {
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: var(--type-callout-size);
+  font-size: var(--type-body-size);
   color: var(--color-text);
 }
 
@@ -298,7 +297,7 @@ code {
   align-items: center;
   gap: var(--space-8);
   text-align: left;
-  font-size: var(--type-callout-size);
+  font-size: var(--type-body-size);
   color: var(--color-text);
 }
 
@@ -354,14 +353,13 @@ code {
   background: var(--color-surface);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sheet);
   overflow: hidden;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 
 .capture-box:focus-within {
-  border-color: var(--color-accent);
-  box-shadow: var(--focus-halo), var(--shadow-sheet);
+  outline: var(--focus-ring);
+  outline-offset: 0;
 }
 
 .capture-box[data-busy] {
@@ -370,7 +368,7 @@ code {
 
 .capture-box[data-dragging] {
   border-color: var(--color-accent);
-  background: var(--color-accent-wash);
+  background: var(--color-surface-raised);
 }
 
 .capture-tray-actions {
@@ -418,7 +416,7 @@ code {
   gap: var(--space-8);
   padding: var(--space-8) var(--space-12);
   border-top: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .capture-syntax {
@@ -458,7 +456,7 @@ code {
 
 .chip span {
   opacity: 0.6;
-  font-size: var(--type-callout-size);
+  font-size: var(--type-body-size);
 }
 
 .chip[data-kind='task'] {
@@ -467,9 +465,9 @@ code {
 }
 
 .chip[data-kind='attention'] {
-  background: var(--color-needs-muted);
-  border-color: var(--color-needs-line);
-  color: var(--color-needs);
+  background: var(--color-surface-raised);
+  border-color: transparent;
+  color: var(--color-text);
 }
 
 .chip[data-kind='filter'] {
@@ -478,9 +476,9 @@ code {
 
 .chip[data-kind='due'],
 .chip[data-kind='remind'] {
-  background: var(--color-due-bg);
+  background: var(--color-surface-raised);
   border-color: transparent;
-  color: var(--color-due-fg);
+  color: var(--color-text-secondary);
 }
 
 /* Differentiated Feed Cards */
@@ -602,7 +600,7 @@ code {
   padding: var(--space-32);
   background: var(--color-surface);
   border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-plate);
+  border-radius: 0;
   box-shadow: none;
   display: flex;
   flex-direction: column;
@@ -647,9 +645,7 @@ code {
     /* Same left edge as the sheet below it, which is inset by the notch. */
     padding: calc(var(--space-12) + env(safe-area-inset-top)) calc(var(--space-16) + env(safe-area-inset-right)) var(--space-12)
       calc(16px + env(safe-area-inset-left));
-    background: var(--color-chrome);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: var(--color-surface);
     border-bottom: 1px solid var(--color-hairline);
   }
 
@@ -691,14 +687,8 @@ code {
     gap: var(--space-8);
     padding: var(--space-8) max(var(--space-16), env(safe-area-inset-right)) calc(var(--space-12) + env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
-    background: linear-gradient(
-      to bottom,
-      var(--glass-fill-top) 0%,
-      var(--glass-fill-bottom) 100%
-    );
-    backdrop-filter: blur(24px) saturate(1.5);
-    -webkit-backdrop-filter: blur(24px) saturate(1.5);
-    border-top: 1px solid var(--color-hairline-faint);
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-hairline);
   }
 
   /* Columns get labels under their icons when each has room (a 300px bar is 5 × ~58px). */
@@ -717,8 +707,6 @@ code {
     border-radius: 0;
     border: 0;
     background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     box-shadow: none;
   }
 
@@ -817,7 +805,7 @@ code {
   .tabbar[data-dragging] .tabbar-ind {
     box-shadow:
       inset 0 0 0 1px var(--color-hairline-strong),
-      var(--shadow-pill);
+      var(--shadow-float);
   }
 
   .tabbar-ind[data-hidden] {
@@ -868,15 +856,6 @@ code {
 
   .tabbar-add:active {
     transform: scale(var(--motion-press-scale));
-  }
-
-  /* Reduce transparency: solid backing, no blur. */
-  @media (prefers-reduced-transparency: reduce) {
-    .tabbar-wrap {
-      background: var(--color-background);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
   }
 
   .sheet-handle {
@@ -971,7 +950,7 @@ code {
   padding: 2px var(--space-8);
   border: 1px solid var(--color-hairline-strong);
   border-top: 0;
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
   color: var(--color-text-secondary);
   font: var(--type-data-small);
   letter-spacing: var(--type-label-tracking);

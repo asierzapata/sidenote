@@ -4,7 +4,7 @@
  */
 
 .prose {
-  font-family: var(--reader-font, var(--font-serif));
+  font-family: var(--reader-font, var(--font-sans));
   font-size: var(--reader-size, var(--prose-size));
   line-height: var(--reader-line, var(--prose-line));
   letter-spacing: 0;
@@ -46,13 +46,13 @@
 }
 
 .prose h1 {
-  font: var(--type-prose-h1);
-  letter-spacing: var(--type-prose-h1-tracking);
+  font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
 }
 
 .prose h2 {
-  font: var(--type-prose-h2);
-  letter-spacing: var(--type-prose-h1-tracking);
+  font: var(--type-headline);
+  letter-spacing: var(--type-title-tracking);
 }
 
 .prose h3 {
@@ -63,7 +63,7 @@
 .prose h4,
 .prose h5,
 .prose h6 {
-  font: var(--type-callout);
+  font: var(--type-body);
   font-weight: 600;
   color: var(--color-text-secondary);
 }
@@ -154,7 +154,7 @@
 .prose pre {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-plate);
+  border-radius: 0;
   padding: var(--space-16);
   overflow-x: auto;
   font: var(--type-code);
@@ -179,13 +179,13 @@
 /* GitHub callouts: flat hairline-framed editorial notes (no rounded left-stripe cards). */
 .prose blockquote[class^='markdown-alert-'] {
   color: var(--color-text);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
   border-left: 0;
   border-top: 1px solid var(--color-hairline-strong);
   border-bottom: 1px solid var(--color-hairline-strong);
   border-radius: 0;
   padding: var(--space-12) var(--space-16);
-  font-size: calc(var(--reader-size, var(--prose-size)) - 1.5px);
+  font-size: calc(var(--reader-size, var(--prose-size)) - 2px);
   line-height: calc(var(--reader-line, var(--prose-line)) - 3px);
 }
 
@@ -206,9 +206,9 @@
 
 .prose blockquote.markdown-alert-warning,
 .prose blockquote.markdown-alert-caution {
-  background: var(--color-danger-wash);
-  border-top-color: var(--color-urgent-line);
-  border-bottom-color: var(--color-urgent-line);
+  background: var(--color-surface-raised);
+  border-top-color: transparent;
+  border-bottom-color: transparent;
 }
 
 .prose blockquote.markdown-alert-warning::before,
@@ -231,8 +231,8 @@
   width: 100%;
   margin: 0;
   border-collapse: collapse;
-  font: var(--type-callout);
-  letter-spacing: var(--type-callout-tracking);
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
   font-variant-numeric: tabular-nums;
 }
 
@@ -294,7 +294,7 @@
 
 /* Notes are shorter: a step down from the reading size. */
 .prose-note {
-  font: var(--type-note);
+  font: var(--type-body);
 }
 
 /* Changes shown in the body: a bar in the gutter beside each changed block, added words
@@ -302,8 +302,8 @@
 .prose ins.df-ins {
   color: inherit;
   text-decoration: none;
-  background: var(--color-positive-muted);
-  box-shadow: 0 1px 0 var(--color-positive-line);
+  background: var(--color-surface-raised);
+  box-shadow: 0 1px 0 transparent;
   border-radius: 2px;
 }
 
@@ -318,7 +318,7 @@
 
 .en-title ins.df-ins {
   text-decoration: none;
-  background: var(--color-positive-muted);
+  background: var(--color-surface-raised);
   border-radius: 3px;
 }
 
@@ -334,7 +334,7 @@
   left: -16px;
   width: 3px;
   border-radius: 2px;
-  background: var(--color-positive);
+  background: var(--color-text);
 }
 
 .prose li[data-diff]::before {
@@ -357,7 +357,7 @@
 }
 
 .prose tr[data-diff='added'] > td {
-  background: var(--color-positive-muted);
+  background: var(--color-surface-raised);
 }
 
 .prose tr[data-diff='removed'] > td {
@@ -365,7 +365,7 @@
 }
 
 .prose tr[data-diff] > td:first-child {
-  box-shadow: inset 3px 0 0 var(--color-positive);
+  box-shadow: inset 3px 0 0 var(--color-text);
 }
 
 .prose tr[data-diff='changed'] > td:first-child {
@@ -384,7 +384,7 @@
 
 @keyframes df-flash {
   from {
-    background-color: var(--color-accent-muted);
+    background-color: var(--color-surface-active);
   }
 }
 
@@ -441,13 +441,13 @@
 }
 
 .prose .prose-copy-btn[data-copied] {
-  color: var(--color-positive);
-  border-color: var(--color-positive-line);
+  color: var(--color-text);
+  border-color: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .prose .prose-copy-btn:hover {
-    background: var(--color-surface-slip);
+    background: var(--color-surface);
     color: var(--color-text);
   }
 }
@@ -493,7 +493,7 @@
 }
 
 .prose .prose-anchor-btn[data-copied] {
-  color: var(--color-positive);
+  color: var(--color-text);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -523,7 +523,7 @@
 }
 
 .prose mark.prose-quote-mark[data-flash] {
-  background: var(--color-accent-muted);
+  background: var(--color-surface-active);
   animation: prose-quote-flash var(--motion-flash) var(--ease-out);
 }
 
@@ -566,7 +566,7 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -587,7 +587,7 @@
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16);
   border-bottom: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .prose-lightbox-title {

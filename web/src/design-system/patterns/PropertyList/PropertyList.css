@@ -30,7 +30,7 @@
   }
 
   .property dd[data-tone='needs'] {
-    color: var(--color-needs);
+    color: var(--color-text);
     font-weight: 600;
   }
 }

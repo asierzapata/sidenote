@@ -82,7 +82,7 @@
   justify-content: space-between;
   gap: var(--space-8);
   padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--color-hairline-faint);
+  border-bottom: 1px solid var(--color-hairline);
   font-size: var(--type-footnote-size);
 }
 
@@ -115,10 +115,10 @@
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-xl);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
   color: var(--color-text);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-float);
   transition: none;
 }
 
@@ -237,7 +237,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--type-callout-size);
+  font-size: var(--type-body-size);
 }
 
 .cp-row-meta {
@@ -248,7 +248,7 @@
 }
 
 .cp-row-meta[data-quiet] {
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 .cp-dot {
@@ -284,7 +284,7 @@
 .cp-preview {
   min-height: 0;
   overflow: hidden;
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
 }
 
 .cp-pane {
@@ -314,11 +314,11 @@
 }
 
 .cp-eyebrow [data-tone='asking'] {
-  color: var(--color-needs);
+  color: var(--color-text);
 }
 
 .cp-eyebrow [data-tone='done'] {
-  color: var(--color-positive);
+  color: var(--color-text);
 }
 
 .cp-heading {
@@ -363,7 +363,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
-  font: var(--type-callout);
+  font: var(--type-body);
 }
 
 .cp-mini-list {
@@ -422,7 +422,7 @@
   gap: var(--space-12);
   padding: var(--space-8) var(--space-16);
   border-top: 1px solid var(--color-hairline);
-  background: var(--color-surface-slip);
+  background: var(--color-surface);
   color: var(--color-text-tertiary);
   font-size: var(--type-caption-size);
 }

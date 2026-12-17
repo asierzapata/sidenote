@@ -23,7 +23,7 @@ const items: NavItem[] = [
 
 const meta = preview.meta({
   component: Masthead,
-  decorators: [(Story) => <div style={{ margin: 'calc(-1 * var(--space-24))', background: 'var(--color-background)' }}><Story /></div>],
+  decorators: [(Story) => <div style={{ margin: 'calc(-1 * var(--space-24))', background: 'var(--color-surface)' }}><Story /></div>],
   args: {
     items,
     value: '/days',

@@ -23,7 +23,7 @@
     overscroll-behavior: contain;
     padding: var(--space-20) var(--space-20) var(--space-96);
     border-left: 1px solid var(--color-hairline);
-    background: var(--color-surface-slip);
+    background: var(--color-surface);
   }
 
   .pane-section {

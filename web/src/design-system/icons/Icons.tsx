@@ -77,8 +77,8 @@ export const AttentionIcon = ({ size = 16 }: { size?: number }) => (
 export const Sliders = ({ size = 16 }: { size?: number }) => (
   <svg {...base} width={size} height={size}>
     <path d="M4 7h16M4 17h16" />
-    <circle cx="9" cy="7" r="2.2" fill="var(--color-background)" />
-    <circle cx="15" cy="17" r="2.2" fill="var(--color-background)" />
+    <circle cx="9" cy="7" r="2.2" fill="var(--color-surface)" />
+    <circle cx="15" cy="17" r="2.2" fill="var(--color-surface)" />
   </svg>
 )
 
