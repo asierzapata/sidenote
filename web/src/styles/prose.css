@@ -32,8 +32,8 @@
   margin: 0 0 var(--space-24);
 }
 
-/* Headings: the title and headline presets, with more space above than below so each heading
-   belongs to the text that follows it. */
+/* Headings: sized from the reading size (--prose-h*-size), with more space above than below so
+   each heading belongs to the text that follows it. */
 .prose h1,
 .prose h2,
 .prose h3,
@@ -44,26 +44,38 @@
   text-wrap: balance;
 }
 
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  font-family: var(--font-sans);
+  font-weight: 500;
+}
+
 .prose h1 {
-  font: var(--type-title);
+  font-size: var(--prose-h1-size);
+  line-height: var(--prose-h1-line);
   letter-spacing: var(--type-title-tracking);
 }
 
 .prose h2 {
-  font: var(--type-headline);
+  font-size: var(--prose-h2-size);
+  line-height: var(--prose-h2-line);
   letter-spacing: var(--type-title-tracking);
 }
 
 .prose h3 {
-  font: var(--type-headline);
-  letter-spacing: var(--type-headline-tracking);
+  font-size: var(--prose-h3-size);
+  line-height: var(--prose-h3-line);
 }
 
 .prose h4,
 .prose h5,
 .prose h6 {
-  font: var(--type-body);
-  font-weight: 500;
+  font-size: var(--prose-h4-size);
+  line-height: var(--prose-h4-line);
   color: var(--color-text-secondary);
 }
 
@@ -172,6 +184,11 @@
   padding: var(--space-12) var(--space-16);
   border-radius: var(--radius-md);
   background: var(--color-surface-raised);
+}
+
+/* The card's padding is its inset; the last paragraph's margin would add a second one. */
+.prose blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 /* GitHub callouts: the same fill card, with the kind named above. */
