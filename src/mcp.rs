@@ -385,6 +385,18 @@ fn tools() -> Vec<Value> {
             &read,
         ),
         tool(
+            "activity_screen_time",
+            "Read Screen Time across devices",
+            "App usage and website domains imported from macOS Screen Time across synced devices (Mac, iPhone, iPad). Returns individual spans plus totals per device and per app or domain. Overlapping devices count separately. Defaults to today so far.",
+            json!({
+                "from": { "type": "string", "description": "A day like 2026-12-08 (my timezone) or a timestamp. Default: the start of today." },
+                "to": { "type": "string", "description": "A day (the whole day is included) or a timestamp. Default: now." },
+                "device": { "type": "string", "enum": ["mac", "iphone", "ipad", "other"], "description": "Optional device filter." }
+            }),
+            &[],
+            &read,
+        ),
+        tool(
             "withdraw_observation",
             "Withdraw an observation",
             "Take back one of your own observations that turned out wrong.",
@@ -465,6 +477,10 @@ fn request(tool: &str, args: &Map<String, Value>) -> Result<(Method, String, Opt
             query(&[("from", arg(args, "from")), ("to", arg(args, "to")), ("group_by", arg(args, "group_by"))])
         )),
         "activity_threads" => get("/activity/threads".into()),
+        "activity_screen_time" => get(format!(
+            "/activity/screen-time{}",
+            query(&[("from", arg(args, "from")), ("to", arg(args, "to")), ("device", arg(args, "device"))])
+        )),
         "capture" => Ok((Method::POST, "/capture".into(), Some(pick(args, &["text"])))),
         "create_entry" => Ok((
             Method::POST,
@@ -561,6 +577,8 @@ mod tests {
         assert_eq!(p, "/activity/metrics?to=2026-12-09&group_by=thread");
         let (_, p, _) = request("activity_threads", &args(json!({}))).unwrap();
         assert_eq!(p, "/activity/threads");
+        let (_, p, _) = request("activity_screen_time", &args(json!({ "from": "2026-12-08", "device": "iphone" }))).unwrap();
+        assert_eq!(p, "/activity/screen-time?from=2026-12-08&device=iphone");
     }
 
     #[test]

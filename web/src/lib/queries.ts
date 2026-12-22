@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 
 import { api, getEntry, searchEntries, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard, type SearchPage, type SearchScope } from './api'
-import type { ApiMetrics, ApiThread, ApiVisits } from './activity'
+import type { ApiMetrics, ApiScreenTime, ApiThread, ApiVisits } from './activity'
 import { localDay } from './format'
-import { getBreakFixture, getEntryBreakFixture, readBreakMode } from './breakFixtures'
+import { readBreakMode } from './breakMode'
 
 export const keys = {
   home: ['home'] as const,
@@ -117,7 +117,8 @@ export const useSearch = (params: SearchParams) => {
   return useQuery({
     queryKey: [...keys.search(params), mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') {
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getBreakFixture } = await import('./breakFixtures')
         return filterBreakSearch(getBreakFixture(mode).home.feed, params)
       }
       return (await searchEntries(params)).entries
@@ -133,7 +134,8 @@ export const useSearchPages = (params: SearchParams) => {
     queryKey: [...keys.search(params), 'pages', mode ?? null],
     initialPageParam: undefined as number | undefined,
     queryFn: async ({ pageParam }): Promise<SearchPage> => {
-      if (mode && mode !== 'demo') {
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getBreakFixture } = await import('./breakFixtures')
         return { entries: filterBreakSearch(getBreakFixture(mode).home.feed, params), next_cursor: null }
       }
       return searchEntries({ ...params, cursor: pageParam })
@@ -148,7 +150,10 @@ export const useLabels = () => {
   return useQuery({
     queryKey: [...keys.labels, mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') return getBreakFixture(mode).labels
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getBreakFixture } = await import('./breakFixtures')
+        return getBreakFixture(mode).labels
+      }
       return (await api<{ labels: Label[] }>('GET', '/labels')).labels
     },
   })
@@ -182,7 +187,8 @@ export const useHome = (label?: string) => {
   return useQuery({
     queryKey: [...keys.home, label ?? null, mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') {
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getBreakFixture } = await import('./breakFixtures')
         const { home } = getBreakFixture(mode)
         if (!label) return home
         return {
@@ -201,7 +207,10 @@ export const useEntry = (id: number, opts?: { includeDeleted?: boolean }) => {
   return useQuery({
     queryKey: [...keys.entry(id), opts?.includeDeleted ? 'deleted' : 'live', mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') return getEntryBreakFixture(mode).entry
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getEntryBreakFixture } = await import('./breakFixtures')
+        return getEntryBreakFixture(mode).entry
+      }
       return getEntry(id, opts)
     },
   })
@@ -212,7 +221,10 @@ export const useHistory = (id: number) => {
   return useQuery({
     queryKey: [...keys.history(id), mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') return getEntryBreakFixture(mode).events
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getEntryBreakFixture } = await import('./breakFixtures')
+        return getEntryBreakFixture(mode).events
+      }
       return (await api<{ events: EntryEvent[] }>('GET', `/entries/${id}/history`)).events
     },
   })
@@ -244,7 +256,10 @@ export const useAgents = () => {
   return useQuery({
     queryKey: [...keys.agents, mode ?? null],
     queryFn: async () => {
-      if (mode && mode !== 'demo') return getBreakFixture(mode).home.agents
+      if (import.meta.env.DEV && mode && mode !== 'demo') {
+        const { getBreakFixture } = await import('./breakFixtures')
+        return getBreakFixture(mode).home.agents
+      }
       return (await api<{ agents: Agent[] }>('GET', '/agents')).agents
     },
   })
@@ -480,4 +495,14 @@ export function useAttention() {
     staleTime: 10 * 60_000,
   })
   return { past, now, threads }
+}
+
+/** Screen Time spans (Mac, iPhone, iPad apps and website domains) for one day. */
+export function useScreenTime(date: string) {
+  const isToday = date === localDay(new Date())
+  return useQuery({
+    queryKey: [...keys.attention, 'screen-time', date],
+    queryFn: () => api<ApiScreenTime>('GET', `/activity/screen-time?from=${date}&to=${date}`),
+    staleTime: isToday ? 60_000 : 30 * 60_000,
+  })
 }

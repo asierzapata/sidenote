@@ -61,7 +61,11 @@ export function setThemeChoice(choice: ThemeChoice) {
   } catch {
     // Still apply to the current page even if persistence fails.
   }
+  const root = document.documentElement
+  root.classList.add('no-transitions')
   applyThemeMeta(choice)
+  void root.offsetHeight
+  requestAnimationFrame(() => root.classList.remove('no-transitions'))
   window.dispatchEvent(new CustomEvent('sidenote-theme-change', { detail: choice }))
 }
 

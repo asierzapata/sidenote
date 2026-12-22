@@ -38,6 +38,7 @@
 
 .sc-body {
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-16) var(--space-20) var(--space-20);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -87,7 +88,7 @@
 
 .cp-shell {
   position: fixed;
-  top: 11vh;
+  top: 11dvh;
   left: 50%;
   translate: -50% 0;
   width: min(880px, calc(100vw - 24px));
@@ -156,6 +157,11 @@
   box-shadow: none;
 }
 
+.cp-head:has(.cp-input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
 .cp-input::placeholder {
   color: var(--color-text-tertiary);
 }
@@ -173,6 +179,7 @@
   min-height: 0;
   max-height: none;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
   background: transparent;
   padding: var(--space-8);

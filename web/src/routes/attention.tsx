@@ -7,10 +7,12 @@ import { SegmentedControl, SegmentedControlItem } from '../design-system/primiti
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Fingerprint, ScoreChart, ScoreLegend, ScoreReadout, clampView, useMedia, useView, windowOf, zoomAround } from '../components/attention/Score'
+import { ScreenTimeView } from '../components/attention/ScreenTimeView'
 import { Prose, write, type Line } from '../components/attention/Notes'
 import { clock, dayLabel, dur, measures, median, threadName, toDays, type Day, type MeasureKey } from '../lib/activity'
 import { PHONE, WALL } from '../lib/breakpoints'
-import { useAttention } from '../lib/queries'
+import { MOD } from '../lib/keyboard'
+import { useAttention, useScreenTime } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 
@@ -20,8 +22,10 @@ import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 // days are a filmstrip, down the left on a desk and across the top on a phone.
 
 export const Route = createFileRoute('/attention')({
-  validateSearch: (raw: Record<string, unknown>): { day?: string } =>
-    typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? { day: raw.day } : {},
+  validateSearch: (raw: Record<string, unknown>): { day?: string; view?: 'score' | 'screentime' } => ({
+    ...(typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? { day: raw.day } : {}),
+    ...(raw.view === 'screentime' ? { view: 'screentime' } : {}),
+  }),
   component: AttentionPage,
 })
 
@@ -60,7 +64,22 @@ function AttentionPage() {
       {days.length > 0 ? (
         <Attention days={days} names={names} />
       ) : (
-        <EmptyState title="Attention">
+        <EmptyState
+          title="Attention"
+          action={
+            failed ? (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void past.refetch()
+                  void now.refetch()
+                }}
+              >
+                Try again
+              </Button>
+            ) : undefined
+          }
+        >
           {loading
             ? 'Reading the last few weeks…'
             : failed
@@ -76,10 +95,12 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
   const narrow = useMedia(PHONE)
   const wall = useMedia(WALL)
   const navigate = useNavigate({ from: '/attention' })
-  const { day } = Route.useSearch()
+  const { day, view: activeView } = Route.useSearch()
+  const mode = activeView ?? 'score'
   const found = days.findIndex((x) => x.date === day)
   const index = found === -1 ? days.length - 1 : found
   const d = days[index]!
+  const screenTime = useScreenTime(d.date)
   const [metric, setMetric] = useState<MeasureKey>('longest')
   const paras = useMemo(() => write(d, days, names), [d, days, names])
   const lines = useMemo(() => paras.flatMap((p) => p.lines), [paras])
@@ -131,10 +152,13 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
   }
   const goDay = (i: number) => {
     if (i < 0 || i >= days.length || i === index) return
-    navigate({ search: { day: i === days.length - 1 ? undefined : days[i]!.date }, replace: true })
+    navigate({ search: { day: i === days.length - 1 ? undefined : days[i]!.date, view: activeView }, replace: true })
     setPinned(null)
     setHover(null)
     setAt(null)
+  }
+  const setMode = (next: 'score' | 'screentime') => {
+    navigate({ search: { day, view: next === 'score' ? undefined : 'screentime' }, replace: true })
   }
   const goNote = (step: 1 | -1) => {
     if (!markers.length) return
@@ -253,8 +277,28 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
         </div>
       </aside>
 
-      <div className="an-main">
-        <h1 className="an-title">{d.isToday ? `Today, ${dayLabel(d.date).replace(/^\w+ /, '')}` : dayLabel(d.date)}</h1>
+      <main className="an-main">
+        <div className="an-head">
+          <h1 className="an-title">{d.isToday ? `Today, ${dayLabel(d.date).replace(/^\w+ /, '')}` : dayLabel(d.date)}</h1>
+          <SegmentedControl
+            value={mode}
+            onValueChange={(v) => v && setMode(v as 'score' | 'screentime')}
+            aria-label="Attention view"
+            size="sm"
+          >
+            <SegmentedControlItem value="score">Score</SegmentedControlItem>
+            <SegmentedControlItem value="screentime">Screen Time</SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        {mode === 'screentime' ? (
+          <ScreenTimeView
+            data={screenTime.data}
+            loading={screenTime.isPending}
+            error={screenTime.error}
+            onRetry={() => void screenTime.refetch()}
+          />
+        ) : (
+          <>
         <div className="an-score">
           <div className="an-zoombar">
             <span className="an-range">
@@ -268,7 +312,7 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
                 </>
               )}
             </span>
-            <span className="an-zoom-hint">{narrow ? 'Pinch or tap a sentence to zoom' : 'Drag across the score to zoom · ⌘ scroll or pinch · ? for keys'}</span>
+            <span className="an-zoom-hint">{narrow ? 'Pinch or tap a sentence to zoom' : `Drag across the score to zoom · ${MOD} scroll or pinch · ? for keys`}</span>
             <span className="an-zoom-btns">
               <Button variant="quiet" size="sm" iconOnly aria-label="Zoom out" disabled={!zoomed} onClick={() => zoomBy(2)}>
                 −
@@ -327,7 +371,9 @@ function Attention({ days, names }: { days: Day[]; names: Map<string, string> })
           <Prose paras={paras} lit={lit} onLit={(l) => setHover(l?.id ?? null)} onPick={(l) => pick(l.id)} numbered={numbered} />
         </div>
         <ScoreLegend />
-      </div>
+          </>
+        )}
+      </main>
     </div>
   )
 }

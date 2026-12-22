@@ -54,6 +54,14 @@ export function prepareProse(rawHtml: string): { html: string; headings: TocHead
     wrap.appendChild(table)
   })
 
+  doc.body.querySelectorAll('img').forEach((img) => {
+    if (!img.hasAttribute('loading')) img.setAttribute('loading', 'lazy')
+    if (!img.hasAttribute('decoding')) img.setAttribute('decoding', 'async')
+    if (!img.closest('a') && !img.hasAttribute('tabindex')) {
+      img.setAttribute('tabindex', '0')
+    }
+  })
+
   return { html: doc.body.innerHTML, headings }
 }
 
@@ -329,6 +337,18 @@ export function Prose({
     }
   }
 
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    const target = e.target as HTMLElement
+    if (target.tagName === 'IMG' && !target.closest('a')) {
+      const src = target.getAttribute('src')
+      if (src) {
+        e.preventDefault()
+        setLightbox({ src, alt: target.getAttribute('alt')?.trim() || 'Attachment' })
+      }
+    }
+  }
+
   return (
     <>
       <div
@@ -336,6 +356,7 @@ export function Prose({
         className={`prose ${className}`}
         dir="auto"
         onClick={onClick}
+        onKeyDown={onKeyDown}
         onChange={onChange}
         dangerouslySetInnerHTML={{ __html: rendered }}
       />

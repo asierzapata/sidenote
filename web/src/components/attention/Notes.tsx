@@ -278,7 +278,10 @@ export function Prose({
                 onBlur={() => onLit(null)}
                 onClick={() => onPick(l)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') onPick(l)
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onPick(l)
+                  }
                 }}
               >
                 {numbered.has(l.id) && <sup className="px-num">{numbered.get(l.id)}</sup>}

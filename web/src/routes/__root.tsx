@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createRootRouteWithContext, redirect, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 
+import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import { AgentsIcon, AttentionIcon, Calendar, CompassIcon, Desk, Search, Sliders } from '../design-system/icons/Icons'
@@ -17,7 +18,7 @@ import { ToastProvider } from '../components/Toast'
 import { UrgentModal, urgentWaiting } from '../components/UrgentModal'
 import { api, type Me } from '../lib/api'
 import { ownerKey, useOwnerKey } from '../lib/auth'
-import { readBreakMode } from '../lib/breakFixtures'
+import { readBreakMode } from '../lib/breakMode'
 import { hasOpenOverlay, MOD, useKeys, useSectionKeys } from '../lib/keyboard'
 import { useLiveUpdates } from '../lib/live'
 import { useConnection } from '../lib/offline'
@@ -35,7 +36,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }
   },
   component: Layout,
+  notFoundComponent: NotFound,
 })
+
+function NotFound() {
+  return (
+    <EmptyState
+      title="Page not found"
+      action={
+        <Button variant="primary" render={<Link to="/" />}>
+          Back to Today
+        </Button>
+      }
+    >
+      This address doesn't match anything in Sidenote.
+    </EmptyState>
+  )
+}
 
 function Layout() {
   const key = useOwnerKey()

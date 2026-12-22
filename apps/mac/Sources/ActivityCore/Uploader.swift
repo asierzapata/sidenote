@@ -30,6 +30,32 @@ public struct Uploader: Sendable {
             let result = await sendOneBatch(outbox)
             switch result {
             case .nothingToSend:
+                let stResult = await flushScreenTime(outbox, maxBatches: maxBatches)
+                switch stResult {
+                case .nothingToSend:
+                    return quarantined ?? (total > 0 ? .uploaded(total) : .nothingToSend)
+                case .uploaded(let n):
+                    return quarantined ?? .uploaded(total + n)
+                case .quarantined:
+                    return stResult
+                case .failed:
+                    return stResult
+                }
+            case .uploaded(let n): total += n
+            case .quarantined: quarantined = result
+            case .failed: return result
+            }
+        }
+        return quarantined ?? .uploaded(total)
+    }
+
+    public func flushScreenTime(_ outbox: Outbox, maxBatches: Int = 50) async -> FlushResult {
+        var total = 0
+        var quarantined: FlushResult?
+        for _ in 0..<maxBatches {
+            let result = await sendOneScreenTimeBatch(outbox)
+            switch result {
+            case .nothingToSend:
                 return quarantined ?? (total > 0 ? .uploaded(total) : .nothingToSend)
             case .uploaded(let n): total += n
             case .quarantined: quarantined = result
@@ -37,6 +63,41 @@ public struct Uploader: Sendable {
             }
         }
         return quarantined ?? .uploaded(total)
+    }
+
+    func sendOneScreenTimeBatch(_ outbox: Outbox) async -> FlushResult {
+        do {
+            let batch = try outbox.pendingScreenTime(limit: Self.maxBatch)
+            guard !batch.isEmpty else { return .nothingToSend }
+            guard let endpoint = config.screenTimeEndpoint else { return fail(outbox, "bad url in config") }
+
+            let body = "{\"spans\":[\(batch.map(\.json).joined(separator: ","))]}"
+            var request = URLRequest(url: endpoint, timeoutInterval: 20)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(body.utf8)
+
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return fail(outbox, "no http response") }
+            switch http.statusCode {
+            case 200..<300:
+                try outbox.deleteScreenTime(seqs: batch.map(\.seq))
+                try outbox.setMeta("last_upload_at", Date().formatted(ActivityEvent.timestampStyle))
+                try outbox.setMeta("last_error", nil)
+                return .uploaded(batch.count)
+            case 400:
+                let reason = String(String(decoding: data, as: UTF8.self).prefix(500))
+                ActivityLog.write("screen-time upload rejected (400), quarantining \(batch.count) spans: \(reason)", file: logFile)
+                try outbox.quarantineScreenTime(seqs: batch.map(\.seq), reason: reason)
+                try outbox.setMeta("last_error", "server rejected screen-time batch (400): \(reason.prefix(120))")
+                return .quarantined(count: batch.count, reason: reason)
+            default:
+                return fail(outbox, "server returned \(http.statusCode)")
+            }
+        } catch {
+            return fail(outbox, "\(error.localizedDescription)")
+        }
     }
 
     func sendOneBatch(_ outbox: Outbox) async -> FlushResult {

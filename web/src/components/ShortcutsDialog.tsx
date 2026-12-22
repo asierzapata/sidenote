@@ -1,6 +1,7 @@
 import { Dialog, DialogBackdrop, DialogCloseButton, DialogContent, DialogTitle } from '../design-system/primitives/Dialog/Dialog'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
+import { MOD } from '../lib/keyboard'
 
 interface ShortcutRow {
   keys: string[]
@@ -16,7 +17,7 @@ const GROUPS: ShortcutGroup[] = [
   {
     title: 'Global',
     items: [
-      { keys: ['⌘K', '/'], label: 'Open command palette' },
+      { keys: [`${MOD}K`, '/'], label: 'Open command palette' },
       { keys: ['?'], label: 'Keyboard shortcuts' },
     ],
   },

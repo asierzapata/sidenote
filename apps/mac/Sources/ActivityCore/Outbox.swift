@@ -8,6 +8,12 @@ public struct PendingEvent: Sendable, Equatable {
     public var threadKey: String?
 }
 
+public struct PendingScreenTimeSpan: Sendable, Equatable {
+    public var seq: Int64
+    public var id: String
+    public var json: String
+}
+
 public enum OutboxError: Error, CustomStringConvertible {
     case sqlite(code: Int32, message: String)
     public var description: String {
@@ -53,6 +59,15 @@ public final class Outbox: @unchecked Sendable {
             );
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS block_threads (block_id TEXT PRIMARY KEY, thread_key TEXT NOT NULL, at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS screen_time_spans (
+              seq INTEGER PRIMARY KEY AUTOINCREMENT,
+              id TEXT NOT NULL UNIQUE,
+              json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS screen_time_quarantine (
+              seq INTEGER PRIMARY KEY, id TEXT NOT NULL, json TEXT NOT NULL,
+              reason TEXT NOT NULL, at TEXT NOT NULL
+            );
             """)
     }
 
@@ -147,6 +162,44 @@ public final class Outbox: @unchecked Sendable {
 
     public func pendingCount() throws -> Int { try scalar("SELECT COUNT(*) FROM events") }
     public func quarantinedCount() throws -> Int { try scalar("SELECT COUNT(*) FROM quarantine") }
+
+    // MARK: Screen Time queue
+
+    public func appendScreenTime(_ spans: [ScreenTimeSpan]) throws {
+        guard !spans.isEmpty else { return }
+        let encoded = try spans.map { ($0.id, try Wire.encode($0)) }
+        try transaction {
+            for (id, json) in encoded {
+                try run("INSERT OR IGNORE INTO screen_time_spans(id, json) VALUES(?1, ?2)", [.text(id), .text(json)])
+            }
+        }
+    }
+
+    public func pendingScreenTime(limit: Int) throws -> [PendingScreenTimeSpan] {
+        try query("SELECT seq, id, json FROM screen_time_spans ORDER BY seq LIMIT ?1", [.int(Int64(limit))]) {
+            PendingScreenTimeSpan(seq: $0.int(0), id: $0.text(1) ?? "", json: $0.text(2) ?? "")
+        }
+    }
+
+    public func deleteScreenTime(seqs: [Int64]) throws {
+        try transaction { for seq in seqs { try run("DELETE FROM screen_time_spans WHERE seq = ?1", [.int(seq)]) } }
+    }
+
+    public func quarantineScreenTime(seqs: [Int64], reason: String) throws {
+        let now = Date().formatted(ActivityEvent.timestampStyle)
+        try transaction {
+            for seq in seqs {
+                try run("""
+                    INSERT OR REPLACE INTO screen_time_quarantine(seq, id, json, reason, at)
+                    SELECT seq, id, json, ?2, ?3 FROM screen_time_spans WHERE seq = ?1
+                    """, [.int(seq), .text(reason), .text(now)])
+                try run("DELETE FROM screen_time_spans WHERE seq = ?1", [.int(seq)])
+            }
+        }
+    }
+
+    public func pendingScreenTimeCount() throws -> Int { try scalar("SELECT COUNT(*) FROM screen_time_spans") }
+    public func quarantinedScreenTimeCount() throws -> Int { try scalar("SELECT COUNT(*) FROM screen_time_quarantine") }
 
     public func meta(_ key: String) throws -> String? {
         try query("SELECT value FROM meta WHERE key = ?1", [.text(key)]) { $0.text(0) }.first ?? nil

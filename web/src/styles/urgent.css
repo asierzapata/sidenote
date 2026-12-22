@@ -34,6 +34,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .urgent-head {
@@ -108,9 +109,9 @@
 
 @media (max-width: 820px) {
   .urgent {
-    inset: auto var(--space-8) var(--space-8);
+    inset: auto var(--space-8) calc(var(--space-8) + env(safe-area-inset-bottom));
     width: auto;
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px - env(safe-area-inset-bottom));
   }
 
   .urgent:is([data-starting-style], [data-ending-style]) {

@@ -40,7 +40,7 @@ function KeyScreen() {
       else navigate({ to: '/' })
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError("That key doesn't open Sidenote.")
-      else setError(err instanceof Error ? err.message : 'Something went wrong.')
+      else setError(err instanceof Error ? err.message : "Couldn't sign in. Check your connection and try again.")
     } finally {
       setChecking(false)
     }
@@ -61,6 +61,7 @@ function KeyScreen() {
             type="password"
             autoComplete="current-password"
             autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
             autoFocus
             value={key}

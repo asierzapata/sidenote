@@ -13,7 +13,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { useDismissToast, useToast } from '../components/Toast'
-import { readBreakMode } from './breakFixtures'
+import { readBreakMode } from './breakMode'
 import { refreshWorker } from './offline'
 
 declare const __SIDENOTE_BUILD__: string

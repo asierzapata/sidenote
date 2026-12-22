@@ -10,7 +10,7 @@ import { useEffect } from 'react'
 
 import { forgetKey, ownerKey } from './auth'
 import { clientId } from './client'
-import { readBreakMode } from './breakFixtures'
+import { readBreakMode } from './breakMode'
 import { setStreamUp } from './offline'
 import { keys } from './queries'
 import { checkForUpdate } from './update'

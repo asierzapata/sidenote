@@ -557,6 +557,17 @@ body:has(.lg-home:not(.dy)) {
   overflow: hidden;
 }
 
+@media (pointer: coarse) {
+  .lg-capture-input {
+    font-size: var(--type-input-size);
+  }
+}
+
+.lg-capture:has(.lg-capture-input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .lg-capture-input::placeholder {
   color: var(--color-text-secondary);
 }

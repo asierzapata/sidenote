@@ -288,7 +288,7 @@ function SearchScreen() {
       <PageHeader>
         <PageHeaderLeading>
           <PageHeaderTitle>Archive</PageHeaderTitle>
-          <PageHeaderMeta>{countText}</PageHeaderMeta>
+          <PageHeaderMeta role="status" aria-live="polite">{countText}</PageHeaderMeta>
         </PageHeaderLeading>
 
         <PageHeaderActions>
@@ -332,6 +332,9 @@ function SearchScreen() {
               ref={inputRef}
               type="search"
               shape="pill"
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="search"
               placeholder="Search entries and margin notes…"
               value={text}
               onValueChange={setText}
@@ -344,7 +347,10 @@ function SearchScreen() {
               iconOnly
               size="sm"
               aria-label="Clear search query"
-              onClick={() => setText('')}
+              onClick={() => {
+                setText('')
+                inputRef.current?.focus()
+              }}
             >
               <Close size={12} />
             </Button>

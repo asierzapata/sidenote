@@ -145,7 +145,7 @@ function stateBadge(entry: EntryDetail): { label: string; level?: 'normal' | 'ur
 function EntryScreen() {
   const id = Number(Route.useParams().id)
   const { deleted } = Route.useSearch()
-  const { data: entry, isPending, error } = useEntry(id, { includeDeleted: deleted === '1' })
+  const { data: entry, isPending, error, refetch } = useEntry(id, { includeDeleted: deleted === '1' })
   const router = useRouter()
   const navigate = useNavigate()
   const back = () => (window.history.length > 1 ? router.history.back() : navigate({ to: '/' }))
@@ -166,7 +166,14 @@ function EntryScreen() {
         <p className="quiet">
           {error.message === 'not found' ? "This entry doesn't exist, or it was deleted." : error.message}
         </p>
-        <Button render={<Link to="/" />}>Back to Today</Button>
+        <div className="en-error-actions">
+          {error.message !== 'not found' && (
+            <Button variant="primary" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          )}
+          <Button render={<Link to="/" />}>Back to Today</Button>
+        </div>
       </main>
     )
   }
@@ -268,7 +275,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     null,
     (v) => v === null,
   )
-  const [progress, setProgress] = useState(0)
+  const progressFillRef = useRef<HTMLDivElement | null>(null)
   const [showProgress, setShowProgress] = useState(false)
   const [matchedQuoteIds, setMatchedQuoteIds] = useState<Set<number>>(() => new Set())
 
@@ -294,12 +301,19 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const rewriter = entry.key ? (entry.author.kind === 'agent' ? entry.author.name : 'Its agent') : null
   const flagged = entry.owner_attention !== 'none'
 
-  function edit(patch: Record<string, unknown>, message: string, undo: Record<string, unknown>, refetch = false) {
+  function edit(
+    patch: Record<string, unknown>,
+    message: string,
+    undo: Record<string, unknown>,
+    refetch = false,
+    onDone?: () => void,
+  ) {
     if ('body' in patch || 'title' in patch) selfEditRef.current = true
     action.mutate(
       { kind: 'patch', id: entry.id, patch },
       {
         onSuccess: () => {
+          onDone?.()
           if (refetch) client.invalidateQueries({ queryKey: keys.entry(entry.id) })
           toast({
             message,
@@ -338,15 +352,18 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   function saveEditing() {
-    if (!editing) return
+    if (!editing || action.isPending) return
     const title = editing.title.trim()
     if (!title) return toast({ message: 'A title is needed' })
     const patch: Record<string, unknown> = {}
     const undo: Record<string, unknown> = {}
     if (title !== entry.title) Object.assign(patch, { title }) && Object.assign(undo, { title: entry.title })
     if (editing.body !== entry.body) Object.assign(patch, { body: editing.body }) && Object.assign(undo, { body: entry.body })
-    setEditing(null)
-    if (Object.keys(patch).length) edit(patch, 'Saved', undo, true)
+    if (!Object.keys(patch).length) {
+      setEditing(null)
+      return
+    }
+    edit(patch, 'Saved', undo, true, () => setEditing(null))
   }
 
   const mainRef = useRef<HTMLElement>(null)
@@ -579,8 +596,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const updateProgress = () => {
       const max = el.scrollHeight - el.clientHeight
       const long = el.scrollHeight > el.clientHeight * 2 && max > 0
-      setShowProgress(long)
-      setProgress(long ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0)
+      setShowProgress((prev) => (prev === long ? prev : long))
+      const ratio = long ? Math.min(1, Math.max(0, el.scrollTop / max)) : 0
+      if (progressFillRef.current) {
+        progressFillRef.current.style.transform = `scaleX(${ratio})`
+      }
     }
 
     const onScroll = () => {
@@ -991,7 +1011,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
         {showProgress && (
           <div className="en-progress" aria-hidden="true">
-            <div className="en-progress-fill" style={{ transform: `scaleX(${progress})` }} />
+            <div ref={progressFillRef} className="en-progress-fill" style={{ transform: 'scaleX(0)' }} />
           </div>
         )}
       </div>
@@ -1231,6 +1251,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   type="file"
                   accept={IMAGE_ACCEPT}
                   multiple
+                  aria-label="Attach image"
                   className="visually-hidden"
                   tabIndex={-1}
                   onChange={(e) => {
@@ -1277,8 +1298,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   <Button variant="quiet" size="sm" onClick={() => setEditing(null)}>
                     Cancel
                   </Button>
-                  <Button variant="primary" size="sm" disabled={editUpload.uploading} onClick={saveEditing}>
-                    Save
+                  <Button variant="primary" size="sm" disabled={editUpload.uploading || action.isPending} onClick={saveEditing}>
+                    {action.isPending ? 'Saving…' : 'Save'}
                   </Button>
                 </div>
               </div>
@@ -1385,6 +1406,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                   type="file"
                   accept={IMAGE_ACCEPT}
                   multiple
+                  aria-label="Attach image to note"
                   className="visually-hidden"
                   tabIndex={-1}
                   onChange={(e) => {
@@ -1536,14 +1558,19 @@ function MarginNote({
   )
 
   function save(value: string) {
+    if (noteAction.isPending) return
     const body = value.trim()
-    setDraft(null)
-    if (!body || body === note.body) return
+    if (!body || body === note.body) {
+      setDraft(null)
+      return
+    }
     noteAction.mutate(
       { kind: 'edit', id: note.id, body },
       {
-        onSuccess: () =>
-          toast({ message: 'Note saved', undo: () => noteAction.mutate({ kind: 'edit', id: note.id, body: note.body }) }),
+        onSuccess: () => {
+          setDraft(null)
+          toast({ message: 'Note saved', undo: () => noteAction.mutate({ kind: 'edit', id: note.id, body: note.body }) })
+        },
         onError: (e) => toast({ message: e.message }),
       },
     )

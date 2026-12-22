@@ -39,3 +39,16 @@ nonisolated enum ClaudeDesktopLookup {
     @concurrent
     static func focused() async -> ClaudeDesktopSession? { sessions.focused() }
 }
+
+/// Reading macOS's Screen Time database (`knowledgeC.db`) is disk work: keep it off the main actor.
+nonisolated enum ScreenTimeLookup {
+    static let reader = ScreenTimeReader()
+
+    @concurrent
+    static func hasAccess() async -> Bool { ScreenTimeReader.hasFullDiskAccess() }
+
+    @concurrent
+    static func read(sinceCreationDate: Double?) async -> Result<ScreenTimeBatchResult, any Error> {
+        Result { try reader.readSpans(sinceCreationDate: sinceCreationDate) }
+    }
+}

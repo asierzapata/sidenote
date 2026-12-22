@@ -120,13 +120,21 @@ export function PreferencesDrawer({ open, onClose }: Props) {
     }
   }
 
+  const [removingSub, setRemovingSub] = useState<PushSubscriptionRecord | null>(null)
+  const [removingBusy, setRemovingBusy] = useState(false)
+
   const removeOther = async (sub: PushSubscriptionRecord) => {
+    if (removingBusy) return
+    setRemovingBusy(true)
     try {
       await api<void>('DELETE', `/push/subscriptions/${sub.id}`)
       setSubs((prev) => (prev ?? []).filter((s) => s.id !== sub.id))
+      setRemovingSub(null)
       toast({ message: `Removed ${sub.user_agent || 'device'}` })
     } catch (e) {
       toast({ message: e instanceof Error ? e.message : 'Could not remove device' })
+    } finally {
+      setRemovingBusy(false)
     }
   }
 
@@ -212,7 +220,7 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                   title={<span title={d.user_agent || undefined}>{d.user_agent || 'Subscribed device'}</span>}
                   description={`${LEVEL[d.level].name} · ${d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}`}
                   control={
-                    <Button variant="quiet" size="sm" voice="label" onClick={() => removeOther(d)}>
+                    <Button variant="quiet" size="sm" voice="label" disabled={removingBusy} onClick={() => setRemovingSub(d)}>
                       Remove
                     </Button>
                   }
@@ -243,6 +251,27 @@ export function PreferencesDrawer({ open, onClose }: Props) {
           </footer>
         </DrawerContent>
       </Drawer>
+
+      <AlertDialog open={!!removingSub} onOpenChange={(next) => !next && setRemovingSub(null)}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Remove {removingSub?.user_agent || 'this device'}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This device will stop receiving push notifications from Sidenote until you turn them back on there.
+          </AlertDialogDescription>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
+            <Button
+              tone="danger"
+              size="sm"
+              disabled={removingBusy}
+              onClick={() => removingSub && void removeOther(removingSub)}
+            >
+              {removingBusy ? 'Removing…' : 'Remove'}
+            </Button>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogBackdrop />
@@ -413,11 +442,14 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
     )
   }
 
+  const [revokingKey, setRevokingKey] = useState<DeviceKey | null>(null)
+
   function handleRevoke(key: DeviceKey) {
     action.mutate(
       { kind: 'revoke', id: key.id },
       {
         onSuccess: () => {
+          setRevokingKey(null)
           setMinted((cur) => (cur?.key.id === key.id ? null : cur))
           toast({ message: `Revoked ${key.name}` })
         },
@@ -479,7 +511,7 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
             title={<span title={k.name} dir="auto">{k.name}</span>}
             description={k.last_used_at ? `used ${ago(k.last_used_at)}` : `created ${ago(k.created_at)}`}
             control={
-              <Button variant="quiet" size="sm" voice="label" tone="danger" disabled={action.isPending} onClick={() => handleRevoke(k)}>
+              <Button variant="quiet" size="sm" voice="label" tone="danger" disabled={action.isPending} onClick={() => setRevokingKey(k)}>
                 Revoke
               </Button>
             }
@@ -499,6 +531,26 @@ function CaptureDeviceKeys({ open }: { open: boolean }) {
           }
         />
       </Group>
+      <AlertDialog open={!!revokingKey} onOpenChange={(next) => !next && setRevokingKey(null)}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Revoke {revokingKey?.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Any Shortcut or script using this token will stop working right away. This can't be undone.
+          </AlertDialogDescription>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
+            <Button
+              tone="danger"
+              size="sm"
+              disabled={action.isPending}
+              onClick={() => revokingKey && handleRevoke(revokingKey)}
+            >
+              {action.isPending ? 'Revoking…' : 'Revoke'}
+            </Button>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }

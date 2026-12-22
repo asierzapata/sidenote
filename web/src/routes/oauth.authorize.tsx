@@ -65,7 +65,9 @@ function Consent() {
 
   if (!req) {
     const message =
-      request.error instanceof ApiError ? request.error.message : 'Something went wrong. Try connecting again from the app.'
+      request.error instanceof ApiError
+        ? request.error.message
+        : "Couldn't load the connection request. Try connecting again from the app."
     return (
       <main className="key-screen">
         <div className="key-form consent">
@@ -82,7 +84,12 @@ function Consent() {
     { value: NEW, label: 'A new agent' },
     ...agents.map((a) => ({ value: String(a.id), label: a.name })),
   ]
-  const error = approve.error instanceof ApiError ? approve.error.message : approve.error ? 'Something went wrong.' : null
+  const error =
+    approve.error instanceof ApiError
+      ? approve.error.message
+      : approve.error
+        ? "Couldn't approve the connection. Check your connection and try again."
+        : null
 
   return (
     <main className="key-screen">

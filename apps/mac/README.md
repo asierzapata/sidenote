@@ -65,6 +65,7 @@ a `rex_block` ref and the app can map block to thread.
 | Permission | Needed for | Without it |
 |---|---|---|
 | Accessibility (System Settings > Privacy & Security > Accessibility) | Notification triggers: observes the NotificationCenter process and classifies each banner as slack/claude/mail/calendar/other from non-text identifiers only | App works; the menu says so; no `trigger` events |
+| Full Disk Access (System Settings > Privacy & Security > Full Disk Access) | Screen Time import: reads `~/Library/Application Support/Knowledge/knowledgeC.db` read-only for Mac, iPhone and iPad app sessions and bare website domains | App works; the menu says so; no Screen Time spans |
 
 Nothing else is requested: focus uses `NSWorkspace`, idle time uses `CGEventSource`, lock and
 sleep use system notifications.

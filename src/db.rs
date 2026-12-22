@@ -24,6 +24,7 @@ fn migrations() -> Migrations<'static> {
         M::up(include_str!("../migrations/011_push_retries.sql")),
         M::up(include_str!("../migrations/012_tokens_and_agents.sql")),
         M::up(include_str!("../migrations/013_attachments.sql")),
+        M::up(include_str!("../migrations/014_screen_time.sql")),
     ])
 }
 

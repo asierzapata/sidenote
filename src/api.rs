@@ -76,6 +76,7 @@ pub fn router() -> Router<AppState> {
         .route("/activity/visits", get(activity_visits))
         .route("/activity/metrics", get(activity_metrics))
         .route("/activity/threads", get(activity_threads))
+        .route("/activity/screen-time", post(post_activity_screen_time).get(activity_screen_time))
         .route("/oauth/request", get(crate::oauth::request))
         .route("/oauth/approve", post(crate::oauth::approve))
         .route("/push/vapid-key", get(vapid_key))
@@ -1210,6 +1211,43 @@ async fn activity_metrics(caller: Caller, Query(q): Query<ActivityMetricsQuery>)
 async fn activity_threads(caller: Caller) -> Result<Json<serde_json::Value>, ApiError> {
     let threads = caller.call(|conn, _, _| crate::activity::threads(conn)).await?;
     Ok(Json(json!({ "threads": threads })))
+}
+
+async fn post_activity_screen_time(
+    caller: Caller,
+    Body(batch): Body<crate::activity::screen_time::ScreenTimeBatch>,
+) -> Result<axum::response::Response, ApiError> {
+    let Actor::Agent(agent_id) = caller.actor else {
+        return Err(ApiError::Forbidden);
+    };
+    let ingested = caller
+        .call(move |conn, _, now| crate::activity::screen_time::ingest(conn, now, agent_id, batch))
+        .await?;
+    let mut res = Json(&ingested).into_response();
+    if ingested.accepted == 0 {
+        res.extensions_mut().insert(crate::live::Unchanged);
+    }
+    Ok(res)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityScreenTimeQuery {
+    from: Option<String>,
+    to: Option<String>,
+    device: Option<String>,
+}
+
+async fn activity_screen_time(
+    caller: Caller,
+    Query(q): Query<ActivityScreenTimeQuery>,
+) -> Result<Json<crate::activity::screen_time::ScreenTime>, ApiError> {
+    let data = caller
+        .call(move |conn, _, now| {
+            crate::activity::screen_time::read(conn, now, q.from.as_deref(), q.to.as_deref(), q.device.as_deref())
+        })
+        .await?;
+    Ok(Json(data))
 }
 
 // ---------------------------------------------------------------------------------------

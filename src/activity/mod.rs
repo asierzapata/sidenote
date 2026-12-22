@@ -13,6 +13,7 @@
 
 pub mod derive;
 pub mod metrics;
+pub mod screen_time;
 
 use std::collections::HashSet;
 
@@ -30,7 +31,7 @@ use crate::settings;
 macro_rules! string_enum {
     ($(#[$meta:meta])* $name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
         $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
         pub enum $name { $(#[serde(rename = $text)] $variant),+ }
 
         impl $name {
@@ -172,7 +173,7 @@ impl Signal {
 /// The most activity events one batch may carry.
 pub const MAX_BATCH: usize = 1000;
 /// An event dated further ahead than this is a broken clock, not a late event.
-const FUTURE_SLACK: Duration = Duration::minutes(10);
+pub(crate) const FUTURE_SLACK: Duration = Duration::minutes(10);
 
 /// A batch as it arrives. The items stay raw JSON until `ingest` checks them one by one, so
 /// a rejection can say which item and why.
@@ -234,7 +235,7 @@ struct Thread {
     rex_session: Option<String>,
 }
 
-fn bad_item<T>(what: &str, index: usize, reason: impl std::fmt::Display) -> Result<T, ApiError> {
+pub(crate) fn bad_item<T>(what: &str, index: usize, reason: impl std::fmt::Display) -> Result<T, ApiError> {
     Err(ApiError::BadRequest(format!("{what}[{index}]: {reason}")))
 }
 
@@ -292,7 +293,7 @@ fn is_pr(s: &str) -> bool {
         && number.chars().all(|c| c.is_ascii_digit())
 }
 
-fn is_bundle_id(s: &str) -> bool {
+pub(crate) fn is_bundle_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 128 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
 
@@ -490,7 +491,7 @@ const MAX_RANGE: Duration = Duration::days(92);
 /// `from` and `to` as moments. Each is a timestamp or a day in my timezone: a `from` day
 /// starts at its midnight and a `to` day ends at its end, so `from=2026-12-08&to=2026-12-08`
 /// is that day. Without them: from the start of today, to now. Never later than now.
-fn resolve_range(conn: &Connection, now: &str, from: Option<&str>, to: Option<&str>) -> Result<(derive::Range, chrono_tz::Tz), ApiError> {
+pub(crate) fn resolve_range(conn: &Connection, now: &str, from: Option<&str>, to: Option<&str>) -> Result<(derive::Range, chrono_tz::Tz), ApiError> {
     let tz = settings::timezone(conn)?;
     let now_at = DateTime::parse_from_rfc3339(now).map(|t| t.to_utc()).unwrap_or_default();
     let bound = |raw: &str, name: &str, end: bool| -> Result<DateTime<Utc>, ApiError> {

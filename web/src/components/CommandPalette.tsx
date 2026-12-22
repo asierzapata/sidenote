@@ -279,6 +279,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
             </span>
             <CommandInput
               className="cp-input"
+              enterKeyHint="search"
               aria-label="Search entries, labels, correspondents, and actions"
               placeholder={
                 // A phone-width field truncates the long hint mid-word.
@@ -401,7 +402,7 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
                 <Kbd >Esc</Kbd> close
               </span>
             </div>
-            <span className="cp-foot-count">
+            <span className="cp-foot-count" role="status" aria-live="polite">
               {isFetching && debounced
                 ? 'Searching…'
                 : debounced

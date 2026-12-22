@@ -163,6 +163,8 @@ body:has(.sr-root) {
 
 .sr-row:has(.sr-entry-link:focus-visible) {
   background: var(--color-fill-hover);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .sr-row[data-quiet] {

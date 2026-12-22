@@ -4,6 +4,15 @@
 
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Group, GroupRow } from '../design-system/patterns/Group/Group'
+import {
+  AlertDialog,
+  AlertDialogActions,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '../design-system/primitives/Dialog/AlertDialog'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerBody, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { useEffect, useMemo, useState } from 'react'
@@ -162,6 +171,8 @@ function LabelsScreen() {
 function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Label[]; onMerged: () => void }) {
   const [name, setName] = useState(label.name)
   const [into, setInto] = useState<string | null>(null)
+  const [confirmMerge, setConfirmMerge] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const rename = useLabelAction()
   const merge = useLabelAction()
   const remove = useLabelAction()
@@ -238,15 +249,7 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
             onSubmit={(e) => {
               e.preventDefault()
               if (!target || merge.isPending) return
-              merge.mutate(
-                { kind: 'merge', id: label.id, into: target.id },
-                {
-                  onSuccess: () => {
-                    toast({ message: `Merged into #${target.name}` })
-                    onMerged()
-                  },
-                },
-              )
+              setConfirmMerge(true)
             }}
           >
             <Field invalid={!!merge.error}>
@@ -287,11 +290,64 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
               title={remove.isPending ? 'Deleting…' : 'Delete unused'}
               tone="danger"
               disabled={remove.isPending}
+              onClick={() => setConfirmDelete(true)}
+            />
+          </Group>
+        </>
+      )}
+
+      <AlertDialog open={confirmMerge} onOpenChange={setConfirmMerge}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Merge #{label.name} into #{target?.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Every entry carrying #{label.name} will move to #{target?.name}, and #{label.name} will be removed. This can't be undone.
+          </AlertDialogDescription>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
+            <Button
+              tone="danger"
+              size="sm"
+              disabled={merge.isPending || !target}
+              onClick={() => {
+                if (!target || merge.isPending) return
+                merge.mutate(
+                  { kind: 'merge', id: label.id, into: target.id },
+                  {
+                    onSuccess: () => {
+                      setConfirmMerge(false)
+                      toast({ message: `Merged into #${target.name}` })
+                      onMerged()
+                    },
+                  },
+                )
+              }}
+            >
+              {merge.isPending ? 'Merging…' : `Merge into #${target?.name}`}
+            </Button>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete #{label.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This unused label will be removed permanently.
+          </AlertDialogDescription>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
+            <Button
+              tone="danger"
+              size="sm"
+              disabled={remove.isPending}
               onClick={() =>
                 remove.mutate(
                   { kind: 'delete', id: label.id },
                   {
                     onSuccess: () => {
+                      setConfirmDelete(false)
                       toast({ message: `Deleted #${label.name}` })
                       onMerged()
                     },
@@ -299,10 +355,12 @@ function LabelInspector({ label, labels, onMerged }: { label: Label; labels: Lab
                   },
                 )
               }
-            />
-          </Group>
-        </>
-      )}
+            >
+              {remove.isPending ? 'Deleting…' : 'Delete'}
+            </Button>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
     </PaneSection>
   )
 }

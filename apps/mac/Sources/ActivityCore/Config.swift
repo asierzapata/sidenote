@@ -43,4 +43,10 @@ public struct Config: Codable, Sendable, Equatable {
         while base.hasSuffix("/") { base.removeLast() }
         return URL(string: base + "/api/v1/activity/events")
     }
+
+    public var screenTimeEndpoint: URL? {
+        var base = url
+        while base.hasSuffix("/") { base.removeLast() }
+        return URL(string: base + "/api/v1/activity/screen-time")
+    }
 }

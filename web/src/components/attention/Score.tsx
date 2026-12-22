@@ -292,17 +292,27 @@ export function ScoreChart({
           ))}
         </svg>
         {MARK > 0 && (
-          <svg className="ps-markers" width={W} height={MARK}>
+          <svg className="ps-markers" width={W} height={MARK} aria-label="Note markers">
             {markers!
               .filter((m) => m.t >= from && m.t <= to)
               .map((m) => (
                 <g
                   key={m.id}
                   className="ps-marker"
+                  tabIndex={0}
+                  aria-label={`Zoom to note ${m.n}`}
                   data-lit={litMarker === m.id || undefined}
                   onPointerEnter={(e) => e.pointerType === 'mouse' && onMarker?.(m.id)}
                   onPointerLeave={(e) => e.pointerType === 'mouse' && onMarker?.(null)}
+                  onFocus={() => onMarker?.(m.id)}
+                  onBlur={() => onMarker?.(null)}
                   onClick={() => onMarkerPick?.(m.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      onMarkerPick?.(m.id)
+                    }
+                  }}
                 >
                   <circle cx={x(m.t)} cy={12} r={12} className="ps-marker-hit" />
                   <circle cx={x(m.t)} cy={12} r={9} />
@@ -318,6 +328,8 @@ export function ScoreChart({
           width={W}
           height={H}
           className="ps-svg"
+          role="img"
+          aria-label="Attention score timeline"
           data-zoomed={zoomed || undefined}
           onPointerDown={down}
           onPointerMove={move}

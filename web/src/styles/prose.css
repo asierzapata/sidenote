@@ -115,6 +115,11 @@
   border-radius: var(--radius-md);
 }
 
+.prose img:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .prose ul,
 .prose ol {
   padding-left: 1.4em;
@@ -536,13 +541,16 @@
   text-underline-offset: 2px;
 }
 
-.prose-lightbox-open:hover {
-  color: var(--color-text);
+@media (hover: hover) and (pointer: fine) {
+  .prose-lightbox-open:hover {
+    color: var(--color-text);
+  }
 }
 
 .prose-lightbox-body {
   padding: var(--space-16);
   overflow: auto;
+  overscroll-behavior: contain;
   display: flex;
   align-items: center;
   justify-content: center;

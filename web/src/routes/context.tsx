@@ -1245,14 +1245,16 @@ function Picker({
   items,
   value,
   onChange,
+  ariaLabel,
 }: {
   items: { value: string; label: string }[]
   value: string
   onChange: (value: string) => void
+  ariaLabel?: string
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => v != null && onChange(String(v))}>
-      <SelectTrigger />
+      <SelectTrigger aria-label={ariaLabel} />
       <SelectContent>
         {items.map((o) => (
           <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
@@ -1275,6 +1277,7 @@ function AgentsPreview({ agents }: { agents: Agent[] }) {
         <Eyebrow>Reading as</Eyebrow>
         <div className="cx-preview-picker">
           <Picker
+            ariaLabel="Reading as"
             items={items}
             value={agent ? String(agent) : ALL_AGENTS}
             onChange={(v) => setAgent(v === ALL_AGENTS ? null : Number(v))}

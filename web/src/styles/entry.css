@@ -1013,8 +1013,21 @@ body:has(.en-root) {
   border-radius: var(--radius-md);
 }
 
-.en-backlink-link:hover {
-  background: var(--color-fill-hover);
+@media (hover: hover) and (pointer: fine) {
+  .en-backlink-link:hover {
+    background: var(--color-fill-hover);
+  }
+}
+
+.en-backlink-link:active {
+  background: var(--color-fill-press);
+}
+
+.en-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
 }
 
 .en-backlink-title {

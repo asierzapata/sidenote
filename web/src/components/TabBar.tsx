@@ -56,7 +56,7 @@ export function TabBar({
       width.set(slot.w)
       if (instant || reduce) x.set(slot.x)
       // Bounce only when a flick threw it; a tap lands without overshoot.
-      else animate(x, slot.x, { type: 'spring', duration: 0.4, bounce: velocity ? 0.18 : 0, velocity })
+      else animate(x, slot.x, { type: 'spring', visualDuration: 0.25, bounce: velocity ? 0.18 : 0, velocity })
     },
     [reduce, width, x],
   )

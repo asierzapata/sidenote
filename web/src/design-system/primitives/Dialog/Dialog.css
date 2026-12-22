@@ -55,8 +55,10 @@
     color: var(--color-text-tertiary);
   }
 
-  .dialog-close:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .dialog-close:hover {
+      color: var(--color-text);
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

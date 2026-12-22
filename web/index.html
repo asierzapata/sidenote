@@ -6,6 +6,17 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" data-scheme="light" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f0f" data-scheme="dark" />
+    <script>
+      try {
+        var s = localStorage.getItem('color-scheme');
+        if (s === 'light' || s === 'dark') {
+          var m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = s;
+          var c = s === 'light' ? '#ffffff' : '#0f0f0f';
+          document.querySelectorAll('meta[name="theme-color"]').forEach(function (t) { t.content = c; });
+        }
+      } catch (e) {}
+    </script>
     <meta name="referrer" content="no-referrer" />
     <meta property="csp-nonce" />
     <meta name="mobile-web-app-capable" content="yes" />

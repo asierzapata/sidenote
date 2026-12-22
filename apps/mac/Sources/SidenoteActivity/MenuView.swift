@@ -13,6 +13,9 @@ struct MenuView: View {
         if !collector.accessibilityGranted {
             Button("Accessibility not granted: no notification triggers") { collector.openAccessibilitySettings() }
         }
+        if !collector.fullDiskAccessGranted {
+            Button("Full Disk Access not granted: no Screen Time") { collector.openFullDiskAccessSettings() }
+        }
         if !collector.rexAvailable {
             Text("Rex CLI not found: Rex blocks tracked as plain focus")
         }

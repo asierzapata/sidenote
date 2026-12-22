@@ -26,6 +26,7 @@ final class Collector {
     private(set) var effectivePresence: Presence = .active
     private(set) var pausedUntil: Date?
     private(set) var accessibilityGranted = NotificationWatcher.isTrusted
+    private(set) var fullDiskAccessGranted = ScreenTimeReader.hasFullDiskAccess()
     private(set) var rexAvailable = RexWatcher.locate() != nil
     private(set) var pending = 0
     private(set) var quarantined = 0
@@ -94,6 +95,12 @@ final class Collector {
                 try? await Task.sleep(for: .seconds(30))
             }
         }
+        Task { [weak self] in  // 5 min Screen Time import (knowledgeC.db)
+            while !Task.isCancelled {
+                await self?.importScreenTime()
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
     }
 
     // MARK: Pause
@@ -109,6 +116,12 @@ final class Collector {
     }
 
     func openAccessibilitySettings() { NotificationWatcher.openSettings() }
+
+    func openFullDiskAccessSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     // MARK: Presence
 
@@ -329,6 +342,34 @@ final class Collector {
         recorder.record(.trigger(source))
     }
 
+    // MARK: Screen Time (Full Disk Access)
+
+    private func importScreenTime() async {
+        let access = await ScreenTimeLookup.hasAccess()
+        fullDiskAccessGranted = access
+        guard access, let outbox = recorder.outbox else { return }
+
+        let watermark = (try? outbox.meta("screen_time_watermark")).flatMap(Double.init)
+        switch await ScreenTimeLookup.read(sinceCreationDate: watermark) {
+        case .success(let batch):
+            guard !batch.spans.isEmpty || batch.maxCreationDate != nil else { return }
+            do {
+                try outbox.appendScreenTime(batch.spans)
+                if let maxCreated = batch.maxCreationDate {
+                    try outbox.setMeta("screen_time_watermark", String(maxCreated))
+                }
+                if !batch.spans.isEmpty {
+                    ActivityLog.write("screen-time: queued \(batch.spans.count) spans")
+                }
+            } catch {
+                ActivityLog.write("screen-time: outbox append failed: \(error)")
+            }
+            refreshOutboxStatus()
+        case .failure(let error):
+            ActivityLog.write("screen-time: read failed: \(error)")
+        }
+    }
+
     // MARK: Upload and status
 
     private func upload() async {
@@ -345,8 +386,12 @@ final class Collector {
 
     private func refreshOutboxStatus() {
         guard let outbox = recorder.outbox else { lastError = "outbox unavailable"; return }
-        pending = (try? outbox.pendingCount()) ?? pending
-        quarantined = (try? outbox.quarantinedCount()) ?? quarantined
+        let pendingEvents = (try? outbox.pendingCount()) ?? 0
+        let pendingST = (try? outbox.pendingScreenTimeCount()) ?? 0
+        pending = pendingEvents + pendingST
+        let quarantinedEvents = (try? outbox.quarantinedCount()) ?? 0
+        let quarantinedST = (try? outbox.quarantinedScreenTimeCount()) ?? 0
+        quarantined = quarantinedEvents + quarantinedST
         lastUploadAt = try? outbox.meta("last_upload_at")
         lastError = try? outbox.meta("last_error")
     }

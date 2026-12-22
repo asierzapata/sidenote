@@ -66,6 +66,38 @@ export interface ApiMetrics {
   groups: ApiDayMetrics[]
 }
 
+export type ScreenTimeDevice = 'mac' | 'iphone' | 'ipad' | 'other'
+export type ScreenTimeSpanKind = 'app' | 'web'
+
+export interface ApiScreenTimeSpan {
+  id: string
+  device: ScreenTimeDevice
+  device_model: string | null
+  kind: ScreenTimeSpanKind
+  target: string
+  category: 'terminal' | 'browser' | 'comms' | 'editor' | 'other'
+  start: string
+  end: string
+  seconds: number
+}
+
+export interface ApiScreenTime {
+  from: string
+  to: string
+  spans: ApiScreenTimeSpan[]
+  summary: {
+    total_seconds: number
+    by_device: { device: ScreenTimeDevice; seconds: number }[]
+    by_target: {
+      kind: ScreenTimeSpanKind
+      target: string
+      category: 'terminal' | 'browser' | 'comms' | 'editor' | 'other'
+      device: ScreenTimeDevice
+      seconds: number
+    }[]
+  }
+}
+
 // ── What the page draws ─────────────────────────────────────────────────────────
 
 export type Pull = 'slack' | 'agent' | 'mail' | 'calendar' | 'other'
@@ -251,4 +283,79 @@ export const measures: Record<MeasureKey, { label: string; short: string; value:
   switches: { label: 'Switches', short: 'Switches', value: (d) => d.switches, format: String, better: 'low' },
   waiting: { label: 'Waiting on you', short: 'Waiting', value: (d) => d.metrics?.waiting_on_me.total_seconds ?? 0, format: dur, better: 'low' },
   pulls: { label: 'Pulled away', short: 'Pulled', value: (d) => d.metrics?.interruptions ?? 0, format: String, better: 'low' },
+}
+
+// ── Screen Time grouping ───────────────────────────────────────────────────────
+
+export const DEVICE_LABELS: Record<ScreenTimeDevice, string> = {
+  mac: 'Mac',
+  iphone: 'iPhone',
+  ipad: 'iPad',
+  other: 'Other',
+}
+
+export interface ScreenTimeBlockItem {
+  kind: ScreenTimeSpanKind
+  target: string
+  label: string
+  device: ScreenTimeDevice
+  seconds: number
+}
+
+export interface ScreenTimeBlock {
+  start: number
+  end: number
+  /** Active app seconds in this block (capped at block length for the fill bar). */
+  appSeconds: number
+  /** Primary item to label the block (longest app, or longest domain if only web spans). */
+  primary: ScreenTimeBlockItem
+  items: ScreenTimeBlockItem[]
+}
+
+/** Groups Screen Time spans into Hindsight-style calendar blocks (15, 30 or 60 minutes). */
+export function bucketScreenTime(spans: ApiScreenTimeSpan[], blockMinutes: 15 | 30 | 60): ScreenTimeBlock[] {
+  const stepMs = blockMinutes * 60_000
+  const buckets = new Map<number, Map<string, ScreenTimeBlockItem>>()
+
+  for (const s of spans) {
+    const start = ms(s.start)
+    const end = ms(s.end)
+    if (end <= start) continue
+    const firstBucket = Math.floor(start / stepMs) * stepMs
+    for (let b = firstBucket; b < end; b += stepMs) {
+      const a = Math.max(start, b)
+      const z = Math.min(end, b + stepMs)
+      const secs = (z - a) / 1000
+      if (secs <= 0) continue
+      let items = buckets.get(b)
+      if (!items) {
+        items = new Map()
+        buckets.set(b, items)
+      }
+      const key = `${s.kind}:${s.device}:${s.target}`
+      const prev = items.get(key)
+      if (prev) {
+        prev.seconds += secs
+      } else {
+        items.set(key, {
+          kind: s.kind,
+          target: s.target,
+          label: s.kind === 'app' ? appName(s.target) : s.target,
+          device: s.device,
+          seconds: secs,
+        })
+      }
+    }
+  }
+
+  const out: ScreenTimeBlock[] = []
+  for (const [start, map] of [...buckets.entries()].sort(([a], [b]) => a - b)) {
+    const items = [...map.values()].sort((a, b) => b.seconds - a.seconds || a.label.localeCompare(b.label))
+    const apps = items.filter((i) => i.kind === 'app')
+    const appSeconds = Math.round(apps.reduce((sum, i) => sum + i.seconds, 0))
+    const primary = apps[0] ?? items[0]
+    if (!primary) continue
+    out.push({ start, end: start + stepMs, appSeconds, primary, items })
+  }
+  return out
 }
