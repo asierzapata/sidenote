@@ -4,7 +4,7 @@
 //! | Text                               | Meaning                          |
 //! |------------------------------------|----------------------------------|
 //! | `[] call Lena`                     | a task; without `[]` it's a note |
-//! | `! …` at the start                 | asks for attention (`normal`)    |
+//! | `! …` at the start, or `… !` at the end | asks for attention (`normal`) |
 //! | `#work` anywhere                   | a label                          |
 //! | `… today`, `tomorrow`, `fri`, `2026-12-10` at the end | due date, in my timezone |
 //! | `… today 6pm`, `tomorrow 9am`, `fri 14:30`, `2026-12-10 09:00`, `at 18:00`, `in 2h` | reminder at that time |
@@ -86,6 +86,18 @@ pub fn parse(text: &str, now: DateTime<Utc>, tz: Tz, hours: DayHours) -> Parsed 
         }
     }
 
+    // `!` as its own last word, before or after the date. `Happy birthday!` is just a title.
+    let mut trailing_bang = |words: &mut Vec<&str>, tokens: &mut Vec<Token>| {
+        if words.len() > 1 && words.last() == Some(&"!") {
+            words.pop();
+            if attention == Level::None {
+                attention = Level::Normal;
+                tokens.push(Token { kind: TokenKind::Attention, text: "!".into() });
+            }
+        }
+    };
+    trailing_bang(&mut words, &mut tokens);
+
     // Check trailing reminder expressions before date-only due expressions.
     // Never consume the entire title.
     let mut remind_at = None;
@@ -102,6 +114,8 @@ pub fn parse(text: &str, now: DateTime<Utc>, tz: Tz, hours: DayHours) -> Parsed 
             due_on = Some(day.format("%Y-%m-%d").to_string());
         }
     }
+
+    trailing_bang(&mut words, &mut tokens);
 
     labels.sort();
     Parsed { kind, title: words.join(" "), body: body.trim().to_string(), labels, due_on, remind_at, attention, tokens }
@@ -309,7 +323,13 @@ mod tests {
             assert_eq!(p.kind, Kind::Task, "{text}");
         }
         assert_eq!(parse_utc("! [] call Lena").attention, Level::Normal);
-        assert_eq!(parse_utc("[]call Lena !").attention, Level::None, "! only counts at the start");
+        assert_eq!(parse_utc("Happy birthday!").attention, Level::None, "only as its own word");
+        assert_eq!(parse_utc("!").title, "", "a leading ! alone has no title");
+        for text in ["[]call Lena !", "[] call Lena fri !", "[] call Lena ! fri", "! [] call Lena !", "[] call Lena ! #work"] {
+            let p = parse_utc(text);
+            assert_eq!((p.title.as_str(), p.attention), ("call Lena", Level::Normal), "{text}");
+            assert_eq!(p.tokens.iter().filter(|t| t.kind == TokenKind::Attention).count(), 1, "{text}");
+        }
     }
 
     #[test]

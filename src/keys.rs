@@ -18,6 +18,11 @@ pub fn generate_capture() -> String {
     generate_with_prefix(CAPTURE_PREFIX)
 }
 
+/// A name for one ticket that no other will ever have.
+pub fn generate_ticket() -> String {
+    generate_with_prefix("sidenote-")
+}
+
 fn generate_with_prefix(prefix: &str) -> String {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("the OS random source is available");

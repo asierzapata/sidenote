@@ -16,6 +16,8 @@ export interface Entry {
   id: number
   kind: Kind
   title: string
+  /** The middle length, in markdown: what a ticket shows. Empty when its author wrote none. */
+  summary: string
   body: string
   author: Author
   key: string | null
@@ -28,7 +30,7 @@ export interface Entry {
   agent_attention: Level
   owner_attention: Level
   asking: boolean
-  /** Asking because it's an open task whose due day has come. */
+  /** Asking because its due day has come. */
   due_asking: boolean
   dismissed_at: string | null
   snoozed_until: string | null
@@ -42,6 +44,7 @@ export interface Entry {
 }
 
 export interface Rendered extends Entry {
+  summary_html: string
   body_html: string
 }
 
@@ -54,7 +57,7 @@ export interface UnseenChanges {
   before_body_html: string | null
 }
 
-export type ChangeField = 'kind' | 'title' | 'body' | 'labels' | 'due_on' | 'done_at' | 'attention' | 'owner_attention'
+export type ChangeField = 'kind' | 'title' | 'summary' | 'body' | 'labels' | 'due_on' | 'done_at' | 'attention' | 'owner_attention'
 
 export interface EntryRef {
   id: number
@@ -141,6 +144,52 @@ export interface PushSubscriptionRecord {
   last_ok_at: string | null
 }
 
+export type Channel = 'push' | 'printer'
+
+/** What a destination receives: entries at `min_level` or above (`none` is everything), with
+ * `label` if it's set. */
+export interface DestinationFilter {
+  min_level: Level
+  label: string | null
+}
+
+/** A place outside the app where entries reach me. Mirrors src/destinations.rs. */
+export interface Destination {
+  id: number
+  channel: Channel
+  name: string
+  enabled: boolean
+  status: 'working' | 'retrying' | 'needs_you' | 'off'
+  problem: string | null
+  filters: DestinationFilter[]
+  /** A push device's browser, and the address that identifies it. */
+  user_agent: string | null
+  endpoint: string | null
+  /** A printer's address. Its token never comes back, only whether there is one. */
+  address: string | null
+  has_token: boolean
+  created_at: string
+  last_ok_at: string | null
+}
+
+export interface Delivery {
+  id: number
+  entry_id: number
+  title: string
+  state: 'waiting' | 'sending' | 'sent' | 'failed' | 'dropped'
+  attempts: number
+  next_attempt_at: string | null
+  error: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+/** What checking or testing a destination found, in words. */
+export interface CheckResult {
+  ok: boolean
+  message: string
+}
+
 /** A line of a day: one event, or back-to-back edits by one author folded together. */
 export interface Happened {
   entry_id: number
@@ -214,7 +263,7 @@ export interface DayHours {
 }
 
 export type Me =
-  | ({ kind: 'owner'; timezone: string; weekly_digest_enabled: boolean; last_backup_at: string | null } & DayHours)
+  | ({ kind: 'owner'; timezone: string; last_backup_at: string | null } & DayHours)
   | { kind: 'agent'; id: number; name: string; color: string; description?: string; scope?: AgentScope }
 
 export class ApiError extends Error {

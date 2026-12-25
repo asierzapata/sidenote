@@ -15,7 +15,7 @@ import { setStreamUp } from './offline'
 import { keys } from './queries'
 import { checkForUpdate } from './update'
 
-type Topic = 'entries' | 'agents' | 'context' | 'labels' | 'settings' | 'push' | 'activity'
+type Topic = 'entries' | 'agents' | 'context' | 'labels' | 'settings' | 'destinations' | 'activity'
 
 interface Change {
   topics: Topic[]
@@ -74,8 +74,8 @@ export function applyChange(client: QueryClient, change: Change) {
         client.invalidateQueries({ queryKey: [...keys.attention, 'today'] })
         client.invalidateQueries({ queryKey: [...keys.attention, 'threads'] })
         break
-      case 'push':
-        // Devices load when Preferences opens.
+      case 'destinations':
+        invalidate(keys.destinations)
         break
     }
   }

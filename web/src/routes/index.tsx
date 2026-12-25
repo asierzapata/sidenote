@@ -32,7 +32,7 @@ import {
   longDate,
   relativeDay,
   shortDate,
-  snippet,
+  excerpt,
   time,
   when,
 } from '../lib/format'
@@ -431,7 +431,7 @@ function LedgerRow({
   const attention = useAttention()
   const urgent = entry.asking && entry.attention === 'urgent'
   const unread = isUnread(entry)
-  const text = snippet(entry.body)
+  const text = excerpt(entry)
   const status = entryStatus(entry, today)
   const minutes = entry.kind === 'report' ? readTime(entry.body) : null
   const quiet = isSettled(entry)

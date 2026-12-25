@@ -54,7 +54,7 @@ export function when(iso: string, now = new Date()) {
   return day === 'Today' ? time(iso) : `${day} ${time(iso)}`
 }
 
-/** How a task's due day reads in a list, and whether it's late. */
+/** How a due day reads in a list, and whether it's late. */
 export function due(day: string, now = new Date()): { label: string; late: boolean } {
   const diff = daysBetween(now, dayDate(day))
   if (diff < 0) return { label: diff === -1 ? 'Yesterday' : `${-diff} days late`, late: true }
@@ -65,7 +65,10 @@ export function due(day: string, now = new Date()): { label: string; late: boole
 export function askingLabel(e: Entry, now = new Date()) {
   if (e.attention === 'urgent') return 'Urgent'
   if (e.due_asking && e.owner_attention === 'none' && e.agent_attention === 'none' && e.due_on) {
-    return due(e.due_on, now).late ? 'Overdue' : 'Due today'
+    const { late } = due(e.due_on, now)
+    // Only a task can be late: anything else just came back on its day.
+    if (e.kind !== 'task') return late ? 'Back' : 'Back today'
+    return late ? 'Overdue' : 'Due today'
   }
   return 'Needs you'
 }
@@ -81,6 +84,15 @@ export function ago(iso: string | null, now = new Date()) {
 
 export const authorName = (a: Author) => (a.kind === 'agent' ? a.name : a.kind === 'owner' ? 'You' : 'Sidenote')
 export const authorColor = (a: Author) => (a.kind === 'agent' ? agentColorVar(a) : 'var(--color-text-tertiary)')
+
+/** `ago` for a narrow column: "5m", "3h". */
+export function compactAgo(iso: string | null): string {
+  if (!iso) return 'never'
+  return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
+}
+
+/** What a card shows of an entry under its title: its summary, or how its body starts. */
+export const excerpt = (e: Entry) => snippet(e.summary || e.body)
 
 /** The first lines of a markdown body as plain text, for a card. */
 export function snippet(body: string) {
@@ -115,6 +127,7 @@ export const isSettled = (e: Entry) => {
 
 const FIELD_NAMES: Record<string, string> = {
   title: 'the title',
+  summary: 'the summary',
   body: 'the body',
   labels: 'the labels',
   due_on: 'the due date',

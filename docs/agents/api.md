@@ -24,6 +24,7 @@ An entry looks like this:
   "id": 42,
   "kind": "report",
   "title": "Checkout p95 up 40% since the 14:02 deploy",
+  "summary": "short markdown, or empty",
   "body": "markdown",
   "author": { "kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3", "description": "Watches deploy latency and error rates" },
   "key": "deploy-8f3a2c-latency",
@@ -45,7 +46,7 @@ An entry looks like this:
 }
 ```
 
-`author.kind` is `owner`, `agent` or `system`. Agents and your owner each set their own level (`agent_attention`, `owner_attention`); `attention` is the higher of the two, and setting `attention` always sets yours. `asking` is whether the entry is asking for your owner's attention right now: its level isn't `none`, it isn't a completed task, and your owner hasn't dismissed it or snoozed it until later. An open task also asks from your owner's morning hour (08:00 unless they've changed it) on its `due_on` day, their time, until it's done, rescheduled, dismissed or snoozed; then `due_asking` is `true` and `attention` is at least `normal`.
+`author.kind` is `owner`, `agent` or `system`. Agents and your owner each set their own level (`agent_attention`, `owner_attention`); `attention` is the higher of the two, and setting `attention` always sets yours. `asking` is whether the entry is asking for your owner's attention right now: its level isn't `none`, it isn't a completed task, and your owner hasn't dismissed it or snoozed it until later. An entry with a `due_on` also asks from your owner's morning hour (08:00 unless they've changed it) on that day, their time, until it's done (for a task), rescheduled, dismissed or snoozed; then `due_asking` is `true` and `attention` is at least `normal`.
 
 ### `POST /entries`
 
@@ -55,14 +56,15 @@ Creates an entry. With a `key`, updates your live entry with that key instead. A
 |---|---|---|---|
 | `kind` | `note` \| `task` \| `report` | yes | |
 | `title` | string | yes | 1 to 300 characters. The conclusion. |
+| `summary` | string | no | Markdown, up to 1,000 characters (`400` if longer). The middle length, for where there's little room. |
 | `body` | string | no | Markdown, up to 1 MB. |
 | `labels` | string[] | no | `a-z 0-9 - _`, up to 32 characters each; a leading `#` is dropped. |
-| `due_on` | day | no | |
+| `due_on` | day | no | The day it asks for attention, for any kind. |
 | `attention` | `none` \| `normal` \| `urgent` | no | Defaults to `none`. |
 | `key` | string | no | Agents only. Up to 128 printable characters, no spaces. |
 | `reraise` | boolean | no | Bring the entry back even if your owner quieted it at this level. |
 
-A keyed update replaces `kind`, `title`, `body`, `labels`, `due_on` and the agents' `attention`, never your owner's; fields you leave out take their defaults. It never changes whether a task is done or whether your owner has read, dismissed or snoozed the entry, except that a higher `attention` level or `reraise` brings a quieted entry back. An update that changes nothing records nothing.
+A keyed update replaces `kind`, `title`, `summary`, `body`, `labels`, `due_on` and the agents' `attention`, never your owner's; fields you leave out take their defaults. It never changes whether a task is done or whether your owner has read, dismissed or snoozed the entry, except that a higher `attention` level or `reraise` brings a quieted entry back. An update that changes nothing records nothing.
 
 ### `GET /entries`
 
@@ -79,13 +81,13 @@ Returns `{"entries": [...], "next_cursor": 17}`. `next_cursor` is `null` on the 
 
 ### `GET /entries/{id}`
 
-One entry, plus `body_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first. `unseen_changes` is what agents changed since your owner last looked at the changes, or `null`: `since`, `events` (the ids of those history events), `before` (the fields that differ from the entry as it was then, named as in history) and `before_body_html`.
+One entry, plus `body_html` and `summary_html` (the sanitized HTML the web app shows) and `notes`, your owner's margin notes on it, oldest first. `unseen_changes` is what agents changed since your owner last looked at the changes, or `null`: `since`, `events` (the ids of those history events), `before` (the fields that differ from the entry as it was then, named as in history) and `before_body_html`.
 
 Your owner can copy a reference to any entry and paste it to you: `Sidenote #412 · <title> · https://…/entries/412`. Read `GET /entries/412` before acting on it; the title is only a hint and may be out of date. A citation is the same line under a quoted passage (`> …` lines, then `— Sidenote #412 · …`): the quote is what they mean; read the entry for its context.
 
 ### `PATCH /entries/{id}`
 
-Changes only the fields you send: `kind`, `title`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only) and `reraise`. Agents can edit any entry except margin notes.
+Changes only the fields you send: `kind`, `title`, `summary`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only) and `reraise`. Agents can edit any entry except margin notes.
 
 ### `GET /entries/{id}/history`
 
@@ -97,7 +99,7 @@ One history event, with `before_body_html` and `after_body_html` when it changed
 
 ### `GET /search`
 
-Full text over titles and bodies, and over your owner's margin notes (a match in a note returns the entry it's on). Best match first, up to `limit` (1 to 200, default 50). All parameters are optional:
+Full text over titles, summaries and bodies, and over your owner's margin notes (a match in a note returns the entry it's on). Best match first, up to `limit` (1 to 200, default 50). All parameters are optional:
 
 - `q`: words; every one has to appear, and the last also matches as the start of a word. Punctuation is ignored.
 - `kind`, `label`, `author`: as for `GET /entries`.
@@ -229,14 +231,14 @@ Days are calendar days in your owner's timezone, like `2026-12-03`.
 ```
 
 - `happened`: what was written or changed that day, in order of time. Back-to-back edits by one author to one entry are folded into one row whose `events` has each of them. An event on a margin note shows on its entry, with `on_note: true`. `title` is the entry's title now.
-- `due`: tasks due that day, open ones first.
+- `due`: entries due that day, done tasks last.
 - `returning`: snoozes that end that day and haven't ended yet.
 
 Add `?label=skyframe` to see only entries with that label. A row for a margin note counts the label of its entry.
 
 ### `GET /calendar?month=2026-12`
 
-`{"month": "2026-12", "days": {"2026-12-03": {"happened": true, "ahead": false}}}`. Only days with something are listed. `ahead` means an open task is due or a snooze ends that day. `&label=` narrows it the same way as a day.
+`{"month": "2026-12", "days": {"2026-12-03": {"happened": true, "ahead": false}}}`. Only days with something are listed. `ahead` means an entry is due or a snooze ends that day. `&label=` narrows it the same way as a day.
 
 ### Owner only
 
@@ -251,14 +253,15 @@ Add `?label=skyframe` to see only entries with that label. A row for a margin no
 
 ## Other
 
-- `GET /me`: returns `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3", "description": "...", "scope": "write"}`, `{"kind": "device_key", "id": 1, "name": "iPhone shortcut", "scope": "capture"}`, or `{"kind": "owner", "timezone": "Europe/Madrid", "morning_hour": 8, "evening_hour": 18, "weekly_digest_enabled": false, "last_backup_at": null}`. Use it to check a token.
+- `GET /me`: returns `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3", "description": "...", "scope": "write"}`, `{"kind": "device_key", "id": 1, "name": "iPhone shortcut", "scope": "capture"}`, or `{"kind": "owner", "timezone": "Europe/Madrid", "morning_hour": 8, "evening_hour": 18, "last_backup_at": null}`. Use it to check a token.
 - `PATCH /me` (write-scoped agent): `{"description": "..."}` (up to 200 characters) updates the calling agent's own description.
-- `POST /capture` with `{"text": "[] call Lena fri #sales"}`: files a line in your owner's capture grammar, as if they typed it on Home (`[]` task, `!` attention, `#label`, a due day at the end). For writing down what your owner asked you to, in their words. `"dry_run": true` returns the parse without saving. Also accepted by capture-only device keys (authored as your owner).
+- `POST /capture` with `{"text": "[] call Lena fri #sales"}`: files a line in your owner's capture grammar, as if they typed it on Home (`[]` task, `!` at the start or end for attention, `#label`, a due day at the end). For writing down what your owner asked you to, in their words. `"dry_run": true` returns the parse without saving. Also accepted by capture-only device keys (authored as your owner).
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
 - `PATCH /labels/{id}` with `{"name": "..."}`, `POST /labels/{id}/merge` with `{"into": 2}`, and `DELETE /labels/{id}` (owner): rename a label on every entry, move its entries to another label and remove it, or delete an unused label (`409` if any entry still references it). Renaming onto a name in use answers `400`; merge instead. Entry history doesn't record these.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. `POST` and `PATCH` accept `name`, `color`, `description` (up to 200 chars), `scope` (`"write"` or `"read"`, default `"write"`), and `expected_interval_minutes`. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.
 - `GET /device-keys`, `POST /device-keys` with `{"name": "..."}`, `DELETE /device-keys/{id}` (owner): manage capture-only device keys (`sn_cap_...`). Creating returns `{"key": {...}, "token": "..."}` once.
 - `GET /export` (owner): full JSON export of settings, agents (without token hashes), labels, entries (including margin notes and deleted), entry events, context items, context revisions, and observations.
-- `PATCH /settings` (owner): accepts `timezone`, `morning_hour`, `evening_hour`, and `weekly_digest_enabled`.
-- `GET /push/vapid-key`, `GET /push/subscriptions`, `POST /push/subscriptions`, `DELETE /push/subscriptions/{id}` (owner): manage browser web-push subscriptions for urgent alerts.
+- `PATCH /settings` (owner): accepts `timezone`, `morning_hour` and `evening_hour`.
+- `GET /push/vapid-key`, `GET /push/subscriptions`, `POST /push/subscriptions`, `DELETE /push/subscriptions/{id}` (owner): subscribe this browser to web push. Each subscription is also a destination.
+- `GET /destinations`, `POST /destinations`, `PATCH /destinations/{id}`, `DELETE /destinations/{id}`, `GET /destinations/{id}/deliveries`, `POST /destinations/{id}/check`, `POST /destinations/{id}/test` (owner): where entries reach your owner outside the app, and which ones. A printer's token is never returned.
 - `GET /live` (owner): a server-sent event stream the web app uses to stay current. Each `change` event says which parts changed (`{"topics": ["entries", "labels"], "entry": 12}`). Agents don't need it.

@@ -12,6 +12,7 @@ use web_push_native::jwt_simple::algorithms::{ECDSAP256PublicKeyLike, ES256KeyPa
 use web_push_native::p256::PublicKey;
 use web_push_native::{Auth, WebPushBuilder};
 
+use crate::destinations::{self, Channel, Filter};
 pub use crate::entries::Level;
 use crate::error::ApiError;
 
@@ -20,7 +21,8 @@ const DEFAULT_SUBJECT: &str = "mailto:push@sidenote.app";
 /// How long a push service keeps trying to reach a device that is offline.
 const TTL: Duration = Duration::from_secs(12 * 60 * 60);
 
-/// Which pushes a device takes. Each device picks its own in Preferences.
+/// Which pushes a device takes, as Preferences shows it: a shorthand for its destination's
+/// switch and lowest level (see `destinations`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DeviceLevel {
@@ -33,29 +35,11 @@ pub enum DeviceLevel {
 }
 
 impl DeviceLevel {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            DeviceLevel::Off => "off",
-            DeviceLevel::Urgent => "urgent",
-            DeviceLevel::All => "all",
-        }
-    }
-
-    fn parse(s: &str) -> rusqlite::Result<Self> {
-        match s {
-            "off" => Ok(DeviceLevel::Off),
-            "urgent" => Ok(DeviceLevel::Urgent),
-            "all" => Ok(DeviceLevel::All),
-            other => Err(rusqlite::Error::InvalidColumnType(0, other.to_string(), rusqlite::types::Type::Text)),
-        }
-    }
-
-    /// Whether a push for an entry asking at `level` goes to this device.
-    pub fn takes(self, level: Level) -> bool {
-        match self {
-            DeviceLevel::Off => false,
-            DeviceLevel::Urgent => level == Level::Urgent,
-            DeviceLevel::All => level >= Level::Normal,
+    fn of(enabled: bool, takes_normal: bool) -> DeviceLevel {
+        match (enabled, takes_normal) {
+            (false, _) => DeviceLevel::Off,
+            (true, false) => DeviceLevel::Urgent,
+            (true, true) => DeviceLevel::All,
         }
     }
 }
@@ -123,6 +107,10 @@ pub struct SubscriptionInput {
     pub user_agent: String,
 }
 
+const SELECT: &str = "SELECT p.id, p.endpoint, p.p256dh, p.auth, p.user_agent, d.created_at, d.last_ok_at, d.enabled,
+        EXISTS (SELECT 1 FROM destination_filters f WHERE f.destination_id = d.id AND f.min_level != 'urgent')
+    FROM push_subscriptions p JOIN destinations d ON d.id = p.id";
+
 fn from_row(row: &Row) -> rusqlite::Result<Subscription> {
     Ok(Subscription {
         id: row.get(0)?,
@@ -132,7 +120,7 @@ fn from_row(row: &Row) -> rusqlite::Result<Subscription> {
         user_agent: row.get(4)?,
         created_at: row.get(5)?,
         last_ok_at: row.get(6)?,
-        level: DeviceLevel::parse(&row.get::<_, String>(7)?)?,
+        level: DeviceLevel::of(row.get(7)?, row.get(8)?),
     })
 }
 
@@ -163,59 +151,69 @@ pub fn validate_subscription(input: &SubscriptionInput) -> Result<(), ApiError> 
     Ok(())
 }
 
-pub fn upsert_subscription(conn: &Connection, now: &str, input: SubscriptionInput) -> Result<Subscription, ApiError> {
+/// Adds this device as a destination, taking urgent entries. Subscribing again refreshes its
+/// keys and leaves what it takes alone.
+pub fn upsert_subscription(conn: &mut Connection, now: &str, input: SubscriptionInput) -> Result<Subscription, ApiError> {
     validate_subscription(&input)?;
     let ua: String = input.user_agent.trim().chars().take(300).collect();
-    let sub = conn.query_row(
-        "INSERT INTO push_subscriptions (endpoint, p256dh, auth, user_agent, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (endpoint) DO UPDATE SET
-             p256dh = excluded.p256dh,
-             auth = excluded.auth,
-             user_agent = excluded.user_agent
-         RETURNING id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level",
-        params![input.endpoint.trim(), input.p256dh.trim(), input.auth.trim(), ua, now],
-        from_row,
-    )?;
+    let (endpoint, p256dh, auth) = (input.endpoint.trim(), input.p256dh.trim(), input.auth.trim());
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let known: Option<i64> = tx
+        .query_row(
+            "UPDATE push_subscriptions SET p256dh = ?2, auth = ?3, user_agent = ?4 WHERE endpoint = ?1 RETURNING id",
+            params![endpoint, p256dh, auth, ua],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let id = match known {
+        Some(id) => id,
+        None => {
+            let filters = [Filter { min_level: Level::Urgent, label: None }];
+            let id = destinations::insert(&tx, now, Channel::Push, "", None, None, &filters)?;
+            tx.execute(
+                "INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_agent) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![id, endpoint, p256dh, auth, ua],
+            )?;
+            id
+        }
+    };
+    let sub = subscription(&tx, id)?;
+    tx.commit()?;
     Ok(sub)
 }
 
+pub fn subscription(conn: &Connection, id: i64) -> Result<Subscription, ApiError> {
+    conn.query_row(&format!("{SELECT} WHERE p.id = ?1"), params![id], from_row).optional()?.ok_or(ApiError::NotFound)
+}
+
 pub fn list_subscriptions(conn: &Connection) -> Result<Vec<Subscription>, ApiError> {
-    let mut stmt = conn.prepare(
-        "SELECT id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level
-         FROM push_subscriptions ORDER BY id",
-    )?;
+    let mut stmt = conn.prepare(&format!("{SELECT} ORDER BY p.id"))?;
     let rows = stmt.query_map([], from_row)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-pub fn delete_subscription(conn: &Connection, id: i64) -> Result<(), ApiError> {
-    let changed = conn.execute("DELETE FROM push_subscriptions WHERE id = ?1", params![id])?;
-    if changed == 0 {
-        return Err(ApiError::NotFound);
-    }
-    Ok(())
+pub fn delete_subscription(conn: &mut Connection, now: &str, id: i64) -> Result<(), ApiError> {
+    subscription(conn, id)?;
+    destinations::delete(conn, now, id)
 }
 
-pub fn set_level(conn: &Connection, id: i64, level: DeviceLevel) -> Result<Subscription, ApiError> {
-    conn.query_row(
-        "UPDATE push_subscriptions SET level = ?2 WHERE id = ?1
-         RETURNING id, endpoint, p256dh, auth, user_agent, created_at, last_ok_at, level",
-        params![id, level.as_str()],
-        from_row,
-    )
-    .optional()?
-    .ok_or(ApiError::NotFound)
-}
-
-pub fn remove_gone(conn: &Connection, id: i64) -> Result<(), ApiError> {
-    conn.execute("DELETE FROM push_subscriptions WHERE id = ?1", params![id])?;
-    Ok(())
-}
-
-pub fn mark_ok(conn: &Connection, id: i64, now: &str) -> Result<(), ApiError> {
-    conn.execute("UPDATE push_subscriptions SET last_ok_at = ?2 WHERE id = ?1", params![id, now])?;
-    Ok(())
+/// Sets what a device takes. Labels it was narrowed to in Connections stay.
+pub fn set_level(conn: &mut Connection, now: &str, id: i64, level: DeviceLevel) -> Result<Subscription, ApiError> {
+    subscription(conn, id)?;
+    let min_level = match level {
+        DeviceLevel::Off => None,
+        DeviceLevel::Urgent => Some(Level::Urgent),
+        DeviceLevel::All => Some(Level::Normal),
+    };
+    let filters = min_level
+        .map(|min_level| {
+            let filters = destinations::get(conn, id)?.filters;
+            Ok::<_, ApiError>(filters.into_iter().map(|f| Filter { min_level, ..f }).collect())
+        })
+        .transpose()?;
+    let patch = destinations::Patch { enabled: Some(min_level.is_some()), filters, ..Default::default() };
+    destinations::patch(conn, now, id, patch)?;
+    subscription(conn, id)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,7 +285,7 @@ impl PushSender for WebPushSender {
             match req.body(built.into_body()).send().await {
                 Ok(res) if res.status().is_success() => Delivery::Ok,
                 Ok(res) if matches!(res.status().as_u16(), 404 | 410) => Delivery::Gone,
-                Ok(res) => Delivery::Failed(format!("push service answered {}", res.status())),
+                Ok(res) => Delivery::Failed(format!("The push service answered {}.", res.status())),
                 Err(e) => Delivery::Failed(e.to_string()),
             }
         })

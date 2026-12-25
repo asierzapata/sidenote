@@ -2,9 +2,9 @@
 //! refetch it instead of waiting for focus.
 //!
 //! The stream carries no data, only which parts of the space changed (`entries`, `agents`,
-//! `context`, `labels`, `settings`, `push`, `activity`) and, when one entry changed, its id. Every
+//! `context`, `labels`, `settings`, `destinations`, `activity`) and, when one entry changed, its id. Every
 //! successful write through the API publishes, and so does the scheduler when a snooze
-//! ends, an urgent push goes out or a quiet agent is flagged or comes back. A tab sends its
+//! ends, an entry asks, a delivery finishes or a quiet agent is flagged or comes back. A tab sends its
 //! own id with each write (`X-Sidenote-Client`) and the stream echoes it as `origin`, so the
 //! tab that made a change can skip the refetch it already did in place.
 //!
@@ -41,7 +41,7 @@ pub enum Topic {
     Context,
     Labels,
     Settings,
-    Push,
+    Destinations,
     Activity,
 }
 
@@ -153,7 +153,9 @@ fn topics_for(method: &Method, path: &str) -> Option<(Vec<Topic>, Option<i64>)> 
         "agents" | "oauth" => vec![Topic::Agents],
         "context" | "observations" => vec![Topic::Context],
         "settings" | "device-keys" => vec![Topic::Settings],
-        "push" => vec![Topic::Push],
+        "push" => vec![Topic::Destinations],
+        // A filter can name a label nothing carries yet.
+        "destinations" => vec![Topic::Destinations, Topic::Labels],
         "activity" => vec![Topic::Activity],
         _ => return None,
     };
@@ -192,6 +194,8 @@ mod tests {
         assert_eq!(topics_for(&Method::POST, "/observations/3/verdict"), Some((vec![Topic::Context], None)));
         assert_eq!(topics_for(&Method::POST, "/labels/2/merge"), Some((vec![Topic::Labels], None)));
         assert_eq!(topics_for(&Method::POST, "/activity/events"), Some((vec![Topic::Activity], None)));
+        assert_eq!(topics_for(&Method::PATCH, "/push/subscriptions/2"), Some((vec![Topic::Destinations], None)));
+        assert_eq!(topics_for(&Method::PATCH, "/destinations/2"), Some((vec![Topic::Destinations, Topic::Labels], None)));
         assert_eq!(topics_for(&Method::POST, "/nope"), None);
     }
 

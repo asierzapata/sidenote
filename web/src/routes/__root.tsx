@@ -118,7 +118,7 @@ function SignedIn() {
   const missed = home?.agents.filter((a) => a.quiet).length ?? 0
   // Entry, Search and Labels belong to no section, so no tab is selected there.
   const section =
-    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' ? '/agents' : path === '/attention' ? '/attention' : null
+    path === '/' ? '/' : path.startsWith('/days') ? '/days' : path === '/context' ? '/context' : path === '/agents' || path === '/destinations' ? '/agents' : path === '/attention' ? '/attention' : null
 
   useKeys({
     '/': () => {
@@ -145,7 +145,7 @@ function SignedIn() {
     { to: '/', id: '/', label: 'Today', icon: <Desk size={15} />, dot: urgentElsewhere ? 'urgent' : undefined, dotLabel: 'Something urgent is waiting' },
     { to: '/days', id: '/days', label: 'Days', icon: <Calendar size={15} /> },
     { to: '/context', id: '/context', label: 'Context', icon: <CompassIcon size={15} /> },
-    { to: '/agents', id: '/agents', label: 'Agents', icon: <AgentsIcon size={15} />, dot: missed > 0 ? 'needs' : undefined, dotLabel: `${missed} missed a run` },
+    { to: '/agents', id: '/agents', label: 'Connections', shortLabel: 'Connect', icon: <AgentsIcon size={15} />, dot: missed > 0 ? 'needs' : undefined, dotLabel: `${missed} missed a run` },
     { to: '/attention', id: '/attention', label: 'Attention', icon: <AttentionIcon size={15} /> },
   ].map((t) => ({ ...(t as NavItem & { to: SectionPath }), render: <Link to={t.to} search={sectionSearch(t.to)} /> }))
 
@@ -174,12 +174,13 @@ function SignedIn() {
     setSwitched({ section, dir: from >= 0 && to >= 0 ? Math.sign(to - from) : 0 })
   }
 
-  // Today, Days, Entry Detail, Agents, Context, Labels and Search sit on the framed sheet.
+  // Today, Days, Entry Detail, Connections, Context, Labels and Search sit on the framed sheet.
   const onSheet =
     path === '/' ||
     path.startsWith('/days') ||
     path.startsWith('/entries/') ||
     path === '/agents' ||
+    path === '/destinations' ||
     path === '/attention' ||
     path === '/context' ||
     path === '/labels' ||

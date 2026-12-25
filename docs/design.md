@@ -8,20 +8,25 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 - **One kind of entry.** A brief, an alert, a task and a quick note are the same thing with different fields. One API, one timeline, one permission model.
 - **Agents are collaborators, history is the safety net.** Agents can edit anything. Every change is recorded with who made it, and I can revert any change in one click.
-- **Never a channel back to agents.** No replies, no choices to pick, no "open in agent" links. Agents read shared state on their own schedule.
+- **Never a way to answer agents.** No replies, no choices to pick, no "open in agent" links. Agents read shared state on their own schedule.
+- **An inbox and a notification system.** Agents and I write entries in; destinations I configure send some of them out. Sidenote knows levels, labels and lengths, never what a "daily brief" is: that lives in the agent that writes it.
 - **Calm.** Things that need me stand out; everything else waits quietly on its day. No unread counts, nothing to clear; the one badge is a red dot while something urgent waits.
 - **Small on my side, big on theirs.** I jot one-liners. Agents can write pages. This is not a notes app.
 - **Only what we write.** No mirrored calendars or synced mail. Agents read those sources themselves and write what matters here.
 
 ## Concepts
 
-**Entry.** The unit of everything. It has a `kind` (`note`, `task`, `report`), a title, an optional markdown body, an author, optional labels and an optional due date. Tasks are also open or done.
+**Entry.** The unit of everything. It has a `kind` (`note`, `task`, `report`), a title, an optional summary, an optional markdown body, an author, optional labels and an optional due date. Tasks are also open or done.
+
+**Three lengths.** The **title** is one line, for a notification. The **summary** is the middle one: short markdown, at most 1,000 characters, for a ticket or a message. The **body** is everything, for the app. The author writes each; Sidenote never shortens one into another, so an entry without a summary goes out as its title alone.
+
+**Destination.** A place outside the app where entries reach me: a device that gets notifications, or the ticket printer. Each has a filter I set: a minimum level and, if I want, one label. The app itself isn't one; it always has everything.
 
 **Author.** Either me (the owner), a named agent, or Sidenote itself (for system entries like "prod-monitor hasn't run in 3h"). Each agent has its own token, name and colour, created and revoked from the web UI. The author replaces the old `source` field: the token *is* the identity, so an agent can't post as another.
 
 **Margin note.** A short note I attach to any entry: "pushing this to Thursday, need Q4 numbers first". Only I write them. Agents can read them, and the filing doc tells them notes are my thinking, never instructions. Stored as an entry with `parent_id` set.
 
-**Attention.** An entry can ask for attention at level `normal` or `urgent`. Attention entries stand out in the feed with their actions on the card until I **dismiss** them, **snooze** them, or (for tasks) complete them. Urgent ones also send a web push and open a modal in any open tab.
+**Attention.** An entry can ask for attention at level `normal` or `urgent`. Attention entries stand out in the feed with their actions on the card until I **dismiss** them, **snooze** them, or (for tasks) complete them. Urgent ones also open a modal in any open tab, and reach whichever destinations take them.
 
 **Read.** Opening an entry marks it read. Only agent-written entries can be unread; mine are born read. Unread shows as a quiet dot, never as a count.
 
@@ -37,7 +42,7 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **Observation.** What an agent has noticed about my work: a claim with its evidence, kept by key so it evolves in one place and each run that sees it again counts. Observations never reach the feed. They sit inside Context's sections under my own lines, every agent reads all of them, and I confirm, correct, dismiss or adopt them. See [observations.md](observations.md).
 
-**Day.** The way I navigate time. A past day shows what happened (its events). A future day shows what's due (tasks and snoozed entries coming back). Today is Home.
+**Day.** The way I navigate time. A past day shows what happened (its events). A future day shows what's due and the snoozed entries coming back. Today is Home.
 
 ## Screens
 
@@ -72,7 +77,7 @@ Capture has to take under three seconds, because it's the main way I write. Home
 | `[] call Lena` | A task. Without `[]` it's a note. |
 | `… tomorrow`, `… fri`, `… 2026-12-10` at the end | Due date (resolved in my timezone). |
 | `#skyframe` anywhere | Label (created if new). |
-| `!` at the start | Ask for attention (`normal`). |
+| `!` at the start, or alone at the end | Ask for attention (`normal`). |
 
 My timezone is a setting (`PATCH /settings`), which the web app keeps in sync with the browser's. It decides what "today" and "fri" mean and where Home's day starts. My day hours (`morning_hour`, `evening_hour`, 0–23, morning first) are settings too, set in Preferences and returned by `GET /me`.
 
@@ -82,7 +87,7 @@ The web app is the capture client. A terminal command (`sn`) was planned and dro
 
 The point of attention is that the prod monitor can actually reach me, without everything else shouting too.
 
-Two different things are stored, and keeping them apart is what makes the rules simple. The **level** (`none`, `normal`, `urgent`) is what an entry deserves. Agents and I each set our own, stored apart (`attention` for agents, `owner_attention` for me), and the entry asks at the higher of the two (or at least `normal` while a due task asks, see below). That way an agent's routine re-post can't undo a flag or a reminder I set, and my flag can't hide an agent's urgent. The **quieting** (dismissed, or snoozed until a time) is mine alone. An entry is **asking** when its level isn't `none`, it isn't a completed task, it isn't dismissed, and any snooze has passed. Asking is always derived, never stored.
+Two different things are stored, and keeping them apart is what makes the rules simple. The **level** (`none`, `normal`, `urgent`) is what an entry deserves. Agents and I each set our own, stored apart (`attention` for agents, `owner_attention` for me), and the entry asks at the higher of the two (or at least `normal` while something due asks, see below). That way an agent's routine re-post can't undo a flag or a reminder I set, and my flag can't hide an agent's urgent. The **quieting** (dismissed, or snoozed until a time) is mine alone. An entry is **asking** when its level isn't `none`, it isn't a completed task, it isn't dismissed, and any snooze has passed. Asking is always derived, never stored.
 
 ```mermaid
 stateDiagram-v2
@@ -92,7 +97,7 @@ stateDiagram-v2
     Asking --> Dismissed: I dismiss (remembers the level, marks read)
     Asking --> Snoozed: I snooze until T (remembers the level)
     Quiet --> Snoozed: I snooze until T (level becomes normal: a reminder)
-    Snoozed --> Asking: T passes (surfaces at T, push if urgent)
+    Snoozed --> Asking: T passes (surfaces at T)
     Dismissed --> Asking: level raised above the remembered one, or reraise
     Snoozed --> Asking: level raised above the remembered one, or reraise
     Asking --> Quiet: task completed, or level set to none
@@ -106,19 +111,32 @@ stateDiagram-v2
 
 **Tasks in the feed.** All open tasks are in the side list. A task also appears in the feed only while it's asking.
 
-**Due dates ask.** On its due day an open task surfaces at my morning hour (08:00 unless I've changed it) and asks at level `normal`, like a snooze ending that morning. An overdue open task keeps asking until it's done, snoozed, dismissed or rescheduled. It pushes only if its level is `urgent`.
-
-**Push.** Web push to every subscribed device, which for me is the installed iPhone PWA and Mac Safari. Only `urgent` entries push: when filed, when re-raised, and when a snooze on them ends. The server holds a VAPID key pair (generated at `sidenote init`) and sends through each browser's push service. On iPhone push only works once the app is on the home screen.
+**Due dates ask.** Any entry can have a day. On it, the entry (unless it's a done task) surfaces at my morning hour (08:00 unless I've changed it) and asks at level `normal`, like a snooze ending that morning. It keeps asking after that day until it's done, snoozed, dismissed or rescheduled.
 
 **Quiet agents.** Every authenticated agent request updates that agent's `last_seen_at`. An agent can have an optional expected interval (24h for the brief, 1h for the monitor). If it misses it, Sidenote files a `normal` attention entry authored by Sidenote: "prod-monitor hasn't run in 3h". Agents without an interval only show their last-seen time.
 
-A scheduler task in the server wakes every minute to end snoozes, send their pushes, and check intervals. Its work is idempotent, so a restart that runs it twice changes nothing.
+A scheduler task in the server wakes every minute, and right after a write, to end snoozes, route what surfaced, send what's waiting, and check intervals. Its work is idempotent, so a restart that runs it twice changes nothing.
+
+## Destinations
+
+I manage them in Connections → Destinations. When an entry **surfaces** (it's new, it starts asking, or its snooze or its day comes), Sidenote compares it with every destination that is on, and creates one **delivery** for each whose filter takes it: the entry's level is at or above the filter's, and it carries the filter's label if there is one. What I write myself is sent only when it's urgent.
+
+- **Turning one on never replays the past.** A destination receives what surfaces from then on. Changing its filter works the same way.
+- **They don't wait for each other.** A printer that's off delays no notification, and each delivery keeps its own state and retries.
+- **It has to still be true.** Right before sending, the entry is looked at again. If I dealt with it, or it surfaced again since, the delivery is dropped.
+- **Problems show on the destination**: Working, Retrying, Needs you, Off. A refused token or a wrong address needs me, so Sidenote files one entry about it and stops trying until I change something. A computer that's asleep files nothing.
+
+**Devices.** Web push, to the installed iPhone app and Mac Safari. A device can only be added from itself, in Preferences, and starts with urgent entries only. It gets the title. The server holds a VAPID key pair (made at `sidenote init`) and sends through each browser's push service. On iPhone it works only once the app is on the home screen. After a crash an uncertain push isn't sent again.
+
+**Ticket printer.** Posts to the ticket service running on my Mac: the title, the summary, who it's from, and a QR code to the entry. Each entry prints once, however often it surfaces. After a crash the same ticket is sent again with the same idempotency key, so the service prints it once. A ticket that couldn't be sent within 4 hours is dropped, because old news isn't worth the paper. The address and token are mine alone: agents can't read or change them, and the token never appears in an answer, a log or the export. Changing the address asks for the token again, so it can't be sent somewhere new by mistake. Redirects aren't followed.
+
+**The network.** The service is only on my Tailscale network. A small Tailscale container next to Sidenote offers an HTTP proxy that only the printer uses (`SIDENOTE_PRINTER_PROXY`); everything else goes out as before.
 
 ## Live updates
 
-Open tabs stay current without a reload. The web app holds one server-sent event stream (`GET /live`, owner only) for as long as it's signed in. The stream carries no content, only what changed: a list of topics (`entries`, `agents`, `context`, `labels`, `settings`, `push`) and, when one entry changed, its id. The app refetches the queries those topics cover that are on screen and marks the rest stale. So an agent's post shows up in the feed, an urgent entry opens its modal in every tab, a dismiss on the phone clears the modal on the Mac, and an entry I'm reading shows "changed the body" the moment an agent edits it.
+Open tabs stay current without a reload. The web app holds one server-sent event stream (`GET /live`, owner only) for as long as it's signed in. The stream carries no content, only what changed: a list of topics (`entries`, `agents`, `context`, `labels`, `settings`, `destinations`) and, when one entry changed, its id. The app refetches the queries those topics cover that are on screen and marks the rest stale. So an agent's post shows up in the feed, an urgent entry opens its modal in every tab, a dismiss on the phone clears the modal on the Mac, and an entry I'm reading shows "changed the body" the moment an agent edits it.
 
-- **What publishes.** Every successful write through the API, except ones that change nothing (a capture preview, a keyed repost with the same content). The scheduler publishes when a snooze ends, an urgent push goes out, or a quiet-agent note is filed or cleared. Reads never publish.
+- **What publishes.** Every successful write through the API, except ones that change nothing (a capture preview, a keyed repost with the same content). The scheduler publishes when a snooze ends, a delivery changes state, or a quiet-agent note is filed or cleared. Reads never publish.
 - **My own changes.** Each tab sends an id with its writes (`X-Sidenote-Client`) and the stream echoes it as `origin`. The tab that made a change already showed it in place, so it skips the echo and nothing moves under me.
 - **Dropped connections.** The server sends a keep-alive comment every 20 s (well under Cloudflare's 100 s idle limit). The app reconnects with backoff when the stream ends, after 45 s of silence, and when the tab becomes visible or the network comes back; on reconnect it refetches whatever it loaded before the stream opened. If a tab falls behind the server's buffer it gets `resync` and refetches everything. Refetch on focus only happens while the stream is down.
 - **Why a header and not `EventSource`.** `EventSource` can't send `Authorization`, and a key in the URL would land in logs, so the app reads the stream with `fetch`.
@@ -135,7 +153,7 @@ Open tabs stay current without a reload. The web app holds one server-sent event
 | Write or edit margin notes | yes | no |
 | Dismiss, snooze, mark read or unread | yes | no |
 | Delete, restore, revert | yes | no |
-| Manage agents, rename or merge labels, push devices | yes | no |
+| Manage agents, rename or merge labels, destinations | yes | no |
 
 Dismiss, snooze and read are about *my* attention, so they stay mine. Delete stays mine because it's the one action history can't make harmless in the moment.
 
@@ -147,7 +165,7 @@ An agent editing an entry it didn't write uses `PATCH /entries/:id` with the id 
 
 The contract of a keyed post, precisely:
 
-- It **replaces** the content: `kind`, `title`, `body`, `labels`, `due_on` and the agents' level. My own level stays. A field left out takes its default (empty body, no labels, no due date, level `none`), so a post always describes the whole entry and posting it twice is the same as posting it once.
+- It **replaces** the content: `kind`, `title`, `summary`, `body`, `labels`, `due_on` and the agents' level. My own level stays. A field left out takes its default (empty summary and body, no labels, no due date, level `none`), so a post always describes the whole entry and posting it twice is the same as posting it once.
 - It **never touches** `done_at`, `dismissed_at`, `snoozed_until` or `read_at` directly. Only the re-raise rule above can clear the quieting and the read mark. The one exception: changing `kind` away from `task` drops `done_at`, because only tasks are done.
 - A post that changes nothing writes no event and doesn't move `updated_at`. It still answers `200`.
 - Only agents send `key`. The owner gets `400`; my entries don't need idempotent retries, and an owner key column would be a second namespace with no rule.
@@ -166,7 +184,7 @@ agents(id, name, color, token_hash UNIQUE, expected_interval_minutes NULL,
        last_seen_at NULL, created_at, revoked_at NULL)
 UNIQUE INDEX ON agents(name) WHERE revoked_at IS NULL  -- a revoked agent's name can be reused
 
-entries(id, kind CHECK(kind IN ('note','task','report')), title, body,
+entries(id, kind CHECK(kind IN ('note','task','report')), title, summary, body,
         author_kind CHECK(author_kind IN ('owner','agent','system')), agent_id NULL,
         key NULL, parent_id NULL,          -- margin note: parent set, author owner, kind note
         due_on NULL, done_at NULL,         -- done_at only for tasks
@@ -181,9 +199,13 @@ entry_labels(entry_id, label_id, PRIMARY KEY(entry_id, label_id))
 
 entry_events(id, entry_id, actor_kind, agent_id NULL, action, before JSON, after JSON, at)
 
-push_subscriptions(id, endpoint UNIQUE, p256dh, auth, user_agent, created_at, last_ok_at NULL)
+-- See migrations/015_destinations.sql for the columns.
+destinations           -- one per place: channel, name, config, secret, on or off, its problem, when it last worked
+destination_filters    -- what it takes: minimum level, optional label
+push_subscriptions     -- a device's endpoint and keys; shares its destination's id
+deliveries             -- one entry to one destination: state, attempts, error
 
-search USING fts5(entry_id UNINDEXED, title, body)  -- kept current by triggers
+search USING fts5(entry_id UNINDEXED, title, summary, body)  -- kept current by triggers
 ```
 
 Every write to `entries` goes through one function in `src/entries.rs` that also appends the `entry_events` row in the same transaction, so history can't drift from the data.
@@ -202,6 +224,7 @@ interface Entry {
   id: number;
   kind: "note" | "task" | "report";
   title: string;
+  summary: string;          // short markdown, or empty
   body: string;             // markdown
   body_html?: string;       // sanitized, on the single-entry read
   author: Author;
@@ -257,7 +280,7 @@ GET    /me                              → { kind: "owner", timezone } | { kind
 POST   /entries                         create; with key, upsert per agent; 201 or 200
 GET    /entries?label=&kind=&author=&open=&limit=&cursor=
 GET    /entries/:id                     → entry + body_html + notes + labels + unseen_changes
-PATCH  /entries/:id                     title, body, kind, labels, due_on, attention, done
+PATCH  /entries/:id                     title, summary, body, kind, labels, due_on, attention, done
 GET    /entries/:id/history             → EntryEvent[]
 DELETE /entries/:id   POST /entries/:id/restore                       owner
 POST   /entries/:id/notes               margin note                    owner
@@ -280,6 +303,8 @@ GET    /observations   POST /observations   DELETE /observations/:id    agents w
 POST   /observations/:id/verdict                                      owner
 POST   /push/subscriptions   DELETE /push/subscriptions/:id            owner
 GET    /push/vapid-key                                                owner
+GET    /destinations   POST /destinations   PATCH /destinations/:id   DELETE /destinations/:id   owner
+GET    /destinations/:id/deliveries   POST /destinations/:id/check | /test                       owner
 GET    /docs/filing.md   GET /docs/api.md                              no token
 GET    /oauth/request   POST /oauth/approve                           owner (chat app consent)
 

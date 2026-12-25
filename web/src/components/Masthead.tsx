@@ -15,6 +15,8 @@ export type NavItem = {
   /** The section's value: its route, like `/days`. */
   id: string
   label: string
+  /** Shown in the phone's tab bar when `label` is too long for a column there. */
+  shortLabel?: string
   icon: ReactNode
   /** A dot on the tab: something urgent waits (Today), or an agent missed a run (Agents). */
   dot?: 'urgent' | 'needs'

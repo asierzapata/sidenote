@@ -240,6 +240,17 @@ fn owner_only_routes(entry: i64, event: i64, agent: i64) -> Vec<(Method, String,
         ),
         (Method::PATCH, "/push/subscriptions/1".into(), Some(json!({ "level": "all" }))),
         (Method::DELETE, "/push/subscriptions/1".into(), None),
+        (Method::GET, "/destinations".into(), None),
+        (
+            Method::POST,
+            "/destinations".into(),
+            Some(json!({ "channel": "printer", "name": "x", "address": "http://x", "token": "x", "filters": [{ "min_level": "none" }] })),
+        ),
+        (Method::PATCH, "/destinations/1".into(), Some(json!({ "enabled": false }))),
+        (Method::DELETE, "/destinations/1".into(), None),
+        (Method::GET, "/destinations/1/deliveries".into(), None),
+        (Method::POST, "/destinations/1/check".into(), None),
+        (Method::POST, "/destinations/1/test".into(), None),
         (Method::GET, "/context/preview".into(), None),
         (Method::POST, "/context/items".into(), Some(json!({ "section": "goal", "title": "x" }))),
         (Method::PATCH, "/context/items/1".into(), Some(json!({ "title": "x" }))),
@@ -1076,14 +1087,24 @@ async fn my_morning_hour_decides_when_a_due_task_asks() {
 }
 
 #[tokio::test]
-async fn only_open_tasks_ask_for_being_due() {
+async fn a_due_day_brings_back_any_entry_that_isnt_done() {
     let h = Harness::new();
     let owner = h.owner.clone();
-    let (_, note) = h.post(&owner, json!({ "kind": "note", "title": "Lena's birthday", "due_on": "2026-12-03" })).await;
+    let (_, note) = h.post(&owner, json!({ "kind": "note", "title": "Lena's birthday", "due_on": "2026-12-05" })).await;
+    let home = h.ok(Method::GET, "/home", &owner, None).await;
+    assert_eq!(home["upcoming"][0]["id"], note["id"], "a dated note is coming up");
     assert_eq!(h.get(id(&note)).await["asking"], false);
-    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Was due", "due_on": "2026-12-03" })).await;
-    assert_eq!(h.get(id(&task)).await["asking"], true, "UTC 08:00 has passed at 09:00");
-    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &owner, Some(json!({ "kind": "note" }))).await;
+    h.clock.set(at("2026-12-05T08:00:00Z"));
+    let back = h.get(id(&note)).await;
+    assert_eq!((back["asking"].clone(), back["surfaced_at"].clone()), (json!(true), json!("2026-12-05T08:00:00.000Z")));
+    let day = h.ok(Method::GET, "/days/2026-12-05", &owner, None).await;
+    assert_eq!(day["due"][0]["id"], note["id"]);
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&note)), &owner, None).await;
+    assert_eq!(h.get(id(&note)).await["asking"], false, "a note is put away by dismissing it");
+
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Was due", "due_on": "2026-12-05" })).await;
+    assert_eq!(h.get(id(&task)).await["asking"], true, "UTC 08:00 has come");
+    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &owner, Some(json!({ "done": true }))).await;
     assert_eq!(h.get(id(&task)).await["asking"], false);
 }
 
@@ -2277,7 +2298,6 @@ async fn export_returns_full_space_without_secrets() {
     let exported = h.ok(Method::GET, "/export", &h.owner, None).await;
     assert!(exported["exported_at"].is_string());
     assert_eq!(exported["settings"]["timezone"], "UTC");
-    assert_eq!(exported["settings"]["weekly_digest_enabled"], false);
     assert_eq!(exported["agents"].as_array().unwrap().len(), 1);
     assert!(exported["agents"][0].get("token_hash").is_none());
     assert_eq!(exported["labels"].as_array().unwrap().len(), 1);
@@ -2359,57 +2379,6 @@ async fn quiet_agent_recovery_appends_back_at_in_owner_timezone() {
     let entry = &list["entries"][0];
     assert_eq!(entry["attention"], "none");
     assert!(entry["body"].as_str().unwrap().ends_with("\n\nBack at 11:15"), "body: {}", entry["body"]);
-}
-
-#[tokio::test]
-async fn weekly_digest_is_opt_in_and_idempotent() {
-    let h = Harness::new();
-    // 2026-12-06 is a Sunday.
-    h.clock.set(at("2026-12-06T17:59:00Z"));
-
-    // Disabled by default: nothing filed even at Sunday 19:00.
-    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
-    assert_eq!(me["weekly_digest_enabled"], false);
-    h.clock.set(at("2026-12-06T19:00:00Z"));
-    assert!(!h.tick().await.weekly_digest_filed);
-
-    // Enable weekly digest.
-    h.ok(Method::PATCH, "/settings", &h.owner, Some(json!({ "weekly_digest_enabled": true }))).await;
-    let me = h.ok(Method::GET, "/me", &h.owner, None).await;
-    assert_eq!(me["weekly_digest_enabled"], true);
-
-    // Seed activity: completed task, agent entry, stale context item, unreviewed observation.
-    let bot = h.agent("reporter").await;
-    h.clock.set(at("2026-11-20T09:00:00Z"));
-    h.context_item(json!({ "section": "now", "title": "Old focus" })).await;
-    h.clock.set(at("2026-12-05T10:00:00Z"));
-    let (_, task) = h.post(&h.owner.clone(), json!({ "kind": "task", "title": "Finish quarterly plan" })).await;
-    h.ok(Method::PATCH, &format!("/entries/{}", id(&task)), &h.owner, Some(json!({ "done": true }))).await;
-    h.post(&bot, json!({ "kind": "report", "title": "Weekly metrics" })).await;
-    h.call(Method::POST, "/observations", Some(&bot), Some(json!({ "key": "obs-w", "section": "radar", "title": "Latency creeping up" }))).await;
-
-    // Before evening_hour (18:00) on Sunday -> does not fire.
-    h.clock.set(at("2026-12-06T17:30:00Z"));
-    assert!(!h.tick().await.weekly_digest_filed);
-
-    // At 18:00 on Sunday -> fires once.
-    h.clock.set(at("2026-12-06T18:00:00Z"));
-    assert!(h.tick().await.weekly_digest_filed);
-
-    // Subsequent tick in the same week -> idempotent, does not duplicate.
-    h.advance(60);
-    assert!(!h.tick().await.weekly_digest_filed);
-
-    let reports = h.ok(Method::GET, "/entries?author=system&kind=report", &h.owner, None).await;
-    let list = reports["entries"].as_array().unwrap();
-    assert_eq!(list.len(), 1);
-    assert_eq!(list[0]["title"], "Week in Sidenote · 2026-12-06");
-    assert_eq!(list[0]["attention"], "normal");
-    let body = list[0]["body"].as_str().unwrap();
-    assert!(body.contains("Finish quarterly plan"), "{body}");
-    assert!(body.contains("reporter"), "{body}");
-    assert!(body.contains("Old focus"), "{body}");
-    assert!(body.contains("Latency creeping up"), "{body}");
 }
 
 #[tokio::test]
@@ -2879,4 +2848,397 @@ async fn a_preference_for_a_revoked_agent_can_still_be_edited() {
         .call(Method::PATCH, &format!("/context/items/{}", other["id"]), Some(&h.owner), Some(json!({ "agent_id": brief })))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+// ---------------------------------------------------------------------------------------
+// Destinations, and the ticket printer against a fake of its service
+// ---------------------------------------------------------------------------------------
+
+const TICKET_TOKEN: &str = "tkt_very-secret-token";
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Normal,
+    /// Takes the ticket, but answers too late.
+    TakesButHangs,
+    Down,
+    Refuses,
+    Redirects,
+    Full,
+}
+
+struct FakePrinter {
+    address: String,
+    mode: Arc<Mutex<Mode>>,
+    /// Every ticket request, printed or not: its key and exact body.
+    asked: Arc<Mutex<Vec<(String, String)>>>,
+    /// What came out: one per key.
+    printed: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+impl FakePrinter {
+    async fn start() -> FakePrinter {
+        use axum::http::HeaderMap;
+        use axum::response::IntoResponse;
+        let mode = Arc::new(Mutex::new(Mode::Normal));
+        let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let printed: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        let gate = {
+            let mode = mode.clone();
+            move |headers: &HeaderMap| {
+                let mode = *mode.lock().unwrap();
+                let status = match mode {
+                    Mode::Down => StatusCode::BAD_GATEWAY,
+                    Mode::Full => StatusCode::TOO_MANY_REQUESTS,
+                    Mode::Refuses => StatusCode::UNPROCESSABLE_ENTITY,
+                    Mode::Redirects => {
+                        return Err((StatusCode::TEMPORARY_REDIRECT, [("location", "http://127.0.0.1:1/stolen")]).into_response());
+                    }
+                    _ if headers.get("authorization").is_none_or(|v| v != &format!("Bearer {TICKET_TOKEN}")) => StatusCode::UNAUTHORIZED,
+                    _ => return Ok(mode),
+                };
+                Err((status, axum::Json(json!({ "error": "no" }))).into_response())
+            }
+        };
+        let (list_gate, asks, prints) = (gate.clone(), asked.clone(), printed.clone());
+        let service = Router::new()
+            .route("/healthz", axum::routing::get(|| async { axum::Json(json!({ "ok": true, "printer": "ready", "waiting": 0 })) }))
+            .route(
+                "/v1/tickets",
+                axum::routing::get(move |headers: HeaderMap| async move {
+                    list_gate(&headers).map(|_| axum::Json(json!({ "tickets": [] })))
+                })
+                .post(move |headers: HeaderMap, body: String| async move {
+                    let key = headers["idempotency-key"].to_str().unwrap().to_string();
+                    asks.lock().unwrap().push((key.clone(), body.clone()));
+                    let mode = gate(&headers)?;
+                    let known = prints.lock().unwrap().iter().find(|(k, _)| *k == key).cloned();
+                    let status = match known {
+                        Some((_, old)) if old != body => StatusCode::CONFLICT,
+                        Some(_) => StatusCode::OK,
+                        None => {
+                            prints.lock().unwrap().push((key.clone(), body));
+                            StatusCode::ACCEPTED
+                        }
+                    };
+                    if mode == Mode::TakesButHangs {
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    }
+                    Ok::<_, axum::response::Response>((status, axum::Json(json!({ "id": format!("job-{key}"), "status": "queued" }))))
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        FakePrinter { address, mode, asked, printed }
+    }
+
+    fn set(&self, mode: Mode) {
+        *self.mode.lock().unwrap() = mode;
+    }
+
+    fn asked(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *self.asked.lock().unwrap())
+    }
+
+    fn printed(&self) -> Vec<Value> {
+        self.printed.lock().unwrap().iter().map(|(_, body)| serde_json::from_str(body).unwrap()).collect()
+    }
+}
+
+impl Harness {
+    async fn with_printer(filters: Value) -> (Harness, FakePrinter, i64) {
+        let mut h = Harness::new();
+        let client = sidenote::printer::Client::with_timeout(None, std::time::Duration::from_millis(300)).unwrap();
+        h.state = h.state.clone().with_printer(client);
+        h.app = app(h.state.clone());
+        let printer = FakePrinter::start().await;
+        let created = h
+            .ok(
+                Method::POST,
+                "/destinations",
+                &h.owner,
+                Some(json!({ "channel": "printer", "name": "Kitchen", "address": printer.address, "token": TICKET_TOKEN, "filters": filters })),
+            )
+            .await;
+        let id = id(&created);
+        (h, printer, id)
+    }
+
+    async fn destination(&self, id: i64) -> Value {
+        let all = self.ok(Method::GET, "/destinations", &self.owner, None).await;
+        all["destinations"].as_array().unwrap().iter().find(|d| d["id"] == id).cloned().unwrap_or(Value::Null)
+    }
+
+    async fn deliveries(&self, id: i64) -> Vec<Value> {
+        self.ok(Method::GET, &format!("/destinations/{id}/deliveries"), &self.owner, None).await["deliveries"].as_array().unwrap().clone()
+    }
+}
+
+fn brief(key: &str) -> Value {
+    json!({ "kind": "report", "key": key, "title": "Monday 28", "summary": "Two meetings.\n\n- [ ] Approve the PR", "body": "The long one.", "labels": ["morning"] })
+}
+
+#[tokio::test]
+async fn a_labelled_brief_that_asks_for_nothing_is_printed_once() {
+    let (h, printer, dest) = Harness::with_printer(json!([{ "min_level": "none", "label": "#Morning" }])).await;
+    let agent = h.agent("brief").await;
+    assert_eq!(h.destination(dest).await["filters"], json!([{ "min_level": "none", "label": "morning" }]));
+
+    let (_, entry) = h.post(&agent, brief("2026-12-28")).await;
+    h.post(&agent, report("other", "Not for paper", "urgent")).await;
+    h.post(&h.owner, json!({ "kind": "note", "title": "My own", "labels": ["morning"] })).await;
+    h.tick().await;
+    let tickets = printer.printed();
+    assert_eq!(tickets.len(), 1, "only the agent's entry with the label");
+    let expected = json!({
+        "title": "Monday 28",
+        "expiresAt": "2026-12-03T13:00:00.000Z",
+        "blocks": [
+            { "type": "heading", "text": "Monday 28" },
+            { "type": "divider" },
+            { "type": "text", "text": "Two meetings." },
+            { "type": "checklist", "items": [{ "text": "Approve the PR", "done": false }] },
+            { "type": "divider" },
+            { "type": "text", "text": "brief · Thu 3 Dec, 09:00", "size": "small", "align": "center" },
+        ],
+    });
+    assert_eq!(tickets[0], expected);
+
+    // Edited, raised and back from a snooze: it's on paper already.
+    h.post(&agent, { let mut b = brief("2026-12-28"); b["title"] = json!("Monday, updated"); b }).await;
+    h.tick().await;
+    h.post(&agent, { let mut b = brief("2026-12-28"); b["attention"] = json!("urgent"); b }).await;
+    h.tick().await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&entry)), &h.owner, Some(json!({ "until": "2026-12-03T10:00:00Z" }))).await;
+    h.advance(61);
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 1);
+    assert_eq!(h.deliveries(dest).await.len(), 1);
+    assert_eq!(h.deliveries(dest).await[0]["state"], "sent");
+}
+
+#[tokio::test]
+async fn an_unanswered_ticket_is_repeated_exactly_even_if_the_entry_changed() {
+    let (h, printer, dest) = Harness::with_printer(json!([{ "min_level": "none" }])).await;
+    let agent = h.agent("brief").await;
+    printer.set(Mode::TakesButHangs);
+    h.post(&agent, brief("day")).await;
+    h.tick().await;
+    assert_eq!(h.deliveries(dest).await[0]["state"], "waiting");
+    assert_eq!(h.destination(dest).await["status"], "retrying");
+
+    h.post(&agent, { let mut b = brief("day"); b["summary"] = json!("Rewritten."); b }).await;
+    printer.set(Mode::Normal);
+    h.advance(1);
+    h.tick().await;
+    let asked = printer.asked();
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0], asked[1], "same key, same body");
+    assert_eq!(printer.printed().len(), 1);
+    assert_eq!(h.deliveries(dest).await[0]["state"], "sent");
+    assert_eq!(h.destination(dest).await["status"], "working");
+}
+
+#[tokio::test]
+async fn a_computer_that_is_off_is_tried_for_four_hours_and_never_delays_a_push() {
+    let (h, printer, dest) = Harness::with_printer(json!([{ "min_level": "normal" }])).await;
+    let agent = h.agent("monitor").await;
+    h.subscribe_push("https://push.example/phone").await;
+    printer.set(Mode::Down);
+    h.post(&agent, report("a", "Back by lunch", "urgent")).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+    h.advance(180);
+    printer.set(Mode::Normal);
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 1, "it prints once the computer is back");
+
+    printer.set(Mode::Down);
+    h.post(&agent, report("b", "Too late", "urgent")).await;
+    h.tick().await;
+    h.advance(241);
+    printer.set(Mode::Normal);
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 1, "yesterday's news isn't printed");
+    let latest = &h.deliveries(dest).await[0];
+    assert_eq!(latest["state"], "dropped");
+    assert!(latest["error"].as_str().unwrap().starts_with("Not sent in time."), "{latest}");
+    assert_eq!(h.destination(dest).await["problem"], Value::Null, "being off isn't something to bother me with");
+
+    // Dealt with while it waited.
+    printer.set(Mode::Full);
+    let (_, c) = h.post(&agent, report("c", "Handled", "urgent")).await;
+    h.tick().await;
+    h.ok(Method::POST, &format!("/entries/{}/dismiss", id(&c)), &h.owner, None).await;
+    printer.set(Mode::Normal);
+    h.advance(31);
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 1);
+    assert_eq!(h.deliveries(dest).await[0]["state"], "dropped");
+}
+
+#[tokio::test]
+async fn a_refused_token_stops_everything_tells_me_once_and_resumes_when_fixed() {
+    let (h, printer, dest) = Harness::with_printer(json!([{ "min_level": "none", "label": "morning" }])).await;
+    let agent = h.agent("brief").await;
+    let path = format!("/destinations/{dest}");
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "token": "wrong-secret" }))).await;
+    subscribe_all(&h, "https://push.example/phone").await;
+    h.post(&agent, brief("one")).await;
+    h.post(&agent, brief("two")).await;
+    h.tick().await;
+    assert_eq!(printer.asked().len(), 1, "the second isn't tried with a token that was just refused");
+    h.advance(30);
+    h.tick().await;
+    assert!(printer.asked().is_empty(), "nor is anything until it's fixed");
+
+    let found = h.destination(dest).await;
+    assert_eq!(found["status"], "needs_you");
+    let notes = h.ok(Method::GET, "/entries?author=system", &h.owner, None).await;
+    let notes = notes["entries"].as_array().unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!((notes[0]["title"].clone(), notes[0]["attention"].clone()), (json!("Kitchen needs you"), json!("normal")));
+    assert_eq!(h.push.take().len(), 1, "the note reaches my phone");
+
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "token": TICKET_TOKEN }))).await;
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 2, "both held tickets print");
+    assert_eq!(h.destination(dest).await["status"], "working");
+    assert_eq!(h.get(id(&notes[0])).await["asking"], false, "the note lets go by itself");
+
+    // Neither token nor address is anywhere an agent, an export or I could read it back.
+    let everything = [
+        h.ok(Method::GET, "/entries", &agent, None).await,
+        h.ok(Method::GET, "/export", &h.owner, None).await,
+    ];
+    for text in everything.map(|v| v.to_string()) {
+        assert!(!text.contains(TICKET_TOKEN) && !text.contains("wrong-secret") && !text.contains(&printer.address), "{text}");
+    }
+    let mine = h.destination(dest).await;
+    assert_eq!((mine["has_token"].clone(), mine["address"].clone()), (json!(true), json!(printer.address)));
+    assert!(!mine.to_string().contains(TICKET_TOKEN));
+}
+
+#[tokio::test]
+async fn the_token_never_follows_a_new_address_or_a_redirect() {
+    let (h, printer, dest) = Harness::with_printer(json!([{ "min_level": "none" }])).await;
+    let path = format!("/destinations/{dest}");
+    let (status, error) = h.call(Method::PATCH, &path, Some(&h.owner), Some(json!({ "address": "http://elsewhere.example" }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(h.destination(dest).await["address"], json!(printer.address));
+
+    printer.set(Mode::Redirects);
+    let check = h.ok(Method::POST, &format!("{path}/check"), &h.owner, None).await;
+    assert_eq!(check["ok"], false);
+    assert_eq!(h.destination(dest).await["status"], "needs_you");
+    printer.set(Mode::Normal);
+    let check = h.ok(Method::POST, &format!("{path}/check"), &h.owner, None).await;
+    assert_eq!(check, json!({ "ok": true, "message": "Connected. The printer is ready." }));
+    assert_eq!(h.destination(dest).await["status"], "working");
+    assert!(printer.asked().is_empty(), "checking prints nothing");
+    h.ok(Method::POST, &format!("{path}/test"), &h.owner, None).await;
+    assert_eq!(printer.printed().len(), 1);
+
+    printer.set(Mode::Refuses);
+    let agent = h.agent("brief").await;
+    h.post(&agent, brief("x")).await;
+    h.tick().await;
+    let latest = &h.deliveries(dest).await[0];
+    assert_eq!((latest["state"].clone(), latest["error"].clone()), (json!("failed"), json!("The printer refused the ticket: no")));
+
+    for bad in [
+        json!({ "token": "" }),
+        json!({ "token": "a b" }),
+        json!({ "address": "ftp://x", "token": "x" }),
+        json!({ "name": " " }),
+        json!({ "filters": [] }),
+        json!({ "filters": [{ "min_level": "loud" }] }),
+        json!({ "channel": "push" }),
+    ] {
+        let (status, error) = h.call(Method::PATCH, &path, Some(&h.owner), Some(bad.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}: {error}");
+    }
+}
+
+#[tokio::test]
+async fn turning_a_destination_up_or_on_never_replays_what_surfaced_before() {
+    let h = Harness::new();
+    let agent = h.agent("monitor").await;
+    let device = h.subscribe_push("https://push.example/phone").await;
+    // Not routed yet when the device is turned up: a server that was down, say.
+    h.post(&agent, report("old", "Old news", "normal")).await;
+    h.advance(1);
+    let path = format!("/destinations/{device}");
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "filters": [{ "min_level": "normal" }] }))).await;
+    assert_eq!(h.tick().await.pushes_sent, 0);
+    assert_eq!(h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await["subscriptions"][0]["level"], "all", "one setting, two views");
+
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "enabled": false }))).await;
+    h.post(&agent, report("off", "While off", "urgent")).await;
+    h.tick().await;
+    h.advance(1);
+    h.ok(Method::PATCH, &path, &h.owner, Some(json!({ "enabled": true }))).await;
+    assert_eq!(h.tick().await.pushes_sent, 0);
+    h.post(&agent, report("new", "Now", "normal")).await;
+    assert_eq!(h.tick().await.pushes_sent, 1);
+
+    h.push.take();
+    let test = h.ok(Method::POST, &format!("{path}/test"), &h.owner, None).await;
+    assert_eq!(test["ok"], true);
+    assert_eq!(h.push.take().len(), 1);
+    let (status, _) = h.call(Method::POST, &format!("{path}/check"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a device has nothing to check, only to test");
+    h.ok(Method::DELETE, &path, &h.owner, None).await;
+    assert_eq!(h.ok(Method::GET, "/push/subscriptions", &h.owner, None).await["subscriptions"], json!([]));
+}
+
+#[tokio::test]
+async fn any_filter_can_match_and_labels_keep_working_when_renamed_or_merged() {
+    let (h, printer, dest) =
+        Harness::with_printer(json!([{ "min_level": "none", "label": "morning" }, { "min_level": "urgent" }])).await;
+    let agent = h.agent("brief").await;
+    let mut both = brief("both");
+    both["attention"] = json!("urgent");
+    h.post(&agent, both).await;
+    h.tick().await;
+    assert_eq!(printer.printed().len(), 1, "matching twice prints once");
+
+    let labels = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    let morning = id(&labels["labels"][0]);
+    h.ok(Method::PATCH, &format!("/labels/{morning}"), &h.owner, Some(json!({ "name": "am" }))).await;
+    h.post(&agent, json!({ "kind": "note", "title": "x", "labels": ["dawn"] })).await;
+    let labels = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    let dawn = id(labels["labels"].as_array().unwrap().iter().find(|l| l["name"] == "dawn").unwrap());
+    h.ok(Method::POST, &format!("/labels/{morning}/merge"), &h.owner, Some(json!({ "into": dawn }))).await;
+    assert_eq!(h.destination(dest).await["filters"][0]["label"], "dawn");
+
+    h.ok(Method::PATCH, &format!("/destinations/{dest}"), &h.owner, Some(json!({ "filters": [{ "min_level": "none", "label": "unused" }] }))).await;
+    let labels = h.ok(Method::GET, "/labels", &h.owner, None).await;
+    let unused = id(labels["labels"].as_array().unwrap().iter().find(|l| l["name"] == "unused").unwrap());
+    let (status, _) = h.call(Method::DELETE, &format!("/labels/{unused}"), Some(&h.owner), None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn a_summary_is_kept_shown_searched_and_never_cut() {
+    let h = Harness::new();
+    let agent = h.agent("brief").await;
+    let (_, entry) = h.post(&agent, brief("day")).await;
+    let read = h.get(id(&entry)).await;
+    assert_eq!(read["summary"], "Two meetings.\n\n- [ ] Approve the PR");
+    assert!(read["summary_html"].as_str().unwrap().contains("<p>Two meetings.</p>"));
+    let found = h.ok(Method::GET, "/search?q=approve", &h.owner, None).await;
+    assert_eq!(found["entries"][0]["id"], entry["id"]);
+
+    let path = format!("/entries/{}", id(&entry));
+    h.ok(Method::PATCH, &path, &agent, Some(json!({ "summary": "Shorter." }))).await;
+    let event = h.events(id(&entry)).await.pop().unwrap();
+    assert_eq!((event["before"]["summary"].clone(), event["after"]["summary"].clone()), (read["summary"].clone(), json!("Shorter.")));
+    h.ok(Method::POST, &format!("/events/{}/revert", id(&event)), &h.owner, None).await;
+    assert_eq!(h.get(id(&entry)).await["summary"], read["summary"]);
+
+    let (status, error) = h.call(Method::PATCH, &path, Some(&agent), Some(json!({ "summary": "x".repeat(1001) }))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(error["error"]["message"].as_str().unwrap().contains("this one has 1001"), "{error}");
+    h.ok(Method::PATCH, &path, &agent, Some(json!({ "summary": "é".repeat(1000) }))).await;
 }

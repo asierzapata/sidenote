@@ -14,7 +14,7 @@ import { useRef, useState } from "react";
 
 import type { Entry } from "../lib/api";
 import { useAttention } from "../lib/actions";
-import { authorName, snippet, when } from "../lib/format";
+import { authorName, excerpt, when } from "../lib/format";
 import { useEntry, useEntryAction, useHome } from "../lib/queries";
 import { Prose } from "./Prose";
 import { SnoozePopover } from "./SnoozePopover";
@@ -168,7 +168,7 @@ function UrgentBody({ entry }: { entry: Entry }) {
       {html ? (
         <Prose html={html} />
       ) : (
-        <p className="urgent-snippet">{snippet(entry.body)}</p>
+        <p className="urgent-snippet">{excerpt(entry)}</p>
       )}
     </div>
   );

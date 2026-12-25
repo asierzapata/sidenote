@@ -102,7 +102,6 @@ fn copy_dir(from: &Path, to: &Path) -> anyhow::Result<()> {
 pub fn export(conn: &rusqlite::Connection, now: &str) -> Result<serde_json::Value, crate::error::ApiError> {
     let tz = crate::settings::timezone(conn)?;
     let hours = crate::settings::day_hours(conn)?;
-    let weekly_digest_enabled = crate::settings::weekly_digest_enabled(conn)?;
     let today = crate::settings::local_date(now, tz).format("%Y-%m-%d").to_string();
 
     let agents: Vec<serde_json::Value> = {
@@ -170,7 +169,6 @@ pub fn export(conn: &rusqlite::Connection, now: &str) -> Result<serde_json::Valu
             "timezone": tz.name(),
             "morning_hour": hours.morning,
             "evening_hour": hours.evening,
-            "weekly_digest_enabled": weekly_digest_enabled,
         },
         "agents": agents,
         "labels": labels,

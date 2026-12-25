@@ -23,7 +23,7 @@ import {
   isUnread,
   localDay,
   relativeDay,
-  snippet,
+  excerpt,
   time,
   when,
 } from '../lib/format'
@@ -74,7 +74,7 @@ function entryState(e: Entry, today: string): string | null {
   if (e.kind === 'task' && e.done_at) return 'done'
   if (e.snoozed_until && !e.asking) return `snoozed · ${when(e.snoozed_until)}`
   if (e.dismissed_at) return 'dismissed'
-  if (e.kind === 'task' && e.due_on && e.due_on !== today) {
+  if (e.due_on && e.due_on !== today) {
     return `due ${relativeDay(dayDate(e.due_on))}`
   }
   return null
@@ -537,7 +537,7 @@ function SearchScreen() {
             const unread = isUnread(entry)
             const quiet = isSettled(entry)
             const state = entryState(entry, today)
-            const snip = snippet(entry.body)
+            const snip = excerpt(entry)
             const dateLabel = archiveDate(entry.surfaced_at, today)
             const authorLabel = authorName(entry.author)
             const authorFilterVal =

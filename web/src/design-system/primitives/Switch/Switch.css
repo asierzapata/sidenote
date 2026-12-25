@@ -31,6 +31,8 @@
   }
 
   .switch-thumb[data-checked] {
+    /* ui-sdk moves it with a margin, which would add to this. */
+    margin-inline-start: 0;
     transform: translateX(16px);
   }
 

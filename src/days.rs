@@ -44,7 +44,7 @@ pub struct Day {
     pub date: String,
     /// In order of time.
     pub happened: Vec<Happened>,
-    /// Tasks due that day, open ones first.
+    /// Entries due that day, open ones first.
     pub due: Vec<Entry>,
     /// Snoozes that end that day and haven't yet: one that has ended is already in that
     /// day's feed.
@@ -103,7 +103,7 @@ pub fn day(conn: &Connection, now: &str, clock: Clock, date: NaiveDate, label: O
     }
 
     let mut stmt = conn.prepare(&format!(
-        "{SELECT} WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.kind = 'task' AND e.due_on = ?1 AND {}
+        "{SELECT} WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.due_on = ?1 AND {}
          ORDER BY e.done_at IS NOT NULL, e.id",
         with_label("e.id", 2)
     ))?;
@@ -155,7 +155,7 @@ pub struct Mark {
     pub happened: u32,
     /// Who wrote or changed something that day, in order of their first change.
     pub actors: Vec<Author>,
-    /// An open task is due, or a snooze ends, that day.
+    /// Something not done yet is due, or a snooze ends, that day.
     pub ahead: bool,
 }
 
@@ -207,7 +207,7 @@ pub fn calendar(
     }
 
     let mut stmt = conn.prepare(&format!(
-        "SELECT e.due_on FROM entries e WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.kind = 'task'
+        "SELECT e.due_on FROM entries e WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
            AND e.done_at IS NULL AND e.due_on >= ?1 AND e.due_on < ?2 AND {}",
         with_label("e.id", 3)
     ))?;

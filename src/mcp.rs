@@ -287,7 +287,7 @@ fn tools() -> Vec<Value> {
         tool(
             "capture",
             "Capture a quick note or task",
-            "File what the owner asked you to jot down, exactly as if they'd typed it on Sidenote's Home. The first line is the title; later lines are the body. Grammar: \"[] \" at the start makes a task; \"!\" at the start asks for attention; #label anywhere; a due day at the end (tomorrow, fri, 2026-12-10). Example: \"[] call Lena about Q4 numbers fri #sales\".",
+            "File what the owner asked you to jot down, exactly as if they'd typed it on Sidenote's Home. The first line is the title; later lines are the body. Grammar: \"[] \" at the start makes a task; \"!\" at the start or the end asks for attention; #label anywhere; a due day at the end (tomorrow, fri, 2026-12-10). Example: \"[] call Lena about Q4 numbers fri #sales\".",
             json!({ "text": { "type": "string" } }),
             &["text"],
             &write,
@@ -299,9 +299,10 @@ fn tools() -> Vec<Value> {
             json!({
                 "kind": kind,
                 "title": { "type": "string", "description": "Up to 300 characters. The conclusion, not a category." },
+                "summary": { "type": "string", "description": "Optional. The middle length: what matters, in short markdown, up to 1000 characters. Shown above the body, and used where there's little room, such as on paper." },
                 "body": { "type": "string", "description": "Markdown." },
                 "labels": labels,
-                "due_on": { "type": "string", "description": "Tasks with a real deadline: a day like 2026-12-10." },
+                "due_on": { "type": "string", "description": "The day it should come back to the owner, like 2026-12-10. For a task, its real deadline." },
                 "attention": attention,
                 "key": { "type": "string", "description": "Your own stable id for something you'll update, like a summary you keep current." },
                 "reraise": { "type": "boolean", "description": "Bring back an entry the owner dismissed or snoozed. Only when something materially changed." }
@@ -317,6 +318,7 @@ fn tools() -> Vec<Value> {
                 "id": id,
                 "kind": kind,
                 "title": { "type": "string" },
+                "summary": { "type": "string", "description": "Up to 1000 characters; replaces the whole summary." },
                 "body": { "type": "string", "description": "Markdown; replaces the whole body." },
                 "labels": labels,
                 "due_on": { "type": "string", "description": "A day like 2026-12-10, or none to clear it." },
@@ -485,10 +487,10 @@ fn request(tool: &str, args: &Map<String, Value>) -> Result<(Method, String, Opt
         "create_entry" => Ok((
             Method::POST,
             "/entries".into(),
-            Some(pick(args, &["kind", "title", "body", "labels", "due_on", "attention", "key", "reraise"])),
+            Some(pick(args, &["kind", "title", "summary", "body", "labels", "due_on", "attention", "key", "reraise"])),
         )),
         "update_entry" => {
-            let mut body = pick(args, &["kind", "title", "body", "labels", "due_on", "attention", "done", "reraise"]);
+            let mut body = pick(args, &["kind", "title", "summary", "body", "labels", "due_on", "attention", "done", "reraise"]);
             if body.get("due_on").and_then(Value::as_str).is_some_and(|d| matches!(d.trim(), "none" | "")) {
                 body["due_on"] = Value::Null;
             }

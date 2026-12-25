@@ -9,6 +9,7 @@ mod context;
 mod observations;
 mod days;
 pub mod db;
+mod destinations;
 mod entries;
 mod error;
 mod keys;
@@ -16,9 +17,11 @@ pub mod live;
 pub mod markdown;
 mod mcp;
 mod oauth;
+pub mod printer;
 pub mod push;
 pub mod scheduler;
 mod settings;
+mod ticket;
 mod web;
 
 use std::path::PathBuf;
@@ -42,7 +45,10 @@ pub struct AppState {
     /// True only behind the Cloudflare Tunnel, where `CF-Connecting-IP` can be trusted.
     pub(crate) trust_forwarded: bool,
     pub push: Arc<dyn push::PushSender>,
+    pub printer: printer::Client,
     pub scheduler_wake: Arc<Notify>,
+    /// Wakes the printer's own loop, so a computer that's off never holds up a push.
+    pub(crate) printer_wake: Arc<Notify>,
     pub live: live::Live,
     pub data_dir: Option<PathBuf>,
     pub files_dir: PathBuf,
@@ -62,7 +68,9 @@ impl AppState {
             token_limiter: Arc::new(auth::RequestLimiter::new(60, std::time::Duration::from_secs(60))),
             trust_forwarded,
             push,
+            printer: printer::Client::new(None).expect("a client without a proxy builds"),
             scheduler_wake: Arc::new(Notify::new()),
+            printer_wake: Arc::new(Notify::new()),
             live: live::Live::default(),
             data_dir: None,
             files_dir: std::env::temp_dir().join("sidenote-files"),
@@ -72,6 +80,11 @@ impl AppState {
     pub fn with_data_dir(mut self, data_dir: PathBuf) -> Self {
         self.files_dir = data_dir.join("files");
         self.data_dir = Some(data_dir);
+        self
+    }
+
+    pub fn with_printer(mut self, printer: printer::Client) -> Self {
+        self.printer = printer;
         self
     }
 

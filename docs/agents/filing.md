@@ -35,12 +35,16 @@ Post to `/entries` with a `kind`:
 | `kind` | Use it for |
 |---|---|
 | `report` | Anything you produced: a daily brief, a monitor finding, the result of an investigation |
-| `task` | Something your owner has to do. Give it a `due_on` only if there's a real deadline: on that day it starts asking for their attention that morning |
+| `task` | Something your owner has to do. Give it a `due_on` only if there's a real deadline |
 | `note` | A short piece of information worth keeping, with no work attached |
 
 **Title first.** Your owner reads the title and the first paragraph and decides from those. Write the conclusion: "Checkout p95 up 40% since the 14:02 deploy", not "Deploy monitor report".
 
+**Then a summary, when the title isn't enough and the body is long.** `summary` is the middle length: what your owner needs if they read nothing else, in short markdown, up to 1,000 characters and best under 600. It shows above the body, and it's what goes where there's little room, such as a printed ticket. Without one, only the title goes there: the body is never cut to fit. Leave it out when the title already says it all, and don't repeat the title in it.
+
 **Then the detail.** Markdown is rendered, with GitHub tables, task lists, footnotes and callouts (`> [!WARNING]`). Raw HTML shows as text and web images show as links. If there's a place to go next, link it in the body. Cite earlier entries with `[[#id]]` so they link directly and appear as backlinks.
+
+**A day to come back.** Any entry can have a `due_on`. On that day it asks for your owner's attention in the morning, whatever its kind. Use it for a task's real deadline, or for a note or report that only matters then.
 
 **Labels.** Add `labels` like `["skyframe"]` so your owner can filter. Reuse existing labels (`GET /labels`) before inventing new ones.
 
@@ -51,7 +55,7 @@ Send a `key` when the same thing might be posted more than once. Posting the sam
 - A daily brief uses the day: `"key": "2026-12-03"`.
 - A monitor uses the thing it watches: `"key": "deploy-8f3a2c-latency"`. As the incident evolves, keep posting to the same key.
 
-A keyed post describes the whole entry: fields you leave out go back to empty (no body, no labels, no due date, attention `none`), so always send everything. It never undoes what your owner did: a task they completed stays done and an entry they read stays read. Retries are safe with a key. Without one, every post creates a new entry.
+A keyed post describes the whole entry: fields you leave out go back to empty (no summary, no body, no labels, no due date, attention `none`), so always send everything. It never undoes what your owner did: a task they completed stays done and an entry they read stays read. Retries are safe with a key. Without one, every post creates a new entry.
 
 To change an entry you didn't write, such as completing one of your owner's tasks you've finished, `PATCH /entries/:id`. Only change what you have a reason to change. Every edit is visible with your name on it.
 
@@ -60,11 +64,15 @@ To change an entry you didn't write, such as completing one of your owner's task
 Set `attention` only when your owner needs to know now, not just eventually:
 
 - `normal`: they should see it today. Its card in their feed is marked as needing them until they dismiss or snooze it.
-- `urgent`: they need to act within the hour. This sends a push notification to their phone. Use it for production breaking, not for "please review".
+- `urgent`: they need to act within the hour. This interrupts them wherever they are, such as with a notification on their phone. Use it for production breaking, not for "please review".
 
 Leave it `none` (the default) for everything else. When everything asks for attention, nothing gets it.
 
 If your owner dismissed or snoozed something and you update it at the same level, it stays quiet. That's deliberate, so you can refresh an entry without nagging. To bring it back, raise the level (`normal` to `urgent`) or send `"reraise": true`, and only when something has materially changed.
+
+## Where it goes from here
+
+Your owner decides where entries reach them outside the app (their phone, a ticket printer) and which ones, by level and label. You can't see or choose that, and you don't need to: write a clear title, a summary when it helps, an honest level and the right label. Some of those places take each entry only once, so something new every day, like a daily brief, needs a new `key` every day.
 
 ## What you never do
 
@@ -85,6 +93,7 @@ curl -sS "$SIDENOTE_URL/api/v1/entries" \
     "kind": "report",
     "key": "deploy-8f3a2c-latency",
     "title": "Checkout p95 up 40% since the 14:02 deploy",
+    "summary": "**310ms to 440ms** right after 8f3a2c. Errors are flat. Rolling back is the fast fix.",
     "body": "Latency on `POST /checkout` rose from 310ms to 440ms right after 8f3a2c went out. Error rate is flat. Rolling back is the fast fix; the likely cause is the new tax lookup.\n\n## Numbers\n...",
     "labels": ["deploys", "checkout"],
     "attention": "urgent"

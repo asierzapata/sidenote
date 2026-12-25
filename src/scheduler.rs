@@ -1,4 +1,4 @@
-//! Background scheduler: settles ended snoozes, sends due web pushes, and files
+//! Background scheduler: settles ended snoozes, delivers what surfaced to destinations, and files
 //! (or clears) quiet-agent system notes. Every step is idempotent. Whatever a pass changes
 //! is published to open tabs (see `live`).
 
@@ -7,9 +7,11 @@ use std::time::Duration;
 use crate::AppState;
 use crate::admin;
 use crate::db::stamp;
-use crate::entries::{self, Level};
+use crate::destinations::{self, Channel, Job, Outcome, Parcel};
+use crate::entries;
 use crate::error::ApiError;
 use crate::live::{Change, Topic};
+use crate::printer::Refusal;
 use crate::push::{self, Delivery};
 use crate::settings;
 
@@ -24,124 +26,151 @@ pub struct TickReport {
     pub snoozes_ended: usize,
     pub quiet_cleared: usize,
     pub backup_ran: bool,
-    pub weekly_digest_filed: bool,
 }
 
-/// Runs one full scheduler pass: claim & send due pushes, then sync quiet agents.
-/// Safe to call concurrently or repeatedly at the same instant.
+/// Runs one full scheduler pass: route what surfaced, make the deliveries now due, then sync
+/// quiet agents. Safe to call concurrently or repeatedly at the same instant.
 pub async fn tick(state: &AppState) -> Result<TickReport, ApiError> {
-    let now = stamp(state.clock.now());
-    let claim_now = now.clone();
-    let (snoozes_ended, payloads) = state.db.call(move |conn| entries::claim_due_pushes(conn, &claim_now)).await?;
+    pass(state, true).await
+}
 
-    let retries = state.db.call({
-        let now = now.clone();
-        move |conn| entries::claim_push_retries(conn, &now)
+/// `printer: false` leaves tickets to their own loop.
+async fn pass(state: &AppState, printer: bool) -> Result<TickReport, ApiError> {
+    let now = stamp(state.clock.now());
+    let routed = db(state, &now, |conn, now| {
+        destinations::prune(conn, now)?;
+        destinations::route(conn, now)
     })
     .await?;
 
-    let mut pushes_sent = 0;
-    if !payloads.is_empty() || !retries.is_empty() {
-        let (vapid, subs) = state
-            .db
-            .call(|conn| Ok((push::ensure_vapid(conn)?, push::list_subscriptions(conn)?)))
-            .await?;
+    let pushes_sent = if printer {
+        let (pushes, tickets) = futures_util::future::join(deliver(state, Channel::Push), deliver(state, Channel::Printer)).await;
+        tickets?;
+        pushes?
+    } else {
+        state.printer_wake.notify_one();
+        deliver(state, Channel::Push).await?
+    };
 
-        // Deliveries to make: each new push to every device that takes it, then the retries.
-        let mut jobs: Vec<(&push::PushPayload, &push::Subscription, i64)> = Vec::new();
-        for payload in &payloads {
-            // Each device takes only the levels it chose. A surfacing no device takes is still
-            // claimed: switching a device to All later doesn't replay old entries.
-            let targets: Vec<_> = subs.iter().filter(|sub| sub.level.takes(payload.level)).collect();
-            if targets.is_empty() && payload.level == Level::Urgent {
-                // Nothing else would show this: the entry is marked pushed all the same.
-                tracing::warn!(
-                    entry_id = payload.entry_id,
-                    devices = subs.len(),
-                    "urgent entry not pushed: no device takes urgent pushes"
-                );
-            }
-            jobs.extend(targets.into_iter().map(|sub| (payload, sub, 0)));
-        }
-        for retry in &retries {
-            if let Some(sub) = subs.iter().find(|s| s.id == retry.subscription_id && s.level.takes(retry.payload.level)) {
-                jobs.push((&retry.payload, sub, retry.attempts));
-            }
-        }
-
-        let mut gone_ids = Vec::new();
-        for (payload, sub, attempts) in jobs {
-            if gone_ids.contains(&sub.id) {
-                continue;
-            }
-            match state.push.send(sub, &vapid, payload).await {
-                Delivery::Ok => {
-                    pushes_sent += 1;
-                    let id = sub.id;
-                    let ok_now = now.clone();
-                    let _ = state.db.call(move |conn| push::mark_ok(conn, id, &ok_now)).await;
-                    tracing::info!(entry_id = payload.entry_id, sub_id = sub.id, level = payload.level.as_str(), "push sent");
-                }
-                Delivery::Gone => {
-                    tracing::warn!(
-                        sub_id = sub.id,
-                        device = %sub.user_agent,
-                        "push subscription removed: the push service says it no longer exists"
-                    );
-                    gone_ids.push(sub.id);
-                    let id = sub.id;
-                    let _ = state.db.call(move |conn| push::remove_gone(conn, id)).await;
-                }
-                Delivery::Failed(err) => {
-                    let (entry_id, sub_id, failed, retry_now) = (payload.entry_id, sub.id, attempts + 1, now.clone());
-                    let queued = state
-                        .db
-                        .call(move |conn| entries::schedule_push_retry(conn, entry_id, sub_id, failed, &retry_now))
-                        .await
-                        .unwrap_or(false);
-                    if queued {
-                        tracing::warn!(sub_id, entry_id, attempt = failed, %err, "web push failed, will retry");
-                    } else {
-                        tracing::error!(sub_id, entry_id, attempt = failed, %err, "web push failed, giving up");
-                    }
-                }
-            }
-        }
-    }
-
-    let quiet_now = now.clone();
-    let (quiet_filed, quiet_cleared) =
-        state.db.call(move |conn| entries::sync_quiet_agents(conn, &quiet_now)).await?;
-
-    let digest_now = now.clone();
-    let weekly_digest_filed =
-        state.db.call(move |conn| entries::maybe_file_weekly_digest(conn, &digest_now)).await?;
-
+    let (quiet_filed, quiet_cleared) = db(state, &now, entries::sync_quiet_agents).await?;
     let backup_ran = maybe_backup(state, &now).await;
 
-    // Open tabs show the ended snooze, the urgent entry, the quiet note, and the weekly digest now.
-    let digest_count = usize::from(weekly_digest_filed);
-    if snoozes_ended + payloads.len() + quiet_filed + quiet_cleared + digest_count > 0 {
+    // Open tabs show the ended snooze, the entry that asks and the quiet note now.
+    if routed.snoozes_ended + routed.asking.len() + quiet_filed + quiet_cleared > 0 {
         let mut topics = vec![Topic::Entries];
         if quiet_filed + quiet_cleared > 0 {
             topics.push(Topic::Agents);
         }
-        let entry = match payloads.as_slice() {
-            [only] if snoozes_ended + quiet_filed + quiet_cleared + digest_count == 0 => Some(only.entry_id),
+        let entry = match routed.asking.as_slice() {
+            [only] if routed.snoozes_ended + quiet_filed + quiet_cleared == 0 => Some(*only),
             _ => None,
         };
         state.live.publish(Change { topics, entry, origin: None });
     }
 
     Ok(TickReport {
-        pushes_claimed: payloads.len(),
+        pushes_claimed: routed.asking.len(),
         pushes_sent,
         quiet_filed,
-        snoozes_ended,
+        snoozes_ended: routed.snoozes_ended,
         quiet_cleared,
         backup_ran,
-        weekly_digest_filed,
     })
+}
+
+async fn db<R: Send + 'static>(
+    state: &AppState,
+    now: &str,
+    f: impl FnOnce(&mut rusqlite::Connection, &str) -> Result<R, ApiError> + Send + 'static,
+) -> Result<R, ApiError> {
+    let now = now.to_string();
+    state.db.call(move |conn| f(conn, &now)).await
+}
+
+/// Makes every delivery now due on a channel, and returns how many arrived. Destinations
+/// don't wait for each other; one destination gets its deliveries in order.
+async fn deliver(state: &AppState, channel: Channel) -> Result<usize, ApiError> {
+    let now = stamp(state.clock.now());
+    let jobs = db(state, &now, move |conn, now| destinations::claim(conn, now, channel)).await?;
+    if jobs.is_empty() {
+        return Ok(0);
+    }
+    let vapid = &state.db.call(push::ensure_vapid).await?;
+    let mut by_destination: Vec<Vec<Job>> = Vec::new();
+    for job in jobs {
+        match by_destination.iter_mut().find(|jobs| jobs[0].destination_id == job.destination_id) {
+            Some(jobs) => jobs.push(job),
+            None => by_destination.push(vec![job]),
+        }
+    }
+    let now = &now;
+    let sent = futures_util::future::join_all(by_destination.into_iter().map(|jobs| async move {
+        let mut sent = 0;
+        // Once a printer can't be reached or won't let us in, asking again for the next
+        // ticket only takes longer.
+        let mut printer_down: Option<Refusal> = None;
+        for job in jobs {
+            let (id, destination_id, entry_id) = (job.id, job.destination_id, job.entry_id);
+            let outcome = match job.parcel {
+                Parcel::Push(sub, payload) => match state.push.send(&sub, vapid, &payload).await {
+                    Delivery::Ok => Outcome::Sent(None),
+                    Delivery::Failed(error) => Outcome::Retry(error),
+                    Delivery::Gone => {
+                        tracing::warn!(
+                            destination_id,
+                            device = %sub.user_agent,
+                            "push device removed: the push service says it no longer exists"
+                        );
+                        db(state, now, move |conn, now| destinations::delete(conn, now, destination_id)).await?;
+                        state.live.publish(Change { topics: vec![Topic::Destinations], entry: None, origin: None });
+                        break;
+                    }
+                },
+                Parcel::Ticket { to, key, body } => {
+                    let printed = match &printer_down {
+                        Some(refusal) => Err(refusal.clone()),
+                        None => state.printer.print(&to, &key, &body).await,
+                    };
+                    if let Err(refusal) = &printed
+                        && !matches!(refusal, Refusal::Rejected(_))
+                    {
+                        printer_down = Some(refusal.clone());
+                    }
+                    match printed {
+                        Ok(id) => Outcome::Sent(Some(id)),
+                        Err(Refusal::Unreachable(error)) => Outcome::Retry(error),
+                        Err(Refusal::Busy(error)) => Outcome::RetryLater(error, 30),
+                        Err(Refusal::NeedsOwner(problem)) => Outcome::NeedsOwner(problem),
+                        Err(Refusal::Rejected(error)) => Outcome::Failed(error),
+                    }
+                }
+            };
+            let (arrived, error) = match &outcome {
+                Outcome::Sent(_) => (true, String::new()),
+                Outcome::Retry(e) | Outcome::RetryLater(e, _) | Outcome::Failed(e) | Outcome::NeedsOwner(e) => (false, e.clone()),
+            };
+            let over = db(state, now, move |conn, now| destinations::finish(conn, now, id, channel, outcome)).await?;
+            match (arrived, over) {
+                (true, _) => {
+                    sent += 1;
+                    tracing::info!(destination_id, entry_id, ?channel, "delivered");
+                }
+                (false, false) => tracing::warn!(destination_id, entry_id, ?channel, %error, "delivery failed, will retry"),
+                (false, true) => tracing::error!(destination_id, entry_id, ?channel, %error, "delivery failed, giving up"),
+            }
+        }
+        if matches!(printer_down, Some(Refusal::NeedsOwner(_))) {
+            // It filed a note, which should reach my other destinations now.
+            state.live.publish(Change { topics: vec![Topic::Entries], entry: None, origin: None });
+            state.wake_scheduler();
+        }
+        Ok::<_, ApiError>(sent)
+    }))
+    .await;
+    if channel == Channel::Printer {
+        state.live.publish(Change { topics: vec![Topic::Destinations], entry: None, origin: None });
+    }
+    sent.into_iter().sum()
 }
 
 async fn maybe_backup(state: &AppState, now: &str) -> bool {
@@ -191,11 +220,25 @@ async fn maybe_backup(state: &AppState, now: &str) -> bool {
     }
 }
 
-/// Spawns the single background scheduler task. Runs every minute, and also immediately
-/// whenever `state.wake_scheduler()` is called (e.g. an entry starts asking,
-/// or a quiet agent checks back in).
+/// Spawns the background work: a pass every minute, and also immediately whenever
+/// `state.wake_scheduler()` is called (e.g. an entry starts asking, or a quiet agent checks
+/// back in). Tickets have a loop of their own, because a printer's computer that is off
+/// takes a while to say so and pushes shouldn't wait for it.
 pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
+        if let Err(err) = recover(&state).await {
+            tracing::error!(?err, "couldn't settle interrupted deliveries");
+        }
+        let printing = state.clone();
+        tokio::spawn(async move {
+            loop {
+                printing.printer_wake.notified().await;
+                match deliver(&printing, Channel::Printer).await {
+                    Ok(_) => {}
+                    Err(err) => tracing::error!(?err, "printing failed"),
+                }
+            }
+        });
         let mut interval = tokio::time::interval(INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -203,9 +246,14 @@ pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
                 _ = interval.tick() => {}
                 _ = state.scheduler_wake.notified() => {}
             }
-            if let Err(err) = tick(&state).await {
-                tracing::error!(?err, "scheduler tick failed");
+            if let Err(err) = pass(&state, false).await {
+                tracing::error!(?err, "scheduler pass failed");
             }
         }
     })
+}
+
+/// Settles deliveries a previous run was in the middle of. Only safe before the first pass.
+pub async fn recover(state: &AppState) -> Result<(), ApiError> {
+    db(state, &stamp(state.clock.now()), |conn, now| destinations::recover(conn, now)).await
 }

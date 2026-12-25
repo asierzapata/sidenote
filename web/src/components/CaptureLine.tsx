@@ -33,10 +33,14 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function removeToken(text: string, token: Token) {
   const [first, ...rest] = text.split('\n')
   let line = first ?? ''
-  if (token.kind === 'task' || token.kind === 'attention') {
-    line = line.replace(token.kind === 'task' ? /^(\s*!?\s*)\[\]\s*/ : /^(\s*(?:\[\]\s*)?)!\s*/, '$1')
+  if (token.kind === 'task') {
+    line = line.replace(/^(\s*!?\s*)\[\]\s*/, '$1')
+  } else if (token.kind === 'attention') {
+    // It counts at the start, or as a word of its own at the end, before or after a date.
+    const start = /^(\s*(?:\[\]\s*)?)!\s*/
+    line = start.test(line) ? line.replace(start, '$1') : line.replace(/\s+!(?=\s|$)(?!.*\s!(?:\s|$))/, '')
   } else if (token.kind === 'due' || token.kind === 'remind') {
-    line = line.replace(new RegExp(`(?:^|\\s+)${escapeRe(token.text)}\\s*$`), '').trimStart()
+    line = line.replace(new RegExp(`(?:^|\\s+)${escapeRe(token.text)}(\\s+!)?\\s*$`), '$1').trimStart()
   } else {
     line = line.replace(new RegExp(`(^|\\s)${escapeRe(token.text)}(?=\\s|$)`), '$1').replace(/\s{2,}/g, ' ')
   }

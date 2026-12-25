@@ -5,18 +5,14 @@
 //! labels and one history event in the same transaction. New entries go through `insert`.
 //! Nothing else writes `entries`, `entry_labels` or `entry_events`.
 
-use chrono::{DateTime, Datelike, NaiveDate, Timelike};
+use chrono::{DateTime, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::auth::Actor;
-use crate::db::stamp;
 use crate::error::ApiError;
-use crate::push::PushPayload;
 use crate::settings::{self, Clock};
-
-/// The local hour a task starts asking on its due day, like the "tomorrow morning" snooze.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Writer {
@@ -116,6 +112,9 @@ pub enum Author {
 struct State {
     kind: Kind,
     title: String,
+    /// The middle length, for places with little room. Empty when there isn't one.
+    #[serde(default)]
+    summary: String,
     body: String,
     labels: Vec<String>,
     due_on: Option<String>,
@@ -143,6 +142,7 @@ impl State {
         State {
             kind: content.kind,
             title: content.title,
+            summary: content.summary,
             body: content.body,
             labels: content.labels,
             due_on: content.due_on,
@@ -175,16 +175,16 @@ impl State {
             && self.deleted_at.is_none()
     }
 
-    /// When an open task's due date starts it asking: my morning hour on the due day.
+    /// When a due date starts an entry asking: my morning hour on the due day.
     fn due_from(&self, clock: Clock) -> Option<String> {
-        if self.kind != Kind::Task || self.done_at.is_some() || self.deleted_at.is_some() {
+        if self.done_at.is_some() || self.deleted_at.is_some() {
             return None;
         }
         let date = NaiveDate::parse_from_str(self.due_on.as_deref()?, "%Y-%m-%d").ok()?;
         Some(settings::at_hour(date, clock.morning, clock.tz))
     }
 
-    /// A due date is a snooze that ends on the due morning: from then the task asks at
+    /// A due date is a snooze that ends on the due morning: from then the entry asks at
     /// `normal` or more, until it's done, rescheduled, or I dismiss it or snooze it again.
     /// A dismiss from before the due morning doesn't count. Derived, never stored. Returns
     /// when it started asking.
@@ -219,6 +219,7 @@ impl State {
 pub struct Content {
     pub kind: Kind,
     pub title: String,
+    pub summary: String,
     pub body: String,
     pub labels: Vec<String>,
     pub due_on: Option<String>,
@@ -231,6 +232,8 @@ pub struct Entry {
     pub id: i64,
     pub kind: Kind,
     pub title: String,
+    /// The middle length, for places with little room; empty when there isn't one.
+    pub summary: String,
     pub body: String,
     pub author: Author,
     pub key: Option<String>,
@@ -243,7 +246,7 @@ pub struct Entry {
     pub agent_attention: Level,
     pub owner_attention: Level,
     pub asking: bool,
-    /// Asking because it's an open task whose due day has come.
+    /// Asking because its due day has come.
     pub due_asking: bool,
     pub dismissed_at: Option<String>,
     pub snoozed_until: Option<String>,
@@ -289,6 +292,7 @@ impl Stored {
             due_asking: due_from.is_some(),
             kind: s.kind,
             title: s.title,
+            summary: s.summary,
             body: s.body,
             author: self.author,
             key: s.key,
@@ -327,7 +331,7 @@ pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name,
         (SELECT group_concat(l.name, ' ') FROM entry_labels el JOIN labels l ON l.id = el.label_id
          WHERE el.entry_id = e.id),
         e.due_on, e.done_at, e.attention, e.dismissed_at, e.snoozed_until, e.quiet_level, e.key,
-        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at
+        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at, e.summary
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
 pub(crate) fn author_from(
@@ -363,6 +367,7 @@ pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
         state: State {
             kind: Kind::parse(&row.get::<_, String>(10)?)?,
             title: row.get(11)?,
+            summary: row.get(26)?,
             body: row.get(12)?,
             labels,
             due_on: row.get(14)?,
@@ -461,8 +466,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
     let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
-                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16)
+                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at, summary)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17)
          RETURNING id",
         params![
             state.kind.as_str(),
@@ -480,7 +485,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
             state.read_at,
             state.surfaced_at,
             now,
-            state.changes_seen_at
+            state.changes_seen_at,
+            state.summary
         ],
         |row| row.get(0),
     )?;
@@ -537,15 +543,15 @@ fn save_row(
     id: i64,
     s: &State,
     updated_at: Option<&str>,
-    clear_push: bool,
+    clear_routed: bool,
 ) -> Result<(), ApiError> {
     tx.execute(
         "UPDATE entries SET kind = ?2, title = ?3, body = ?4, due_on = ?5, done_at = ?6, attention = ?7,
                 dismissed_at = ?8, snoozed_until = ?9, quiet_level = ?10, key = ?11, deleted_at = ?12,
                 read_at = ?13, surfaced_at = ?14, updated_at = COALESCE(?15, updated_at),
                 owner_attention = ?16,
-                pushed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE pushed_surfaced_at END,
-                changes_seen_at = ?18
+                routed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE routed_surfaced_at END,
+                changes_seen_at = ?18, summary = ?19
          WHERE id = ?1",
         params![
             id,
@@ -564,8 +570,9 @@ fn save_row(
             s.surfaced_at,
             updated_at,
             s.owner_attention.as_str(),
-            clear_push,
-            s.changes_seen_at
+            clear_routed,
+            s.changes_seen_at,
+            s.summary
         ],
     )?;
     Ok(())
@@ -681,6 +688,7 @@ fn create_with(
                 Ok(State {
                     kind: content.kind,
                     title: content.title,
+                    summary: content.summary,
                     body: content.body,
                     labels: content.labels,
                     due_on: content.due_on,
@@ -715,6 +723,7 @@ fn create_with(
 pub struct Patch {
     pub kind: Option<Kind>,
     pub title: Option<String>,
+    pub summary: Option<String>,
     pub body: Option<String>,
     pub labels: Option<Vec<String>>,
     pub due_on: Option<Option<String>>,
@@ -732,6 +741,7 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
         }
         let only_body = p.kind.is_none()
             && p.title.is_none()
+            && p.summary.is_none()
             && p.labels.is_none()
             && p.due_on.is_none()
             && p.attention.is_none()
@@ -749,6 +759,9 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
         }
         if let Some(title) = p.title {
             s.title = title;
+        }
+        if let Some(summary) = p.summary {
+            s.summary = summary;
         }
         if let Some(body) = p.body {
             s.body = body;
@@ -786,7 +799,7 @@ pub fn add_note(conn: &mut Connection, now: &str, parent_id: i64, body: String) 
         return Err(ApiError::BadRequest("margin notes go on entries, not on other margin notes".into()));
     }
     let content =
-        Content { kind: Kind::Note, title: String::new(), body, labels: vec![], due_on: None, attention: Level::None };
+        Content { kind: Kind::Note, title: String::new(), summary: String::new(), body, labels: vec![], due_on: None, attention: Level::None };
     let id = insert(&tx, Writer::Owner, now, State::fresh(content, None, Writer::Owner, now), Some(parent_id))?;
     finish(tx, id, now)
 }
@@ -1382,7 +1395,7 @@ pub fn unseen(conn: &Connection, id: i64) -> Result<Option<Unseen>, ApiError> {
             then.extend(fields);
         }
     }
-    let shown = ["kind", "title", "body", "labels", "due_on", "done_at", "attention", "owner_attention"];
+    let shown = ["kind", "title", "summary", "body", "labels", "due_on", "done_at", "attention", "owner_attention"];
     let before = then.into_iter().filter(|(field, was)| shown.contains(&field.as_str()) && now.get(field) != Some(was)).collect();
     Ok(Some(Unseen { since, events, before }))
 }
@@ -1449,13 +1462,14 @@ pub fn merge_label(conn: &mut Connection, id: i64, into: i64) -> Result<Label, A
         params![id, into],
     )?;
     tx.execute("DELETE FROM entry_labels WHERE label_id = ?1", params![id])?;
+    tx.execute("UPDATE destination_filters SET label_id = ?2 WHERE label_id = ?1", params![id, into])?;
     tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
     let merged = label(&tx, into)?;
     tx.commit()?;
     Ok(merged)
 }
 
-/// Deletes a label if no entries reference it; otherwise returns 409 Conflict.
+/// Deletes a label if no entries or destinations reference it; otherwise returns 409 Conflict.
 pub fn delete_label(conn: &mut Connection, id: i64) -> Result<(), ApiError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     label(&tx, id)?;
@@ -1463,6 +1477,9 @@ pub fn delete_label(conn: &mut Connection, id: i64) -> Result<(), ApiError> {
         tx.query_row("SELECT COUNT(*) FROM entry_labels WHERE label_id = ?1", params![id], |row| row.get(0))?;
     if count > 0 {
         return Err(ApiError::Conflict(format!("label is still used by {count} entries")));
+    }
+    if tx.query_row("SELECT EXISTS (SELECT 1 FROM destination_filters WHERE label_id = ?1)", params![id], |row| row.get(0))? {
+        return Err(ApiError::Conflict("a destination receives only this label; change it in Connections first".into()));
     }
     tx.execute("DELETE FROM labels WHERE id = ?1", params![id])?;
     tx.commit()?;
@@ -1534,8 +1551,7 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
             let at = match (&e.snoozed_until, &e.due_on) {
                 (Some(until), _) if until.as_str() < today.week_end.as_str() => until.clone(),
                 (None, Some(day))
-                    if e.kind == Kind::Task
-                        && e.done_at.is_none()
+                    if e.done_at.is_none()
                         && day.as_str() > today.date.as_str()
                         && day.as_str() < today.week_end_date.as_str() =>
                 {
@@ -1552,192 +1568,116 @@ pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) ->
 }
 
 // ---------------------------------------------------------------------------------------
-// Scheduler work: settling snoozes, claiming urgent pushes, and quiet-agent alerts
+// Scheduler work: settling snoozes, finding what surfaced, and quiet-agent alerts
 // ---------------------------------------------------------------------------------------
 
-/// Settles ended snoozes, then atomically claims every entry whose current surfacing is due
-/// a push and hasn't had one: urgent entries, and normal entries raised by an agent or the
-/// system. Claiming before HTTP delivery guarantees at-most-once pushes across concurrent
-/// wakeups and restarts; failed deliveries are queued per device by `schedule_push_retry`.
-///
-/// Whether an entry asks, and when it surfaced, are worked out exactly as the API shows
-/// them, so a due morning surfaces a task here as it does on Home.
-pub fn claim_due_pushes(conn: &mut Connection, now: &str) -> Result<(usize, Vec<PushPayload>), ApiError> {
-    let tx = immediate(conn)?;
-    let settled = tx.execute(
+/// Settles ended snoozes. Returns how many ended.
+pub fn settle_snoozes(tx: &Transaction, now: &str) -> Result<usize, ApiError> {
+    Ok(tx.execute(
         "UPDATE entries
          SET surfaced_at = CASE WHEN snoozed_until > surfaced_at THEN snoozed_until ELSE surfaced_at END,
              snoozed_until = NULL,
              quiet_level = CASE WHEN dismissed_at IS NULL THEN NULL ELSE quiet_level END
          WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?1",
         params![now],
-    )?;
+    )?)
+}
 
-    // A loose filter in SQL: anything with a level that could be asking. The rules are
-    // State::asking and the due date, applied by `view`.
-    let candidates: Vec<(i64, Option<String>)> = {
-        let mut stmt = tx.prepare(
-            "SELECT id, pushed_surfaced_at FROM entries
-             WHERE deleted_at IS NULL AND parent_id IS NULL AND done_at IS NULL
-               AND (attention != 'none' OR owner_attention != 'none')",
-        )?;
-        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    let clock = settings::clock(&tx)?;
+/// An entry that surfaced, as destinations see it.
+pub struct Surfacing {
+    pub entry: Entry,
+    /// The level it notifies at. See `notify_level`.
+    pub level: Level,
+}
+
+/// Whether an entry is up: asking, or filed without asking and not put away since.
+fn is_up(entry: &Entry) -> bool {
+    let put_away = entry.done_at.is_some()
+        || entry.dismissed_at.is_some()
+        || entry.snoozed_until.is_some()
+        || entry.deleted_at.is_some();
+    entry.asking || (entry.attention == Level::None && !put_away)
+}
+
+/// The level an entry notifies at, or `None` when it's mine and shouldn't come back to me. Urgent
+/// entries notify whoever wrote them. Anything else
+/// does when someone other than me filed or raised it (an agent, or the system for a quiet
+/// agent), including an agent raising my own entry: capturing my own task shouldn't ping my
+/// phone. A due date makes an entry ask on Home, but doesn't raise the level it notifies at.
+fn notify_level(entry: &Entry) -> Option<Level> {
+    let level = entry.agent_attention.max(entry.owner_attention);
+    let by_others = entry.author != Author::Owner || entry.agent_attention != Level::None;
+    (level == Level::Urgent || by_others).then_some(level)
+}
+
+/// Takes every surfacing that hasn't been routed yet and marks it routed, oldest first.
+/// Marking in the same transaction that creates the deliveries is what keeps a surfacing
+/// from being sent twice across concurrent wakeups and restarts.
+///
+/// Whether an entry asks, and when it surfaced, are worked out exactly as the API shows
+/// them, so a due morning surfaces an entry here as it does on Home.
+pub fn take_surfacings(tx: &Transaction, now: &str) -> Result<Vec<Surfacing>, ApiError> {
+    let clock = settings::clock(tx)?;
+    // A loose filter in SQL; the rules are State::asking and the due date.
+    let candidates: Vec<Entry> = tx
+        .prepare(&format!(
+            "{SELECT}
+             WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.done_at IS NULL
+               AND (e.routed_surfaced_at IS NULL OR e.routed_surfaced_at < e.surfaced_at OR e.due_on IS NOT NULL)"
+        ))?
+        .query_map([], stored_from_row)?
+        .map(|r| r.map(|stored| stored.view(now, clock)))
+        .collect::<Result<_, _>>()?;
     let mut due = Vec::new();
-    for (id, pushed) in candidates {
-        let entry = load(&tx, id)?.view(now, clock);
-        // Urgent entries push whoever wrote them. A normal entry pushes when someone other than me
-        // raised it (an agent, or the system for a quiet agent), including an agent raising my own
-        // entry: capturing my own task shouldn't ping my phone. A due date makes a task ask on
-        // Home, but doesn't raise the level it pushes at.
-        let level = entry.agent_attention.max(entry.owner_attention);
-        let non_owner_normal = entry.agent_attention == Level::Normal
-            || (matches!(entry.author, Author::Agent { .. }) && entry.owner_attention == Level::Normal);
-        let pushes = level == Level::Urgent || non_owner_normal;
-        if entry.asking && pushes && pushed.as_deref().is_none_or(|p| p < entry.surfaced_at.as_str()) {
-            due.push((id, entry.surfaced_at));
-        }
-    }
-    due.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
-
-    // Which devices get each push is decided at send time, so a surfacing is claimed once
-    // whatever the devices are set to.
-    let mut payloads = Vec::with_capacity(due.len());
-    for (id, surfaced_at) in due {
-        tx.execute("UPDATE entries SET pushed_surfaced_at = ?2 WHERE id = ?1", params![id, surfaced_at])?;
-        // A new surfacing starts over: retries for the previous one are stale.
-        tx.execute("DELETE FROM push_retries WHERE entry_id = ?1", params![id])?;
-        if let Some(payload) = push_payload(&tx, id)? {
-            payloads.push(payload);
-        }
-    }
-
-    tx.commit()?;
-    Ok((settled, payloads))
-}
-
-/// The push for an entry as it stands now: urgent if anyone asks at urgent, else normal.
-fn push_payload(conn: &Connection, id: i64) -> Result<Option<PushPayload>, ApiError> {
-    Ok(conn
-        .query_row(
-            "SELECT e.title, e.body, e.author_kind, a.name,
-                    (e.attention = 'urgent' OR e.owner_attention = 'urgent')
-             FROM entries e LEFT JOIN agents a ON a.id = e.agent_id
-             WHERE e.id = ?1 AND e.deleted_at IS NULL",
-            params![id],
-            |row| {
-                let (title, body, author_kind, agent_name, urgent): (String, String, String, Option<String>, bool) =
-                    (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?);
-                Ok(PushPayload {
-                    entry_id: id,
-                    level: if urgent { Level::Urgent } else { Level::Normal },
-                    title,
-                    body: push_preview(&author_kind, agent_name.as_deref(), &body, urgent),
-                    url: format!("/entries/{id}"),
-                })
-            },
-        )
-        .optional()?)
-}
-
-/// Delivery attempts per device before a transient failure is given up on.
-pub const MAX_PUSH_ATTEMPTS: i64 = 5;
-
-/// Minutes to wait after the given number of failed attempts.
-fn push_backoff_minutes(attempts: i64) -> i64 {
-    match attempts {
-        1 => 1,
-        2 => 5,
-        3 => 15,
-        _ => 60,
-    }
-}
-
-/// Queues a retry for one device after a transient failure, `attempts` being how many
-/// deliveries have now failed. Returns false once the attempt limit is reached.
-pub fn schedule_push_retry(
-    conn: &Connection,
-    entry_id: i64,
-    subscription_id: i64,
-    attempts: i64,
-    now: &str,
-) -> Result<bool, ApiError> {
-    if attempts >= MAX_PUSH_ATTEMPTS {
-        return Ok(false);
-    }
-    let retry_at = stamp(
-        DateTime::parse_from_rfc3339(now).map_err(|e| ApiError::Internal(e.into()))?.to_utc()
-            + chrono::Duration::minutes(push_backoff_minutes(attempts)),
-    );
-    conn.execute(
-        "INSERT INTO push_retries (entry_id, subscription_id, surfaced_at, attempts, retry_at)
-         SELECT id, ?2, pushed_surfaced_at, ?3, ?4 FROM entries WHERE id = ?1 AND pushed_surfaced_at IS NOT NULL
-         ON CONFLICT (entry_id, subscription_id) DO UPDATE SET
-             surfaced_at = excluded.surfaced_at, attempts = excluded.attempts, retry_at = excluded.retry_at",
-        params![entry_id, subscription_id, attempts, retry_at],
-    )?;
-    Ok(true)
-}
-
-/// A retry that is due: send `payload` to `subscription_id`, `attempts` having failed so far.
-pub struct PushRetry {
-    pub subscription_id: i64,
-    pub attempts: i64,
-    pub payload: PushPayload,
-}
-
-/// Takes the retries now due off the queue (so concurrent ticks don't both send them). Ones
-/// whose entry has since been done, dismissed, snoozed, deleted or re-surfaced are dropped.
-pub fn claim_push_retries(conn: &mut Connection, now: &str) -> Result<Vec<PushRetry>, ApiError> {
-    let tx = immediate(conn)?;
-    let rows: Vec<(i64, i64, String, i64)> = {
-        let mut stmt = tx.prepare(
-            "SELECT entry_id, subscription_id, surfaced_at, attempts FROM push_retries
-             WHERE retry_at <= ?1 ORDER BY retry_at, entry_id, subscription_id",
-        )?;
-        let rows = stmt.query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    let mut retries = Vec::new();
-    for (entry_id, subscription_id, surfaced_at, attempts) in rows {
-        tx.execute(
-            "DELETE FROM push_retries WHERE entry_id = ?1 AND subscription_id = ?2",
-            params![entry_id, subscription_id],
-        )?;
-        let current: bool = tx.query_row(
-            "SELECT deleted_at IS NULL AND done_at IS NULL AND dismissed_at IS NULL AND snoozed_until IS NULL
-                    AND pushed_surfaced_at = ?2
-             FROM entries WHERE id = ?1",
-            params![entry_id, surfaced_at],
-            |r| r.get(0),
-        )?;
-        if !current {
+    for entry in candidates {
+        let last: Option<String> =
+            tx.query_row("SELECT routed_surfaced_at FROM entries WHERE id = ?1", [entry.id], |r| r.get(0))?;
+        if last.as_deref().is_some_and(|at| at >= entry.surfaced_at.as_str()) || !is_up(&entry) {
             continue;
         }
-        if let Some(payload) = push_payload(&tx, entry_id)? {
-            retries.push(PushRetry { subscription_id, attempts, payload });
+        // What arrived already read, such as what I dictated through a chat, isn't news to me.
+        let known = !entry.asking && entry.read_at.is_some();
+        let level = if known { None } else { notify_level(&entry) };
+        // Mine and asking stays unmarked, so an agent asking for it later still notifies.
+        if level.is_some() || !entry.asking {
+            tx.execute("UPDATE entries SET routed_surfaced_at = ?2 WHERE id = ?1", params![entry.id, entry.surfaced_at])?;
+        }
+        if let Some(level) = level {
+            due.push(Surfacing { entry, level });
         }
     }
-    tx.commit()?;
-    Ok(retries)
+    due.sort_by(|a, b| a.entry.surfaced_at.cmp(&b.entry.surfaced_at).then(a.entry.id.cmp(&b.entry.id)));
+    Ok(due)
 }
 
-fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str, urgent: bool) -> String {
-    let who = match author_kind {
-        "agent" => agent_name.unwrap_or("Agent"),
-        "system" => "Sidenote",
-        _ if urgent => "Urgent",
-        _ => "Due",
+/// The entry a waiting delivery is about, as it stands now. `None` once it has been done,
+/// dismissed, snoozed or deleted, or has surfaced again since `surfaced_at`.
+pub fn still_surfaced(conn: &Connection, id: i64, surfaced_at: &str, now: &str) -> Result<Option<Surfacing>, ApiError> {
+    let routed: Option<String> =
+        conn.query_row("SELECT routed_surfaced_at FROM entries WHERE id = ?1", [id], |r| r.get(0))?;
+    let entry = load(conn, id)?.view(now, settings::clock(conn)?);
+    if routed.as_deref() != Some(surfaced_at) || entry.surfaced_at != surfaced_at || !is_up(&entry) {
+        return Ok(None);
+    }
+    Ok(notify_level(&entry).map(|level| Surfacing { entry, level }))
+}
+
+/// One line for a notification: who it's from, and the first line of the summary or body.
+pub fn preview(entry: &Entry, level: Level) -> String {
+    let who = match &entry.author {
+        Author::Agent { name, .. } => name.as_str(),
+        Author::System => "Sidenote",
+        Author::Owner if level == Level::Urgent => "Urgent",
+        Author::Owner => "Due",
     };
-    let line = body
-        .lines()
-        .map(str::trim)
-        .find(|l| !l.is_empty())
-        .map(|l| l.trim_start_matches(['#', '>', '-', '*', ' ']).trim())
-        .filter(|l| !l.is_empty());
-    match line {
+    let first = |text: &str| {
+        text.lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(|l| l.trim_start_matches(['#', '>', '-', '*', ' ']).trim().to_string())
+            .filter(|l| !l.is_empty())
+    };
+    match first(&entry.summary).or_else(|| first(&entry.body)) {
         Some(text) => {
             let mut snippet: String = text.chars().take(140).collect();
             if text.chars().count() > 140 {
@@ -1747,6 +1687,20 @@ fn push_preview(author_kind: &str, agent_name: Option<&str>, body: &str, urgent:
         }
         None => who.to_string(),
     }
+}
+
+/// Files a note from Sidenote itself, asking at `normal`.
+pub fn file_system_note(tx: &Transaction, now: &str, title: String, body: String) -> Result<i64, ApiError> {
+    let content = Content { kind: Kind::Note, title, summary: String::new(), body, labels: vec![], due_on: None, attention: Level::Normal };
+    insert(tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)
+}
+
+/// Lets go of a note of Sidenote's once what it was about is over.
+pub fn settle_system_note(tx: &Transaction, now: &str, id: i64) -> Result<(), ApiError> {
+    if load(tx, id).is_ok_and(|s| s.state.deleted_at.is_none() && s.state.attention != Level::None) {
+        write(tx, id, Writer::System, now, false, None, |old| Ok(State { attention: Level::None, ..old.clone() }))?;
+    }
+    Ok(())
 }
 
 /// Files one system note per quiet spell for agents that missed their expected interval,
@@ -1784,15 +1738,7 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
                 Some(_) => format!("Expected to check in at least every {expected}. Last seen {elapsed} ago."),
                 None => format!("Expected to check in at least every {expected}. It hasn't checked in since it was created {elapsed} ago."),
             };
-            let content = Content {
-                kind: Kind::Note,
-                title: format!("{name} hasn't run in {elapsed}"),
-                body,
-                labels: vec![],
-                due_on: None,
-                attention: Level::Normal,
-            };
-            let entry_id = insert(&tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)?;
+            let entry_id = file_system_note(&tx, now, format!("{name} hasn't run in {elapsed}"), body)?;
             tx.execute("UPDATE agents SET quiet_entry_id = ?2 WHERE id = ?1", params![agent_id, entry_id])?;
             filed += 1;
         } else if !is_quiet {
@@ -1825,124 +1771,6 @@ pub fn sync_quiet_agents(conn: &mut Connection, now: &str) -> Result<(usize, usi
 
     tx.commit()?;
     Ok((filed, cleared))
-}
-
-/// Opt-in weekly look-back: when `weekly_digest_enabled` is true, on Sunday at or after
-/// `evening_hour` in the owner's timezone, files one `system` `report` entry summarizing
-/// the last 7 days if one hasn't already been filed for this ISO week.
-pub fn maybe_file_weekly_digest(conn: &mut Connection, now: &str) -> Result<bool, ApiError> {
-    let tx = immediate(conn)?;
-    if !settings::weekly_digest_enabled(&tx)? {
-        return Ok(false);
-    }
-    let tz = settings::timezone(&tx)?;
-    let hours = settings::day_hours(&tx)?;
-    let now_dt = DateTime::parse_from_rfc3339(now)
-        .map_err(|e| ApiError::Internal(e.into()))?
-        .to_utc();
-    let local = now_dt.with_timezone(&tz);
-    if local.weekday() != chrono::Weekday::Sun || local.hour() < hours.evening {
-        return Ok(false);
-    }
-    let week = local.format("%G-W%V").to_string();
-    if settings::last_weekly_digest_week(&tx)?.as_deref() == Some(week.as_str()) {
-        return Ok(false);
-    }
-
-    let since = stamp(now_dt - chrono::Duration::days(7));
-    let today_str = local.format("%Y-%m-%d").to_string();
-
-    // 1. Tasks completed in the last 7 days.
-    let completed_tasks: Vec<String> = {
-        let mut stmt = tx.prepare(
-            "SELECT title FROM entries
-             WHERE kind = 'task' AND parent_id IS NULL AND deleted_at IS NULL
-               AND done_at IS NOT NULL AND done_at >= ?1
-             ORDER BY done_at DESC, id DESC",
-        )?;
-        let rows = stmt.query_map(params![since], |r| r.get(0))?;
-        rows.collect::<Result<_, _>>()?
-    };
-
-    // 2. Entries filed per agent in the last 7 days.
-    let agent_counts: Vec<(String, i64)> = {
-        let mut stmt = tx.prepare(
-            "SELECT a.name, COUNT(*) FROM entries e
-             JOIN agents a ON a.id = e.agent_id
-             WHERE e.author_kind = 'agent' AND e.parent_id IS NULL AND e.deleted_at IS NULL
-               AND e.created_at >= ?1
-             GROUP BY a.id, a.name
-             ORDER BY COUNT(*) DESC, a.name",
-        )?;
-        let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-
-    // 3. Stale Context items.
-    let stale_context: Vec<crate::context::Item> = crate::context::list(&tx, now, &today_str, false)?
-        .into_iter()
-        .filter(|i| i.stale && !i.lapsed)
-        .collect();
-
-    // 4. Unreviewed Observations.
-    let unreviewed_obs: Vec<crate::observations::Observation> = crate::observations::list(
-        &tx,
-        now,
-        &crate::observations::Filter { verdict: Some(None), agent: None },
-    )?
-    .into_iter()
-    .filter(|o| !o.faded)
-    .collect();
-
-    let mut body = String::new();
-    body.push_str(&format!("## Tasks completed ({})\n\n", completed_tasks.len()));
-    if completed_tasks.is_empty() {
-        body.push_str("None in the last 7 days.\n");
-    } else {
-        for title in &completed_tasks {
-            body.push_str(&format!("- {title}\n"));
-        }
-    }
-
-    body.push_str("\n## Entries filed by agents\n\n");
-    if agent_counts.is_empty() {
-        body.push_str("No agent entries in the last 7 days.\n");
-    } else {
-        for (name, count) in &agent_counts {
-            body.push_str(&format!("- **{name}**: {count}\n"));
-        }
-    }
-
-    body.push_str(&format!("\n## Stale Context items ({})\n\n", stale_context.len()));
-    if stale_context.is_empty() {
-        body.push_str("Everything in Context is fresh.\n");
-    } else {
-        for item in &stale_context {
-            body.push_str(&format!("- [{}] {}\n", item.section.as_str(), item.title));
-        }
-    }
-
-    body.push_str(&format!("\n## Unreviewed Observations ({})\n\n", unreviewed_obs.len()));
-    if unreviewed_obs.is_empty() {
-        body.push_str("No unreviewed observations.\n");
-    } else {
-        for obs in &unreviewed_obs {
-            body.push_str(&format!("- **{}** ({})\n", obs.title, obs.agent.name));
-        }
-    }
-
-    let content = Content {
-        kind: Kind::Report,
-        title: format!("Week in Sidenote · {today_str}"),
-        body,
-        labels: vec![],
-        due_on: None,
-        attention: Level::Normal,
-    };
-    insert(&tx, Writer::System, now, State::fresh(content, None, Writer::System, now), None)?;
-    settings::set_last_weekly_digest_week(&tx, &week)?;
-    tx.commit()?;
-    Ok(true)
 }
 
 fn format_elapsed(since: &str, now: &str) -> String {

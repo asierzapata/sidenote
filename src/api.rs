@@ -19,10 +19,12 @@ use crate::observations::{self, Verdict};
 use crate::days;
 use crate::auth::{Actor, AnyCaller, Caller, Owner, WriteCaller};
 use crate::db::stamp;
+use crate::destinations::{self, Channel, Destination};
 use crate::entries::{self, Content, Entry, Filter, Kind, Level, Patch, SearchScope};
 use crate::error::ApiError;
 use crate::markdown;
-use crate::push::{self, SubscriptionInput};
+use crate::printer::{self, Refusal};
+use crate::push::{self, PushPayload, SubscriptionInput};
 use crate::{attachments, capture, settings};
 
 pub fn router() -> Router<AppState> {
@@ -82,6 +84,11 @@ pub fn router() -> Router<AppState> {
         .route("/push/vapid-key", get(vapid_key))
         .route("/push/subscriptions", get(list_push_subscriptions).post(create_push_subscription))
         .route("/push/subscriptions/{id}", axum::routing::patch(patch_push_subscription).delete(delete_push_subscription))
+        .route("/destinations", get(list_destinations).post(create_destination))
+        .route("/destinations/{id}", axum::routing::patch(patch_destination).delete(delete_destination))
+        .route("/destinations/{id}/deliveries", get(list_deliveries))
+        .route("/destinations/{id}/check", post(check_destination))
+        .route("/destinations/{id}/test", post(test_destination))
         .route("/docs/filing.md", get(|| markdown_doc(include_str!("../docs/agents/filing.md"))))
         .route("/docs/api.md", get(|| markdown_doc(include_str!("../docs/agents/api.md"))))
         .fallback(|| async { ApiError::NotFound })
@@ -119,6 +126,8 @@ fn bad<T>(message: &str) -> Result<T, ApiError> {
 // ---------------------------------------------------------------------------------------
 
 const MAX_BODY_BYTES: usize = 1_000_000;
+/// What fits on a ticket or in a chat message.
+const MAX_SUMMARY_CHARS: usize = 1000;
 
 fn title(raw: String) -> Result<String, ApiError> {
     let title = raw.trim().to_string();
@@ -126,6 +135,16 @@ fn title(raw: String) -> Result<String, ApiError> {
         return bad("title must be 1 to 300 characters");
     }
     Ok(title)
+}
+
+/// Refused rather than cut when it's too long: only its author knows what to leave out.
+fn summary(raw: String) -> Result<String, ApiError> {
+    let summary = raw.trim().to_string();
+    let length = summary.chars().count();
+    if length > MAX_SUMMARY_CHARS {
+        return bad(&format!("summary must be at most {MAX_SUMMARY_CHARS} characters; this one has {length}. Shorten it, or leave it out."));
+    }
+    Ok(summary)
 }
 
 fn body(raw: String) -> Result<String, ApiError> {
@@ -182,12 +201,11 @@ fn key(raw: String) -> Result<String, ApiError> {
 async fn me(AnyCaller(caller): AnyCaller) -> Result<Json<serde_json::Value>, ApiError> {
     match caller.actor {
         Actor::Owner => {
-            let (timezone, hours, weekly_digest_enabled, last_backup_at) = caller
+            let (timezone, hours, last_backup_at) = caller
                 .call(|conn, _, _| {
                     Ok((
                         settings::timezone(conn)?,
                         settings::day_hours(conn)?,
-                        settings::weekly_digest_enabled(conn)?,
                         settings::last_backup_at(conn)?,
                     ))
                 })
@@ -197,7 +215,6 @@ async fn me(AnyCaller(caller): AnyCaller) -> Result<Json<serde_json::Value>, Api
                 "timezone": timezone.name(),
                 "morning_hour": hours.morning,
                 "evening_hour": hours.evening,
-                "weekly_digest_enabled": weekly_digest_enabled,
                 "last_backup_at": last_backup_at,
             })))
         }
@@ -256,7 +273,6 @@ struct SettingsInput {
     timezone: Option<String>,
     morning_hour: Option<u32>,
     evening_hour: Option<u32>,
-    weekly_digest_enabled: Option<bool>,
 }
 
 async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) -> Result<StatusCode, ApiError> {
@@ -287,9 +303,6 @@ async fn patch_settings(Owner(caller): Owner, Body(input): Body<SettingsInput>) 
             }
             if let Some(tz) = tz {
                 settings::set_timezone(&tx, tz)?;
-            }
-            if let Some(enabled) = input.weekly_digest_enabled {
-                settings::set_weekly_digest_enabled(&tx, enabled)?;
             }
             tx.commit()?;
             Ok(())
@@ -371,6 +384,7 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,
+        summary: String::new(),
         body: parsed.body,
         labels: all,
         due_on: parsed.due_on,
@@ -389,6 +403,8 @@ struct EntryInput {
     kind: Kind,
     title: String,
     #[serde(default)]
+    summary: String,
+    #[serde(default)]
     body: String,
     #[serde(default)]
     labels: Vec<String>,
@@ -404,6 +420,7 @@ async fn create_entry(WriteCaller(caller): WriteCaller, Body(input): Body<EntryI
     let content = Content {
         kind: input.kind,
         title: title(input.title)?,
+        summary: summary(input.summary)?,
         body: body(input.body)?,
         labels: labels(input.labels)?,
         due_on: input.due_on.map(due_on).transpose()?,
@@ -413,8 +430,9 @@ async fn create_entry(WriteCaller(caller): WriteCaller, Body(input): Body<EntryI
     let reraise = input.reraise;
     let (entry, created) =
         caller.call(move |conn, actor, now| entries::create(conn, actor, now, content, key, reraise)).await?;
-    // Whether it pushes, and to which devices, is the scheduler's call: wake it for anything asking.
-    if entry.asking {
+    // Where it goes is the scheduler's call. An agent's entry can have somewhere to go
+    // without asking for me, such as a brief that's printed.
+    if entry.asking || (created && caller.actor != Actor::Owner) {
         caller.wake_scheduler();
     }
     let mut res = (if created { StatusCode::CREATED } else { StatusCode::OK }, Json(&entry)).into_response();
@@ -433,12 +451,13 @@ async fn list_entries(caller: Caller, Query(filter): Query<Filter>) -> Result<Js
 struct Rendered {
     #[serde(flatten)]
     entry: Entry,
+    summary_html: String,
     body_html: String,
 }
 
 impl From<Entry> for Rendered {
     fn from(entry: Entry) -> Rendered {
-        Rendered { body_html: markdown::render(&entry.body), entry }
+        Rendered { summary_html: markdown::render(&entry.summary), body_html: markdown::render(&entry.body), entry }
     }
 }
 
@@ -520,6 +539,7 @@ async fn changes_seen(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<
 struct PatchInput {
     kind: Option<Kind>,
     title: Option<String>,
+    summary: Option<String>,
     body: Option<String>,
     labels: Option<Vec<String>>,
     #[serde(default, deserialize_with = "nullable")]
@@ -534,6 +554,7 @@ async fn patch_entry(WriteCaller(caller): WriteCaller, Path(id): Path<i64>, Body
     let patch = Patch {
         kind: input.kind,
         title: input.title.map(title).transpose()?,
+        summary: input.summary.map(summary).transpose()?,
         body: input.body.map(body).transpose()?,
         labels: input.labels.map(labels).transpose()?,
         due_on: input.due_on.map(|d| d.map(due_on).transpose()).transpose()?,
@@ -542,7 +563,7 @@ async fn patch_entry(WriteCaller(caller): WriteCaller, Path(id): Path<i64>, Body
         reraise: input.reraise,
     };
     let entry = caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?;
-    // Whether it pushes, and to which devices, is the scheduler's call: wake it for anything asking.
+    // Where it goes is the scheduler's call.
     if entry.asking {
         caller.wake_scheduler();
     }
@@ -1304,10 +1325,205 @@ async fn patch_push_subscription(
     Path(id): Path<i64>,
     Body(input): Body<PushSubscriptionPatch>,
 ) -> Result<Json<push::Subscription>, ApiError> {
-    Ok(Json(caller.call(move |conn, _, _| push::set_level(conn, id, input.level)).await?))
+    Ok(Json(caller.call(move |conn, _, now| push::set_level(conn, now, id, input.level)).await?))
 }
 
 async fn delete_push_subscription(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
-    caller.call(move |conn, _, _| push::delete_subscription(conn, id)).await?;
+    caller.call(move |conn, _, now| push::delete_subscription(conn, now, id)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------
+// Destinations. All owner only: an agent never learns where its entries go.
+// ---------------------------------------------------------------------------------------
+
+async fn list_destinations(Owner(caller): Owner) -> Result<Json<serde_json::Value>, ApiError> {
+    let destinations = caller.call(|conn, _, _| destinations::list(conn)).await?;
+    Ok(Json(json!({ "destinations": destinations })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FilterInput {
+    min_level: Level,
+    label: Option<String>,
+}
+
+fn filters(raw: Vec<FilterInput>) -> Result<Vec<destinations::Filter>, ApiError> {
+    if raw.is_empty() || raw.len() > 10 {
+        return bad("a destination needs 1 to 10 filters");
+    }
+    raw.into_iter()
+        .map(|f| {
+            let label = f.label.map(|l| labels(vec![l])).transpose()?.and_then(|mut l| l.pop());
+            Ok(destinations::Filter { min_level: f.min_level, label })
+        })
+        .collect()
+}
+
+fn destination_name(raw: String) -> Result<String, ApiError> {
+    let name = raw.trim().to_string();
+    if name.chars().count() > 60 {
+        return bad("name must be at most 60 characters");
+    }
+    Ok(name)
+}
+
+/// Checked here so a bad one is never quoted back.
+fn printer_token(raw: String) -> Result<String, ApiError> {
+    let token = raw.trim().to_string();
+    if token.is_empty() || token.len() > 500 || !token.chars().all(|c| c.is_ascii_graphic()) {
+        return bad("token must be 1 to 500 characters without spaces");
+    }
+    Ok(token)
+}
+
+fn printer_address(raw: String) -> Result<String, ApiError> {
+    printer::address(&raw).or_else(bad)
+}
+
+/// Where the QR code on a ticket leads: this server as I reached it, if that's an address a
+/// phone could open.
+fn link_base(state: &AppState, headers: &HeaderMap) -> Option<String> {
+    Some(crate::oauth::base_url(headers, state.trust_forwarded)).filter(|url| url.starts_with("https://"))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DestinationInput {
+    channel: Channel,
+    name: String,
+    address: String,
+    token: String,
+    filters: Vec<FilterInput>,
+}
+
+async fn create_destination(
+    State(state): State<AppState>,
+    Owner(caller): Owner,
+    headers: HeaderMap,
+    Body(input): Body<DestinationInput>,
+) -> Result<impl IntoResponse, ApiError> {
+    if input.channel == Channel::Push {
+        return bad("a device is added from the device itself, with POST /push/subscriptions");
+    }
+    let name = destination_name(input.name)?;
+    if name.is_empty() {
+        return bad("name can't be empty");
+    }
+    let to = printer::Connection { address: printer_address(input.address)?, token: printer_token(input.token)? };
+    let filters = filters(input.filters)?;
+    let link_base = link_base(&state, &headers);
+    let created =
+        caller.call(move |conn, _, now| destinations::create_printer(conn, now, &name, to, link_base, &filters)).await?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DestinationPatchInput {
+    name: Option<String>,
+    enabled: Option<bool>,
+    filters: Option<Vec<FilterInput>>,
+    address: Option<String>,
+    token: Option<String>,
+}
+
+async fn patch_destination(
+    State(state): State<AppState>,
+    Owner(caller): Owner,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    Body(input): Body<DestinationPatchInput>,
+) -> Result<Json<Destination>, ApiError> {
+    let connection = (input.address.is_some() || input.token.is_some())
+        .then(|| {
+            Ok::<_, ApiError>(destinations::NewConnection {
+                address: input.address.map(printer_address).transpose()?,
+                token: input.token.map(printer_token).transpose()?,
+                link_base: link_base(&state, &headers),
+            })
+        })
+        .transpose()?;
+    let patch = destinations::Patch {
+        name: input.name.map(destination_name).transpose()?,
+        enabled: input.enabled,
+        filters: input.filters.map(filters).transpose()?,
+        connection,
+    };
+    let patched = caller.call(move |conn, _, now| destinations::patch(conn, now, id, patch)).await?;
+    // Something may have been waiting for the new token.
+    caller.wake_scheduler();
+    Ok(Json(patched))
+}
+
+async fn delete_destination(Owner(caller): Owner, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    caller.call(move |conn, _, now| destinations::delete(conn, now, id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_deliveries(Owner(caller): Owner, Path(id): Path<i64>) -> Result<Json<serde_json::Value>, ApiError> {
+    let deliveries = caller.call(move |conn, _, _| destinations::deliveries(conn, id)).await?;
+    Ok(Json(json!({ "deliveries": deliveries })))
+}
+
+/// What a check or a test found, in words for me. It's `200` either way: the request worked.
+async fn checked(caller: &Caller, id: i64, result: Result<String, Refusal>) -> Result<Json<serde_json::Value>, ApiError> {
+    let answer = match &result {
+        Ok(message) => json!({ "ok": true, "message": message }),
+        Err(refusal) => json!({ "ok": false, "message": refusal.message() }),
+    };
+    caller.call(move |conn, _, now| destinations::record_check(conn, now, id, &result)).await?;
+    caller.wake_scheduler();
+    Ok(Json(answer))
+}
+
+/// Whether a printer can be reached and lets Sidenote in. Prints nothing.
+async fn check_destination(
+    State(state): State<AppState>,
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let to = caller.call(move |conn, _, _| destinations::printer_connection(conn, id)).await?;
+    let result = state.printer.check(&to).await;
+    checked(&caller, id, result).await
+}
+
+/// Sends something harmless there: a notification, or a printed ticket.
+async fn test_destination(
+    State(state): State<AppState>,
+    Owner(caller): Owner,
+    Path(id): Path<i64>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let destination = caller.call(move |conn, _, _| destinations::get(conn, id)).await?;
+    let result = match destination.channel {
+        Channel::Push => {
+            let (vapid, sub) = caller.call(move |conn, _, _| Ok((push::ensure_vapid(conn)?, push::subscription(conn, id)?))).await?;
+            let payload = PushPayload {
+                entry_id: 0,
+                level: Level::Urgent,
+                title: "Sidenote can reach this device".into(),
+                body: "This is a test.".into(),
+                url: "/destinations".into(),
+            };
+            match state.push.send(&sub, &vapid, &payload).await {
+                push::Delivery::Ok => Ok("Sent. It should show on the device now.".into()),
+                push::Delivery::Gone => Err(Refusal::Rejected(
+                    "This device no longer takes notifications from Sidenote. Turn them on again from the device.".into(),
+                )),
+                push::Delivery::Failed(_) => Err(Refusal::Unreachable("The notification service didn't take it. Try again in a minute.".into())),
+            }
+        }
+        Channel::Printer => {
+            let to = caller.call(move |conn, _, _| destinations::printer_connection(conn, id)).await?;
+            let expires = stamp(state.clock.now() + chrono::Duration::minutes(10));
+            let ticket = crate::ticket::test(&destination.name, &expires).to_string();
+            state
+                .printer
+                .print(&to, &crate::keys::generate_ticket(), &ticket)
+                .await
+                .map(|_| "Sent. It prints as soon as the printer is ready.".into())
+        }
+    };
+    checked(&caller, id, result).await
 }

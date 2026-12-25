@@ -29,3 +29,28 @@ The database and files live in `./data`. Back both up with:
 ```sh
 docker compose exec sidenote sidenote backup /data/backups
 ```
+
+## Ticket printer
+
+Optional. Sidenote can print entries through the ticket service on my Mac, over Tailscale and never the public internet or the local network.
+
+1. On the Mac, publish the service to the tailnet (needed once) and make a token for Sidenote:
+
+   ```sh
+   tailscale serve --bg --http=4180 http://127.0.0.1:4180
+   tickets token create sidenote
+   ```
+
+2. In the Tailscale admin console, create an auth key: single use, not ephemeral, with a tag such as `tag:sidenote` so it doesn't expire. In the access rules, let that tag reach only the Mac on `tcp:4180`.
+3. On the server, add these to `.env`, then run `docker compose up -d --build`:
+
+   ```sh
+   COMPOSE_PROFILES=printer
+   SIDENOTE_PRINTER_PROXY=http://tailscale:1055
+   TS_AUTHKEY=tskey-auth-...
+   ```
+
+   Once it has connected, `TS_AUTHKEY` can be deleted from `.env`. The sign-in is kept in the `tailscale` volume.
+4. In Sidenote, open Connections → Destinations → Add destination. The address is `http://<mac name>.<tailnet>.ts.net:4180`: the name, not the IP address. Adding it checks the connection without printing.
+
+If it can't connect, `docker compose logs tailscale` says whether the container signed in.

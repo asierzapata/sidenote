@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 
-import { api, getEntry, searchEntries, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type Month, type Parsed, type Rendered, type Scorecard, type SearchPage, type SearchScope } from './api'
+import { api, getEntry, searchEntries, type Agent, type AgentScope, type ContextInput, type ContextItem, type ContextRevision, type Observation, type Verdict, type Day, type Entry, type EntryDetail, type EntryEvent, type EventDetail, type Home, type Kind, type Label, type Me, type DayHours, type CheckResult, type Delivery, type Destination, type DestinationFilter, type Month, type Parsed, type Rendered, type Scorecard, type SearchPage, type SearchScope } from './api'
 import type { ApiMetrics, ApiScreenTime, ApiThread, ApiVisits } from './activity'
 import { localDay } from './format'
 import { readBreakMode } from './breakMode'
@@ -10,6 +10,7 @@ export const keys = {
   entry: (id: number) => ['entry', id] as const,
   history: (id: number) => ['history', id] as const,
   agents: ['agents'] as const,
+  destinations: ['destinations'] as const,
   day: (date: string) => ['day', date] as const,
   days: ['day'] as const,
   month: (month: string) => ['month', month] as const,
@@ -28,7 +29,7 @@ export const DEFAULT_HOURS: DayHours = { morning_hour: 8, evening_hour: 18 }
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<Me>('GET', '/me'), staleTime: 5 * 60_000 })
 
-/** My morning and evening hours: when snooze presets land and when a due task starts asking. */
+/** My morning and evening hours: when snooze presets land and when a due entry starts asking. */
 export function useDayHours(): DayHours {
   const { data } = useMe()
   return data?.kind === 'owner' ? { morning_hour: data.morning_hour, evening_hour: data.evening_hour } : DEFAULT_HOURS
@@ -42,16 +43,6 @@ export function useSetDayHours() {
       client.invalidateQueries({ queryKey: keys.me })
       client.invalidateQueries({ queryKey: keys.home })
       client.invalidateQueries({ queryKey: ['entry'] })
-    },
-  })
-}
-
-export function useSetWeeklyDigest() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (enabled: boolean) => api<void>('PATCH', '/settings', { weekly_digest_enabled: enabled }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: keys.me })
     },
   })
 }
@@ -107,7 +98,7 @@ function filterBreakSearch(list: Entry[], params: SearchParams): Entry[] {
     if (scope === 'open' && !(e.kind === 'task' && !e.done_at)) return false
     if (scope === 'unread' && e.read_at) return false
     if (scope === 'deleted' && !e.deleted_at) return false
-    if (q && !`${e.title} ${e.body}`.toLowerCase().includes(q)) return false
+    if (q && !`${e.title} ${e.summary} ${e.body}`.toLowerCase().includes(q)) return false
     return true
   })
 }
@@ -408,6 +399,51 @@ export const useScorecard = (agentId: number) =>
     queryKey: [...keys.agents, 'scorecard', agentId],
     queryFn: () => api<Scorecard>('GET', `/agents/${agentId}/scorecard`),
   })
+
+export const useDestinations = () =>
+  useQuery({
+    queryKey: [...keys.destinations, 'list'],
+    queryFn: async () => (await api<{ destinations: Destination[] }>('GET', '/destinations')).destinations,
+  })
+
+export const useDeliveries = (id: number) =>
+  useQuery({
+    queryKey: [...keys.destinations, 'deliveries', id],
+    queryFn: async () => (await api<{ deliveries: Delivery[] }>('GET', `/destinations/${id}/deliveries`)).deliveries,
+  })
+
+export interface NewPrinter {
+  name: string
+  address: string
+  token: string
+  filters: DestinationFilter[]
+}
+
+export type DestinationPatch = Partial<NewPrinter> & { enabled?: boolean }
+
+export function useDestinationAction() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (
+      a: { kind: 'create'; input: NewPrinter } | { kind: 'patch'; id: number; patch: DestinationPatch } | { kind: 'remove'; id: number },
+    ): Promise<Destination | null> => {
+      if (a.kind === 'create') return api<Destination>('POST', '/destinations', { channel: 'printer', ...a.input })
+      if (a.kind === 'patch') return api<Destination>('PATCH', `/destinations/${a.id}`, a.patch)
+      await api<void>('DELETE', `/destinations/${a.id}`)
+      return null
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.destinations }),
+  })
+}
+
+/** Checks a printer's connection, or sends a destination something harmless. */
+export function useDestinationCheck() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, kind }: { id: number; kind: 'check' | 'test' }) => api<CheckResult>('POST', `/destinations/${id}/${kind}`),
+    onSettled: () => client.invalidateQueries({ queryKey: keys.destinations }),
+  })
+}
 
 export const useContextItems = (archived: boolean) =>
   useQuery({

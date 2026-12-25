@@ -202,26 +202,30 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   // Capture the version the reader opened so live SSE edits don't swap text mid-read.
   const [snapshot, setSnapshot] = useState(() => ({
     title: entry.title,
+    summary: entry.summary,
+    summary_html: entry.summary_html,
     body: entry.body,
     body_html: entry.body_html,
     updated_at: entry.updated_at,
   }))
   const selfEditRef = useRef(false)
   const hasExternalUpdate =
-    entry.updated_at !== snapshot.updated_at && (entry.body !== snapshot.body || entry.title !== snapshot.title)
+    entry.updated_at !== snapshot.updated_at && (entry.body !== snapshot.body || entry.title !== snapshot.title || entry.summary !== snapshot.summary)
 
   useEffect(() => {
     if (entry.updated_at === snapshot.updated_at) return
-    if (selfEditRef.current || (entry.body === snapshot.body && entry.title === snapshot.title)) {
+    if (selfEditRef.current || (entry.body === snapshot.body && entry.title === snapshot.title && entry.summary === snapshot.summary)) {
       selfEditRef.current = false
       setSnapshot({
         title: entry.title,
+        summary: entry.summary,
+        summary_html: entry.summary_html,
         body: entry.body,
         body_html: entry.body_html,
         updated_at: entry.updated_at,
       })
     }
-  }, [entry.updated_at, entry.body, entry.body_html, entry.title, snapshot.updated_at, snapshot.body, snapshot.title])
+  }, [entry.updated_at, entry.body, entry.body_html, entry.title, entry.summary, entry.summary_html, snapshot.updated_at, snapshot.body, snapshot.title, snapshot.summary])
 
   const liveUpdate = hasExternalUpdate && !selfEditRef.current
 
@@ -234,12 +238,14 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     if (viewing === 'live' && liveUpdate) {
       const body = diffHtml(snapshot.body_html, entry.body_html)
       const title = snapshot.title !== entry.title ? diffWords(snapshot.title, entry.title) : null
-      return { html: body.html, hunks: body.hunks, title }
+      const summary = snapshot.summary !== entry.summary ? diffWords(snapshot.summary, entry.summary) : null
+      return { html: body.html, hunks: body.hunks, title, summary }
     }
     if (viewing === 'unseen' && unseen) {
       const body = unseen.before_body_html !== null ? diffHtml(unseen.before_body_html, entry.body_html) : null
       const title = typeof unseen.before.title === 'string' ? diffWords(unseen.before.title, entry.title) : null
-      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title }
+      const summary = typeof unseen.before.summary === 'string' ? diffWords(unseen.before.summary, entry.summary) : null
+      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title, summary }
     }
     if (typeof viewing === 'number' && viewedEvent) {
       const before = viewedEvent.before ?? {}
@@ -250,15 +256,18 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           : null
       const title =
         typeof before.title === 'string' && typeof after.title === 'string' ? diffWords(before.title, after.title) : null
-      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title }
+      const summary =
+        typeof before.summary === 'string' && typeof after.summary === 'string' ? diffWords(before.summary, after.summary) : null
+      return { html: body?.html ?? entry.body_html, hunks: body?.hunks ?? 0, title, summary }
     }
     if (liveUpdate) {
-      return { html: snapshot.body_html, hunks: 0, title: null }
+      return { html: snapshot.body_html, hunks: 0, title: null, summary: null }
     }
-    return { html: entry.body_html, hunks: 0, title: null }
-  }, [viewing, liveUpdate, snapshot.body_html, snapshot.title, unseen, viewedEvent, entry.body_html, entry.title])
+    return { html: entry.body_html, hunks: 0, title: null, summary: null }
+  }, [viewing, liveUpdate, snapshot.body_html, snapshot.title, snapshot.summary, unseen, viewedEvent, entry.body_html, entry.title, entry.summary])
 
   const displayTitle = liveUpdate && viewing === null ? snapshot.title : entry.title
+  const displaySummary = liveUpdate && viewing === null ? snapshot.summary_html : entry.summary_html
   const displayBody = liveUpdate && viewing === null ? snapshot.body : entry.body
 
   const { html: preparedHtml, headings } = useMemo(() => prepareProse(shown.html), [shown.html])
@@ -270,7 +279,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   const [tocPopoverOpen, setTocPopoverOpen] = useState(false)
   const [activeHeading, setActiveHeading] = useState<string | null>(() => headings[0]?.id ?? null)
   const [draft, setDraft] = useDraft(`note-new.${entry.id}`)
-  const [editing, setEditing] = usePersisted<{ title: string; body: string } | null>(
+  const [editing, setEditing] = usePersisted<{ title: string; summary?: string; body: string } | null>(
     `entry-edit.${entry.id}`,
     null,
     (v) => v === null,
@@ -308,7 +317,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     refetch = false,
     onDone?: () => void,
   ) {
-    if ('body' in patch || 'title' in patch) selfEditRef.current = true
+    if ('body' in patch || 'title' in patch || 'summary' in patch) selfEditRef.current = true
     action.mutate(
       { kind: 'patch', id: entry.id, patch },
       {
@@ -318,7 +327,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
           toast({
             message,
             undo: () => {
-              if ('body' in undo || 'title' in undo) selfEditRef.current = true
+              if ('body' in undo || 'title' in undo || 'summary' in undo) selfEditRef.current = true
               action.mutate(
                 { kind: 'patch', id: entry.id, patch: undo },
                 { onSuccess: () => refetch && client.invalidateQueries({ queryKey: keys.entry(entry.id) }) },
@@ -348,7 +357,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
   function startEditing() {
     if (!editable) return
-    setEditing({ title: entry.title, body: entry.body })
+    setEditing({ title: entry.title, summary: entry.summary, body: entry.body })
   }
 
   function saveEditing() {
@@ -358,6 +367,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     const patch: Record<string, unknown> = {}
     const undo: Record<string, unknown> = {}
     if (title !== entry.title) Object.assign(patch, { title }) && Object.assign(undo, { title: entry.title })
+    const summary = editing.summary?.trim() ?? entry.summary
+    if (summary !== entry.summary) Object.assign(patch, { summary }) && Object.assign(undo, { summary: entry.summary })
     if (editing.body !== entry.body) Object.assign(patch, { body: editing.body }) && Object.assign(undo, { body: entry.body })
     if (!Object.keys(patch).length) {
       setEditing(null)
@@ -469,6 +480,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   function loadLatest(andMarkSeen = false) {
     setSnapshot({
       title: entry.title,
+      summary: entry.summary,
+      summary_html: entry.summary_html,
       body: entry.body,
       body_html: entry.body_html,
       updated_at: entry.updated_at,
@@ -493,7 +506,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   function copyMarkdown() {
-    const md = entry.body.trim() ? `# ${entry.title}\n\n${entry.body}` : `# ${entry.title}`
+    const md = [`# ${entry.title}`, entry.summary, entry.body].filter((part) => part.trim()).join('\n\n')
     navigator.clipboard
       ?.writeText(md)
       .then(() => toast({ message: 'Copied as markdown' }))
@@ -1113,7 +1126,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
 
               {badge && <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>{badge.label}</Badge>}
 
-              {editable && (entry.kind === 'task' || dueInfo) ? (
+              {editable ? (
                 <DuePopover title={entry.title} value={entry.due_on} onPick={setDue} triggerClassName="en-meta-edit en-due">
                   <Calendar size={12} />
                   {dueInfo ? (
@@ -1224,6 +1237,18 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               )
             )}
 
+            {!editing && (shown.summary || displaySummary) && (
+              <section className="en-summary" aria-label="Summary">
+                {shown.summary ? (
+                  <p className="en-summary-diff" dir="auto">
+                    <DiffText parts={shown.summary} />
+                  </p>
+                ) : (
+                  <Prose html={displaySummary} />
+                )}
+              </section>
+            )}
+
             {editing ? (
               <div
                 className="en-edit"
@@ -1260,6 +1285,23 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     e.target.value = ''
                   }}
                 />
+                {entry.summary && (
+                  <Field>
+                    <FieldLabel className="visually-hidden">Summary, in markdown</FieldLabel>
+                    <Textarea
+                      className="en-edit-body"
+                      autoResize
+                      rows={2}
+                      maxLength={1000}
+                      value={editing.summary ?? entry.summary}
+                      onValueChange={(summary) => setEditing((e) => (e ? { ...e, summary } : e))}
+                      submitShortcut="mod+enter"
+                      onSubmit={() => saveEditing()}
+                      onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
+                      placeholder="Summary, for a ticket or a message"
+                    />
+                  </Field>
+                )}
                 <Field>
                   <FieldLabel className="visually-hidden">Text, in markdown</FieldLabel>
                   <Textarea
@@ -1316,7 +1358,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 />
                 <CiteBubble citation={cite} onQuote={quoteSelection} />
               </div>
-            ) : (
+            ) : displaySummary ? null : (
               <p className="en-body-empty">No details written for this {entry.kind}.</p>
             )}
 
@@ -1826,7 +1868,7 @@ function ChangesStrip({
     owner_attention: entry.owner_attention,
   }
   const fields = Object.keys(before)
-  const viewable = 'body' in before || 'title' in before
+  const viewable = 'body' in before || 'title' in before || 'summary' in before
   const summary = changeSummary(before, now, { title: false })
   const actors = actorsOf(events)
   const last = events[events.length - 1]
@@ -1959,7 +2001,7 @@ function HistoryItem({
   const before = event.before ?? {}
   const after = event.after ?? {}
   const summary = event.action === 'created' ? [] : changeSummary(before, after)
-  const hasBody = event.action !== 'created' && 'body' in before
+  const hasBody = event.action !== 'created' && ('body' in before || 'summary' in before)
 
   return (
     <li className="en-history-item" data-new={unseen || undefined} data-showing={showing || undefined}>
@@ -1983,7 +2025,7 @@ function HistoryItem({
         <div className="en-history-actions">
           {hasBody && (
             <Button variant={showing ? 'secondary' : 'quiet'} size="sm" aria-pressed={showing} onClick={onShow}>
-              {showing ? 'Hide in body' : 'Show in body'}
+              {showing ? 'Hide in text' : 'Show in text'}
             </Button>
           )}
           {revertable(event) && (

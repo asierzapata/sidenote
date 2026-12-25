@@ -16,12 +16,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Agent, Entry, Label } from '../lib/api'
 import { PHONE } from '../lib/breakpoints'
-import { ago, authorName, snippet, when } from '../lib/format'
+import { ago, authorName, excerpt, when } from '../lib/format'
 import { MOD } from '../lib/keyboard'
 import { setNavList } from '../lib/nav-list'
 import { useHome, useLabels, useSearch } from '../lib/queries'
 import { useCopyReference } from '../lib/reference'
-import { AgentsIcon, Calendar, CompassIcon, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
+import { AgentsIcon, Bell, Calendar, CompassIcon, Desk, Hash, LinkIcon, Plus, Search, Sliders } from '../design-system/icons/Icons'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 import { AgentDot, AuthorMark } from './AuthorMark'
@@ -88,10 +88,18 @@ const ACTIONS: Action[] = [
   {
     id: 'agents',
     title: 'Agents',
-    description: 'Your correspondents: schedules, status, tokens, and setup.',
-    keywords: ['correspondents', 'bots', 'tokens', 'roster'],
+    description: 'Who writes here: schedules, status, tokens, and setup.',
+    keywords: ['connections', 'correspondents', 'bots', 'tokens', 'roster'],
     icon: <AgentsIcon size={14} />,
     destination: '/agents',
+  },
+  {
+    id: 'destinations',
+    title: 'Destinations',
+    description: 'Where entries reach you outside the app: devices and the ticket printer.',
+    keywords: ['connections', 'push', 'notifications', 'devices', 'printer', 'tickets'],
+    icon: <Bell size={14} />,
+    destination: '/destinations',
   },
   {
     id: 'search',
@@ -240,6 +248,8 @@ export function CommandPalette({ open, onClose, onCapture, onPreferences }: Prop
         return navigate({ to: '/context' })
       case 'agents':
         return navigate({ to: '/agents' })
+      case 'destinations':
+        return navigate({ to: '/destinations' })
       case 'connect-chat':
         return navigate({ to: '/agents', search: { new: 'chat' } })
       case 'search':
@@ -447,7 +457,7 @@ function PreviewPane({ preview, onCopy }: { preview: Preview | null; onCopy: (en
               </span>
             ))}
           </div>
-          {snippet(entry.body) && <p className="cp-excerpt">{snippet(entry.body)}</p>}
+          {excerpt(entry) && <p className="cp-excerpt">{excerpt(entry)}</p>}
           <div className="cp-pane-foot">
             <Button
               size="sm" voice="label" className="cp-copy-ref"

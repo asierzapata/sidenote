@@ -14,6 +14,9 @@ services:
     volumes:
       # Keep this on local disk: SQLite's WAL mode needs local file locks.
       - ./data:/data
+    environment:
+      # Set to http://tailscale:1055 when the ticket printer is used (see below).
+      SIDENOTE_PRINTER_PROXY: ${SIDENOTE_PRINTER_PROXY:-}
     networks: [internal]
 
   cloudflared:
@@ -24,6 +27,28 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
     depends_on: [sidenote]
     networks: [internal]
+
+  # Only for the ticket printer, which is on my Tailscale network. Off unless .env has
+  # COMPOSE_PROFILES=printer. It offers an HTTP proxy to the containers here, publishes no
+  # port, and needs no extra privileges. See "Ticket printer" in the README.
+  tailscale:
+    image: tailscale/tailscale:stable
+    profiles: [printer]
+    restart: unless-stopped
+    environment:
+      # Needed for the first start only: after that the state below keeps it signed in.
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: sidenote
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_OUTBOUND_HTTP_PROXY_LISTEN: ":1055"
+    volumes:
+      - tailscale:/var/lib/tailscale
+    networks: [internal]
+
+volumes:
+  tailscale:
 
 networks:
   internal:

@@ -8,12 +8,12 @@ Every recommendation below is tested against these six principles from `design.m
 
 1. **One kind of entry.** Briefs, alerts, tasks and notes share one model.
 2. **Agents are collaborators, history is the safety net.** Agents can edit anything, and every change can be reverted.
-3. **Never a channel back to agents.** Agents read shared state on their own schedule. I never reply to them.
+3. **Never a way to answer agents.** Agents read shared state on their own schedule. I never reply to them.
 4. **Calm.** Only the things that need me stand out. There are no counts, and the one badge is the urgent dot.
 5. **Small on my side, big on theirs.** I write one-liners; agents write pages.
 6. **Only what we write.** No mirrored calendars or synced mail.
 
-Together with Context and Observations, these make Sidenote a **shared working memory between one person and their agents**. It is not an inbox and not a to-do app. The question this review asks is: *does each loop in that memory close?*
+Together with Context and Observations, these make Sidenote a **shared working memory between one person and their agents**. It is also the inbox my agents write to and the notifications that come out of it (decided 26 Dec 2026; see Destinations in `design.md`), without unread counts or anything to clear. It is not a to-do app. The question this review asks is: *does each loop in that memory close?*
 
 ## 2. Scorecard
 
@@ -144,6 +144,8 @@ Already in "Future improvements". Today the app refetches on focus. With an urge
 The service worker only handles push. Opening the installed app on a weak connection shows a blank screen. Cache the app shell and the last `/home` response so the app opens instantly and shows "offline · showing 08:42". It also makes phone capture feel native: queue captures while offline and send them later.
 
 ### P2-5. A weekly look back · S
+
+**Removed (26 Dec 2026).** It was built as an optional Sunday entry and taken out again: a summary like that is an agent's job.
 
 The Days view shows what happened, one day at a time. A Sunday "week in Sidenote" entry, authored by Sidenote, would cover tasks done, entries filed by agent, stale Context items and new observations. It would be the natural weekly prompt to review Context, which `context.md` lists as a maybe. Ship it only if staleness in Today's side column (P1-2) isn't enough.
 

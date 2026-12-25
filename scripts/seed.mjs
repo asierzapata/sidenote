@@ -49,6 +49,7 @@ const posts = [
     key: today,
     labels: ['brief'],
     title: 'Quiet morning; prepare the 15:00 with Lena and review two PRs',
+    summary: '**15:00 Lena**, caching RFC. Read section 3 first.\n\n- [ ] Review the export flow PR\n- [ ] Review the onboarding PR',
     body: `Nothing urgent came in overnight. Your 15:00 with Lena is about the caching RFC, so section 3 is worth reading before then.
 
 ## Calendar

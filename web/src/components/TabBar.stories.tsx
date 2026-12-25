@@ -16,7 +16,7 @@ const items: NavItem[] = [
   { id: '/', label: 'Today', icon: <Desk size={15} />, dot: 'urgent', dotLabel: 'Something urgent is waiting', render: <a href="#today" /> },
   { id: '/days', label: 'Days', icon: <Calendar size={15} />, render: <a href="#days" /> },
   { id: '/context', label: 'Context', icon: <CompassIcon size={15} />, render: <a href="#context" /> },
-  { id: '/agents', label: 'Agents', icon: <AgentsIcon size={15} />, render: <a href="#agents" /> },
+  { id: '/agents', label: 'Connections', shortLabel: 'Connect', icon: <AgentsIcon size={15} />, render: <a href="#agents" /> },
   { id: '/attention', label: 'Attention', icon: <AttentionIcon size={15} />, render: <a href="#attention" /> },
 ]
 

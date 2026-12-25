@@ -91,7 +91,6 @@ What agents notice about my work, written by them, kept beside my own lines, and
 - Show *Now* on Today's side column, so I see it every morning and keep it current.
 - Show a project's context at the top of Today when it's filtered by that project's label.
 - Show an agent's *Working with me* items in its Agents inspector.
-- A weekly "review your context" nudge from Sidenote, if staleness in the list isn't enough.
 - Let the brief open with what changed in Context since yesterday.
 - Migrate the Notion "My priorities" page and point the brief at `GET /context.md`.
 

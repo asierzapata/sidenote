@@ -23,7 +23,7 @@ pub fn set_timezone(conn: &Connection, tz: Tz) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// The hour my day starts and the hour my evening starts, my time: a due task asks from
+/// The hour my day starts and the hour my evening starts, my time: something due asks from
 /// the morning hour, and snooze offers "this evening" and "tomorrow morning" at them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DayHours {
@@ -60,21 +60,6 @@ pub fn set_day_hours(conn: &Connection, hours: DayHours) -> Result<(), ApiError>
     Ok(())
 }
 
-pub fn weekly_digest_enabled(conn: &Connection) -> Result<bool, ApiError> {
-    let value: Option<String> = conn
-        .query_row("SELECT value FROM settings WHERE key = 'weekly_digest_enabled'", [], |row| row.get(0))
-        .optional()?;
-    Ok(value.as_deref() == Some("true"))
-}
-
-pub fn set_weekly_digest_enabled(conn: &Connection, enabled: bool) -> Result<(), ApiError> {
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES ('weekly_digest_enabled', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![if enabled { "true" } else { "false" }],
-    )?;
-    Ok(())
-}
-
 pub fn last_backup_at(conn: &Connection) -> Result<Option<String>, ApiError> {
     Ok(conn
         .query_row("SELECT value FROM settings WHERE key = 'last_backup_at'", [], |row| row.get(0))
@@ -85,20 +70,6 @@ pub fn set_last_backup_at(conn: &Connection, at: &str) -> Result<(), ApiError> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES ('last_backup_at', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         params![at],
-    )?;
-    Ok(())
-}
-
-pub fn last_weekly_digest_week(conn: &Connection) -> Result<Option<String>, ApiError> {
-    Ok(conn
-        .query_row("SELECT value FROM settings WHERE key = 'last_weekly_digest_week'", [], |row| row.get(0))
-        .optional()?)
-}
-
-pub fn set_last_weekly_digest_week(conn: &Connection, week: &str) -> Result<(), ApiError> {
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES ('last_weekly_digest_week', ?1) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![week],
     )?;
     Ok(())
 }

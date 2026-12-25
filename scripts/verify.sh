@@ -125,6 +125,7 @@ elif [ "$smoke" = 1 ]; then
     expect api-agents          200 /api/v1/agents 'daily-brief'
     agent=$(curl -s -H "Authorization: Bearer $key" "$base/api/v1/agents" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
     [ -n "$agent" ] && expect api-scorecard 200 "/api/v1/agents/$agent/scorecard" '"filed"'
+    expect api-destinations    200 /api/v1/destinations '"channel":"push"'
     expect api-docs            200 /api/v1/docs/api.md
     expect oauth-resource      200 /.well-known/oauth-protected-resource/mcp '"authorization_servers"'
     expect oauth-server        200 /.well-known/oauth-authorization-server '"token_endpoint"'
@@ -134,6 +135,7 @@ elif [ "$smoke" = 1 ]; then
     expect api-context-preview 200 /api/v1/context/preview '"html"'
     expect api-observations    200 /api/v1/observations '"seen_count"'
     expect web-context-route   200 /context '<div id="root">'
+    expect web-destinations    200 /destinations '<div id="root">'
 
     # The live stream never ends: read its first event, then hang up.
     printf '%-28s' api-live

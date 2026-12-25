@@ -162,7 +162,7 @@ try {
   }
 
   await sleep(300)
-  const subs = rows('SELECT id, last_ok_at FROM push_subscriptions')
+  const subs = rows('SELECT p.id, d.last_ok_at FROM push_subscriptions p JOIN destinations d ON d.id = p.id')
   check('410 subscription is removed', !subs.some((s) => s.id === subGone.id))
   check('delivered subscription gets last_ok_at', !!subs.find((s) => s.id === subOk.id)?.last_ok_at)
 

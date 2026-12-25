@@ -130,6 +130,25 @@ body:has(.ag-root) {
   gap: var(--space-8);
 }
 
+/* The title, then the switch. Beside PageHeaderLeading, which clips a focus ring. */
+.ag-bar-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-width: 0;
+}
+
+/* Trying a destination: its buttons, then what they found. */
+.ag-try {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.ag-try > :empty {
+  display: none;
+}
+
 .ag-mobile-drawer .pane-header-ident {
   display: none;
 }
@@ -145,9 +164,22 @@ body:has(.ag-root) {
 
 @media (max-width: 820px) {
 
-  .ag-bar .page-header-meta,
-  .ag-desktop-filter {
+  .ag-desktop-filter,
+  .ag-wide-only {
     display: none;
+  }
+
+  .ag-bar-lead {
+    gap: 0;
+  }
+
+  /* The switch says where you are, so the title stays for screen readers only. */
+  .ag-bar-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .cx-root .page-header-leading {

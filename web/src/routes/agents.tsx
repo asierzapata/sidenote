@@ -8,13 +8,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from '../design-system/icons/Icons'
 import { useToast } from '../components/Toast'
 import type { Agent, AgentScope } from '../lib/api'
-import { ago, formatCount, when } from '../lib/format'
+import { ago, compactAgo, formatCount, when } from '../lib/format'
 import { PHONE } from '../lib/breakpoints'
 import { useKeys } from '../lib/keyboard'
 import { useAgentAction, useAgents, useContextItems, useScorecard, type NewToken } from '../lib/queries'
 import { Eyebrow } from '../design-system/primitives/Eyebrow/Eyebrow'
 import { EmptyState } from '../design-system/patterns/EmptyState/EmptyState'
-import { PageHeader, PageHeaderActions, PageHeaderLeading, PageHeaderMeta, PageHeaderTitle } from '../design-system/patterns/PageHeader/PageHeader'
+import { ConnectionsHeader } from '../components/ConnectionsHeader'
 import { List, ListItem, ListRow, ListRowBody, ListRowDescription, ListRowTitle, ListRowTop } from '../design-system/patterns/ListRow/ListRow'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldError, FieldGroup, FieldLabel } from '../design-system/primitives/Field/Field'
@@ -48,11 +48,6 @@ function cadenceLabel(minutes: number | null): string {
   const found = CADENCE_PRESETS.find((o) => o.minutes === minutes)
   if (found) return found.label
   return minutes ? `Every ${formatCount(minutes)} min` : 'Whenever it has something'
-}
-
-function compactAgo(iso: string | null) {
-  if (!iso) return 'never'
-  return ago(iso).replace(' min ago', 'm').replace(' h ago', 'h')
 }
 
 function AgentsScreen() {
@@ -327,16 +322,7 @@ function AgentsScreen() {
 
   return (
     <main className="ag-root">
-      <PageHeader className="ag-bar">
-        <PageHeaderLeading>
-          <PageHeaderTitle>Agents</PageHeaderTitle>
-          <PageHeaderMeta>
-            {formatCount(agents.length)} total
-            {quietCount > 0 ? ` · ${formatCount(quietCount)} quiet` : ''}
-          </PageHeaderMeta>
-        </PageHeaderLeading>
-
-        <PageHeaderActions>
+      <ConnectionsHeader view="agents" onView={() => navigate({ to: '/destinations' })}>
           <SegmentedControl
             aria-label="Filter agents"
             className="ag-desktop-filter"
@@ -357,8 +343,7 @@ function AgentsScreen() {
             <Plus size={13} />
             <span>New agent</span>
           </Button>
-        </PageHeaderActions>
-      </PageHeader>
+      </ConnectionsHeader>
 
       <div className="lg-mobile-views">
         <SegmentedControl

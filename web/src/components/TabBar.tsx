@@ -180,7 +180,16 @@ export function TabBar({
               draggable: false,
             },
             t.icon,
-            <span className="tabbar-label">{t.label}</span>,
+            <span className="tabbar-label">
+              {t.shortLabel ? (
+                <>
+                  <span aria-hidden="true">{t.shortLabel}</span>
+                  <span className="visually-hidden">{t.label}</span>
+                </>
+              ) : (
+                t.label
+              )}
+            </span>,
             t.dot && <span className="urgent-dot" data-tone={t.dot} aria-label={t.dotLabel} />,
           )
         ))}

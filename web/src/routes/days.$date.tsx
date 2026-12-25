@@ -241,7 +241,7 @@ function DayPane({ date, today, label }: { date: string; today: string; label?: 
     )
   }
 
-  const open = day.due.filter((e) => !e.done_at).length
+  const open = day.due.filter((e) => e.kind === 'task' && !e.done_at).length
   const dayLabel = shortDate(date)
   const reversedHappened = [...day.happened].reverse()
   const dayNavIds = [
@@ -300,11 +300,13 @@ function DueList({ tasks, onOpen }: { tasks: Entry[]; onOpen: () => void }) {
         const done = !!t.done_at
         return (
           <li key={t.id} className="lg-task" data-done={done || undefined}>
-            <Checkbox
-              checked={done}
-              aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
-              onCheckedChange={() => attention.setDone(t, !done)}
-            />
+            {t.kind === 'task' && (
+              <Checkbox
+                checked={done}
+                aria-label={done ? `Reopen ${t.title}` : `Complete ${t.title}`}
+                onCheckedChange={() => attention.setDone(t, !done)}
+              />
+            )}
             <Link to="/entries/$id" params={{ id: String(t.id) }} className="lg-task-btn" onClick={onOpen}>
               <span className="lg-task-title dy-clamp" title={t.title}>{t.title}</span>
               {t.author.kind === 'agent' && !done && <span className="lg-task-due">{authorName(t.author)}</span>}

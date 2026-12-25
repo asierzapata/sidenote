@@ -1,11 +1,13 @@
 // Preferences: a drawer from the right edge (a bottom sheet on phones) with appearance swatches,
-// notification levels per device, my day's hours, the timezone, the app version, and sign out.
+// this device's notifications, my day's hours, the timezone, the app version, and sign out.
 
 import { AlertDialog, AlertDialogActions, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from '../design-system/primitives/Dialog/AlertDialog'
 import { Button } from '../design-system/primitives/Button/Button'
 import { Drawer, DrawerBackdrop, DrawerCloseButton, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '../design-system/primitives/Drawer/Drawer'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
 import { SegmentedControl, SegmentedControlItem } from '../design-system/primitives/SegmentedControl/SegmentedControl'
+import { useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
 
 import { api, type DeviceKey, type PushLevel, type PushSubscriptionRecord } from '../lib/api'
@@ -13,7 +15,7 @@ import { forgetKey } from '../lib/auth'
 import { PHONE } from '../lib/breakpoints'
 import { ago, localDay, when } from '../lib/format'
 import { currentBrowserEndpoint, enablePushOnThisDevice, pushSupport } from '../lib/push'
-import { useDayHours, useDeviceKeyAction, useDeviceKeys, useMe, useSetDayHours, useSetWeeklyDigest } from '../lib/queries'
+import { keys, useDayHours, useDeviceKeyAction, useDeviceKeys, useMe, useSetDayHours } from '../lib/queries'
 import { hourLabel } from '../lib/snooze'
 import { useTheme, type ThemeChoice } from '../lib/theme'
 import { buildTime, checkForUpdate, currentBuild, reloadApp, setUpdatePanelOpen, useUpdateStatus } from '../lib/update'
@@ -23,7 +25,6 @@ import { Group, GroupRow } from '../design-system/patterns/Group/Group'
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../design-system/primitives/Select/Select'
 import { Field, FieldLabel } from '../design-system/primitives/Field/Field'
 import { Input } from '../design-system/primitives/Input/Input'
-import { Switch } from '../design-system/primitives/Switch/Switch'
 
 type Props = {
   open: boolean
@@ -51,6 +52,7 @@ const LEVELS: PushLevel[] = ['off', 'urgent', 'all']
 export function PreferencesDrawer({ open, onClose }: Props) {
   const { choice, setTheme } = useTheme()
   const toast = useToast()
+  const client = useQueryClient()
   const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches)
   const [support, setSupport] = useState(() => pushSupport())
   const [subs, setSubs] = useState<PushSubscriptionRecord[] | null>(null)
@@ -94,7 +96,6 @@ export function PreferencesDrawer({ open, onClose }: Props) {
   }, [open, loadPush])
 
   const here = subs?.find((s) => s.endpoint === endpoint) ?? null
-  const others = (subs ?? []).filter((s) => s.endpoint !== endpoint)
 
   // This device's level. A device that isn't subscribed reads as Off; choosing a level
   // subscribes it first. Off keeps the subscription, so coming back doesn't ask again.
@@ -111,30 +112,13 @@ export function PreferencesDrawer({ open, onClose }: Props) {
       const updated =
         sub.level === next ? sub : await api<PushSubscriptionRecord>('PATCH', `/push/subscriptions/${sub.id}`, { level: next })
       setSubs((prev) => [...(prev ?? []).filter((s) => s.id !== updated.id), updated])
+      client.invalidateQueries({ queryKey: keys.destinations })
       toast({ message: `This device: ${LEVEL[next].name.toLowerCase()}` })
     } catch (e) {
       setSupport(pushSupport())
       toast({ message: e instanceof Error ? e.message : 'Could not update notifications' })
     } finally {
       setBusy(false)
-    }
-  }
-
-  const [removingSub, setRemovingSub] = useState<PushSubscriptionRecord | null>(null)
-  const [removingBusy, setRemovingBusy] = useState(false)
-
-  const removeOther = async (sub: PushSubscriptionRecord) => {
-    if (removingBusy) return
-    setRemovingBusy(true)
-    try {
-      await api<void>('DELETE', `/push/subscriptions/${sub.id}`)
-      setSubs((prev) => (prev ?? []).filter((s) => s.id !== sub.id))
-      setRemovingSub(null)
-      toast({ message: `Removed ${sub.user_agent || 'device'}` })
-    } catch (e) {
-      toast({ message: e instanceof Error ? e.message : 'Could not remove device' })
-    } finally {
-      setRemovingBusy(false)
     }
   }
 
@@ -214,23 +198,10 @@ export function PreferencesDrawer({ open, onClose }: Props) {
                   }
                 />
               )}
-              {others.map((d) => (
-                <GroupRow
-                  key={d.id}
-                  title={<span title={d.user_agent || undefined}>{d.user_agent || 'Subscribed device'}</span>}
-                  description={`${LEVEL[d.level].name} · ${d.last_ok_at ? `delivered ${ago(d.last_ok_at)}` : `added ${ago(d.created_at)}`}`}
-                  control={
-                    <Button variant="quiet" size="sm" voice="label" disabled={removingBusy} onClick={() => setRemovingSub(d)}>
-                      Remove
-                    </Button>
-                  }
-                />
-              ))}
+              <GroupRow title="All destinations" render={<Link to="/destinations" onClick={onClose} />} />
             </Group>
 
             <MyDay />
-
-            <WeeklyLookback />
 
             <CaptureDeviceKeys open={open} />
 
@@ -251,27 +222,6 @@ export function PreferencesDrawer({ open, onClose }: Props) {
           </footer>
         </DrawerContent>
       </Drawer>
-
-      <AlertDialog open={!!removingSub} onOpenChange={(next) => !next && setRemovingSub(null)}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Remove {removingSub?.user_agent || 'this device'}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            This device will stop receiving push notifications from Sidenote until you turn them back on there.
-          </AlertDialogDescription>
-          <AlertDialogActions>
-            <AlertDialogClose render={<Button variant="quiet" size="sm" />}>Cancel</AlertDialogClose>
-            <Button
-              tone="danger"
-              size="sm"
-              disabled={removingBusy}
-              onClick={() => removingSub && void removeOther(removingSub)}
-            >
-              {removingBusy ? 'Removing…' : 'Remove'}
-            </Button>
-          </AlertDialogActions>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogBackdrop />
@@ -363,7 +313,7 @@ function MyDay() {
     save.mutate(patch, { onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }) })
 
   return (
-    <Group label="My day" footnote="Due tasks start asking in the morning. Snooze offers this evening and tomorrow morning.">
+    <Group label="My day" footnote="What's due comes back in the morning. Snooze offers this evening and tomorrow morning.">
       <GroupRow
         title="Morning"
         control={
@@ -383,34 +333,6 @@ function MyDay() {
             value={hours.evening_hour}
             options={HOURS.filter((h) => h > hours.morning_hour)}
             onChange={(h) => set({ evening_hour: h })}
-          />
-        }
-      />
-    </Group>
-  )
-}
-
-function WeeklyLookback() {
-  const { data: me } = useMe()
-  const save = useSetWeeklyDigest()
-  const toast = useToast()
-  const enabled = me?.kind === 'owner' ? me.weekly_digest_enabled : false
-
-  return (
-    <Group label="Weekly look-back">
-      <GroupRow
-        title="Sunday summary"
-        description="File a Sunday evening summary of the week"
-        control={
-          <Switch
-            aria-label="Sunday summary"
-            checked={enabled}
-            disabled={save.isPending || me?.kind !== 'owner'}
-            onCheckedChange={(next) =>
-              save.mutate(next, {
-                onError: (e) => toast({ message: e instanceof Error ? e.message : 'Could not save' }),
-              })
-            }
           />
         }
       />
