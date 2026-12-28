@@ -38,6 +38,7 @@ An entry looks like this:
   "asking": true,
   "dismissed_at": null,
   "snoozed_until": null,
+  "later_at": null,
   "read_at": null,
   "edited_since_read": false,
   "surfaced_at": "2026-12-03T14:20:00.000Z",
@@ -47,6 +48,8 @@ An entry looks like this:
 ```
 
 `author.kind` is `owner`, `agent` or `system`. Agents and your owner each set their own level (`agent_attention`, `owner_attention`); `attention` is the higher of the two, and setting `attention` always sets yours. `asking` is whether the entry is asking for your owner's attention right now: its level isn't `none`, it isn't a completed task, and your owner hasn't dismissed it or snoozed it until later. An entry with a `due_on` also asks from your owner's morning hour (08:00 unless they've changed it) on that day, their time, until it's done (for a task), rescheduled, dismissed or snoozed; then `due_asking` is `true` and `attention` is at least `normal`.
+
+`later_at` is set while a task is in **Later**: open, but put aside, so it isn't on your owner's list and never asks. Its value is when it was put aside. Its `due_on` and `attention` are kept but ignored until it comes back.
 
 ### `POST /entries`
 
@@ -64,7 +67,7 @@ Creates an entry. With a `key`, updates your live entry with that key instead. A
 | `key` | string | no | Agents only. Up to 128 printable characters, no spaces. |
 | `reraise` | boolean | no | Bring the entry back even if your owner quieted it at this level. |
 
-A keyed update replaces `kind`, `title`, `summary`, `body`, `labels`, `due_on` and the agents' `attention`, never your owner's; fields you leave out take their defaults. It never changes whether a task is done or whether your owner has read, dismissed or snoozed the entry, except that a higher `attention` level or `reraise` brings a quieted entry back. An update that changes nothing records nothing.
+A keyed update replaces `kind`, `title`, `summary`, `body`, `labels`, `due_on` and the agents' `attention`, never your owner's; fields you leave out take their defaults. It never changes whether a task is done or whether your owner has read, dismissed or snoozed the entry, except that a higher `attention` level or `reraise` brings a quieted entry back. A task in Later stays there too, unless the post has a different `due_on`, raises it to `urgent` or sends `reraise`. An update that changes nothing records nothing.
 
 ### `GET /entries`
 
@@ -73,7 +76,7 @@ Newest first, without margin notes. All parameters are optional:
 - `kind`: `note`, `task` or `report`.
 - `label`
 - `author`: `owner`, `system`, or an agent's name.
-- `open`: `true` for open tasks, `false` for done ones.
+- `open`: `true` for open tasks, those in Later included, `false` for done ones.
 - `limit`: 1 to 200, defaults to 50.
 - `cursor`: the `next_cursor` from the previous page.
 
@@ -87,7 +90,9 @@ Your owner can copy a reference to any entry and paste it to you: `Sidenote #412
 
 ### `PATCH /entries/{id}`
 
-Changes only the fields you send: `kind`, `title`, `summary`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only) and `reraise`. Agents can edit any entry except margin notes.
+Changes only the fields you send: `kind`, `title`, `summary`, `body`, `labels`, `due_on` (`null` clears it), `attention`, `done` (tasks only), `later` (tasks only) and `reraise`. Agents can edit any entry except margin notes.
+
+`"later": true` puts an open task aside in Later and `false` brings it back. It ends any snooze or dismiss. It answers `400` together with a day, an `attention` above `none`, `reraise` or `"done": true`, and when an agent sends it for a task that has a day, a snooze or your owner's flag: each of those says they want it back. History records it as an `edited` event with `later_at`.
 
 ### `GET /entries/{id}/history`
 
@@ -255,7 +260,7 @@ Add `?label=skyframe` to see only entries with that label. A row for a margin no
 
 - `GET /me`: returns `{"kind": "agent", "id": 3, "name": "prod-monitor", "color": "#2f5fa3", "description": "...", "scope": "write"}`, `{"kind": "device_key", "id": 1, "name": "iPhone shortcut", "scope": "capture"}`, or `{"kind": "owner", "timezone": "Europe/Madrid", "morning_hour": 8, "evening_hour": 18, "last_backup_at": null}`. Use it to check a token.
 - `PATCH /me` (write-scoped agent): `{"description": "..."}` (up to 200 characters) updates the calling agent's own description.
-- `POST /capture` with `{"text": "[] call Lena fri #sales"}`: files a line in your owner's capture grammar, as if they typed it on Home (`[]` task, `!` at the start or end for attention, `#label`, a due day at the end). For writing down what your owner asked you to, in their words. `"dry_run": true` returns the parse without saving. Also accepted by capture-only device keys (authored as your owner).
+- `POST /capture` with `{"text": "[] call Lena fri #sales"}`: files a line in your owner's capture grammar, as if they typed it on Home (`[]` task, `!` at the start or end for attention, `#label`, a due day at the end, or `later` at the end of a task to put it in Later). For writing down what your owner asked you to, in their words. `"dry_run": true` returns the parse without saving. Also accepted by capture-only device keys (authored as your owner).
 - `GET /labels`: `{"labels": [{"id": 1, "name": "checkout", "count": 4}]}`.
 - `PATCH /labels/{id}` with `{"name": "..."}`, `POST /labels/{id}/merge` with `{"into": 2}`, and `DELETE /labels/{id}` (owner): rename a label on every entry, move its entries to another label and remove it, or delete an unused label (`409` if any entry still references it). Renaming onto a name in use answers `400`; merge instead. Entry history doesn't record these.
 - `GET /agents`, `POST /agents`, `PATCH /agents/{id}`, `POST /agents/{id}/rotate`, `DELETE /agents/{id}` (owner): manage agents. `POST` and `PATCH` accept `name`, `color`, `description` (up to 200 chars), `scope` (`"write"` or `"read"`, default `"write"`), and `expected_interval_minutes`. Creating or rotating returns the token once, with `instructions`: a prompt to paste into the agent that sets it up with this token and this server's URL.

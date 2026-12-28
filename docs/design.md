@@ -42,6 +42,8 @@ The first slice (commit `8053c39`) built something different: an inbox where age
 
 **Observation.** What an agent has noticed about my work: a claim with its evidence, kept by key so it evolves in one place and each run that sees it again counts. Observations never reach the feed. They sit inside Context's sections under my own lines, every agent reads all of them, and I confirm, correct, dismiss or adopt them. See [observations.md](observations.md).
 
+**Later.** Where an open task waits without a day. It leaves Home and Days and never asks, but it's still open and agents see it. A new day, a snooze, my flag, or an agent raising it to `urgent` or re-raising it brings it back; the same task posted again doesn't. See [plans/later-tasks.md](plans/later-tasks.md).
+
 **Day.** The way I navigate time. A past day shows what happened (its events). A future day shows what's due and the snoozed entries coming back. Today is Home.
 
 ## Screens
@@ -76,6 +78,7 @@ Capture has to take under three seconds, because it's the main way I write. Home
 |---|---|
 | `[] call Lena` | A task. Without `[]` it's a note. |
 | `… tomorrow`, `… fri`, `… 2026-12-10` at the end | Due date (resolved in my timezone). |
+| `[] … later` at the end | Puts the task in Later. With `!` it's just a word. |
 | `#skyframe` anywhere | Label (created if new). |
 | `!` at the start, or alone at the end | Ask for attention (`normal`). |
 
@@ -109,7 +112,7 @@ stateDiagram-v2
 
 **Snooze** silences an entry's attention until a time; it never hides the entry. Presets: in 1 hour, this evening, tomorrow morning, next Monday morning, or a picked time. Morning and evening are my **day hours**, set in Preferences (08:00 and 18:00 until I change them). Snoozing an entry whose level is `none` works as a reminder: it sets my level to `normal`, and at that time it starts asking. The time must be in the future.
 
-**Tasks in the feed.** All open tasks are in the side list. A task also appears in the feed only while it's asking.
+**Tasks in the feed.** All open tasks are in the side list, except those in Later. A task also appears in the feed only while it's asking.
 
 **Due dates ask.** Any entry can have a day. On it, the entry (unless it's a done task) surfaces at my morning hour (08:00 unless I've changed it) and asks at level `normal`, like a snooze ending that morning. It keeps asking after that day until it's done, snoozed, dismissed or rescheduled.
 
@@ -150,6 +153,8 @@ Open tabs stay current without a reload. The web app holds one server-sent event
 | Create entries (note, task, report), capture a line | yes | yes |
 | Edit any entry, set labels, due date, attention | yes | yes |
 | Complete or reopen tasks | yes | yes |
+| Put a task in Later | yes | yes, unless it has a day, a snooze or my flag |
+| Bring a task back from Later | yes | yes |
 | Write or edit margin notes | yes | no |
 | Dismiss, snooze, mark read or unread | yes | no |
 | Delete, restore, revert | yes | no |
@@ -166,7 +171,7 @@ An agent editing an entry it didn't write uses `PATCH /entries/:id` with the id 
 The contract of a keyed post, precisely:
 
 - It **replaces** the content: `kind`, `title`, `summary`, `body`, `labels`, `due_on` and the agents' level. My own level stays. A field left out takes its default (empty summary and body, no labels, no due date, level `none`), so a post always describes the whole entry and posting it twice is the same as posting it once.
-- It **never touches** `done_at`, `dismissed_at`, `snoozed_until` or `read_at` directly. Only the re-raise rule above can clear the quieting and the read mark. The one exception: changing `kind` away from `task` drops `done_at`, because only tasks are done.
+- It **never touches** `done_at`, `dismissed_at`, `snoozed_until`, `later_at` or `read_at` directly. Only the re-raise rule above can clear the quieting and the read mark. A task in Later also comes back when the post has a different day. The one exception: changing `kind` away from `task` drops `done_at`, because only tasks are done.
 - A post that changes nothing writes no event and doesn't move `updated_at`. It still answers `200`.
 - Only agents send `key`. The owner gets `400`; my entries don't need idempotent retries, and an owner key column would be a second namespace with no rule.
 - Deleting an entry frees its key: the uniqueness only covers live entries, so a later post with that key creates a new entry. Restoring a deleted entry whose key a live entry now holds restores it without its key.
@@ -190,6 +195,7 @@ entries(id, kind CHECK(kind IN ('note','task','report')), title, summary, body,
         due_on NULL, done_at NULL,         -- done_at only for tasks
         attention CHECK(attention IN ('none','normal','urgent')),        -- agents' level
         owner_attention CHECK(owner_attention IN ('none','normal','urgent')),  -- my level
+        later_at NULL,                     -- set while a task is in Later
         dismissed_at NULL, snoozed_until NULL, quiet_level NULL, read_at NULL, changes_seen_at NULL,
         surfaced_at, created_at, updated_at, deleted_at NULL)
 UNIQUE INDEX ON entries(agent_id, key) WHERE key IS NOT NULL AND deleted_at IS NULL
@@ -239,6 +245,7 @@ interface Entry {
   asking: boolean;          // derived: level, done, dismissed, snooze
   dismissed_at: string | null;
   snoozed_until: string | null;
+  later_at: string | null;  // set while a task is in Later
   read_at: string | null;
   edited_since_read: boolean;
   surfaced_at: string;      // derived for an ended snooze
@@ -280,7 +287,7 @@ GET    /me                              → { kind: "owner", timezone } | { kind
 POST   /entries                         create; with key, upsert per agent; 201 or 200
 GET    /entries?label=&kind=&author=&open=&limit=&cursor=
 GET    /entries/:id                     → entry + body_html + notes + labels + unseen_changes
-PATCH  /entries/:id                     title, summary, body, kind, labels, due_on, attention, done
+PATCH  /entries/:id                     title, summary, body, kind, labels, due_on, attention, done, later
 GET    /entries/:id/history             → EntryEvent[]
 DELETE /entries/:id   POST /entries/:id/restore                       owner
 POST   /entries/:id/notes               margin note                    owner

@@ -381,6 +381,7 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
     // The same rules as a post's labels, the 20-label cap included.
     let all = labels(all)?;
     let remind_at = parsed.remind_at;
+    let later = parsed.later;
     let content = Content {
         kind: parsed.kind,
         title: title(parsed.title)?,
@@ -390,7 +391,7 @@ async fn capture(AnyCaller(caller): AnyCaller, Body(input): Body<CaptureInput>) 
         due_on: parsed.due_on,
         attention: parsed.attention,
     };
-    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content, remind_at)).await?;
+    let entry = caller.call(move |conn, actor, now| entries::create_captured(conn, actor, now, content, remind_at, later)).await?;
     if entry.asking {
         caller.wake_scheduler();
     }
@@ -546,6 +547,7 @@ struct PatchInput {
     due_on: Option<Option<String>>,
     attention: Option<Level>,
     done: Option<bool>,
+    later: Option<bool>,
     #[serde(default)]
     reraise: bool,
 }
@@ -560,6 +562,7 @@ async fn patch_entry(WriteCaller(caller): WriteCaller, Path(id): Path<i64>, Body
         due_on: input.due_on.map(|d| d.map(due_on).transpose()).transpose()?,
         attention: input.attention,
         done: input.done,
+        later: input.later,
         reraise: input.reraise,
     };
     let entry = caller.call(move |conn, actor, now| entries::patch(conn, actor, now, id, patch)).await?;

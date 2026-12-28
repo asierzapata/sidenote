@@ -234,7 +234,7 @@ fn tools() -> Vec<Value> {
         tool(
             "list_entries",
             "List entries",
-            "Entries newest first, without margin notes. For the owner's open tasks: kind task, open true.",
+            "Entries newest first, without margin notes. For the owner's open tasks: kind task, open true. Those with a later_at are in Later: put aside, not on their list.",
             json!({
                 "kind": kind,
                 "label": { "type": "string" },
@@ -324,6 +324,7 @@ fn tools() -> Vec<Value> {
                 "due_on": { "type": "string", "description": "A day like 2026-12-10, or none to clear it." },
                 "attention": attention,
                 "done": { "type": "boolean", "description": "Tasks: true completes, false reopens." },
+                "later": { "type": "boolean", "description": "Tasks: true puts it aside in Later, false brings it back. Refused if it has a day, a snooze or the owner's flag." },
                 "reraise": { "type": "boolean" }
             }),
             &["id"],
@@ -490,7 +491,7 @@ fn request(tool: &str, args: &Map<String, Value>) -> Result<(Method, String, Opt
             Some(pick(args, &["kind", "title", "summary", "body", "labels", "due_on", "attention", "key", "reraise"])),
         )),
         "update_entry" => {
-            let mut body = pick(args, &["kind", "title", "summary", "body", "labels", "due_on", "attention", "done", "reraise"]);
+            let mut body = pick(args, &["kind", "title", "summary", "body", "labels", "due_on", "attention", "done", "later", "reraise"]);
             if body.get("due_on").and_then(Value::as_str).is_some_and(|d| matches!(d.trim(), "none" | "")) {
                 body["due_on"] = Value::Null;
             }
@@ -565,9 +566,9 @@ mod tests {
         assert_eq!(p, "/entries?kind=task&open=true&limit=5");
         let (_, p, _) = request("search", &args(json!({ "query": "q4 numbers" }))).unwrap();
         assert_eq!(p, "/search?q=q4%20numbers");
-        let (m, p, body) = request("update_entry", &args(json!({ "id": "7", "done": true, "due_on": "none", "stray": 1 }))).unwrap();
+        let (m, p, body) = request("update_entry", &args(json!({ "id": "7", "done": true, "later": false, "due_on": "none", "stray": 1 }))).unwrap();
         assert_eq!((m, p.as_str()), (Method::PATCH, "/entries/7"));
-        assert_eq!(body.unwrap(), json!({ "done": true, "due_on": null }));
+        assert_eq!(body.unwrap(), json!({ "done": true, "later": false, "due_on": null }));
         assert!(request("get_entry", &args(json!({ "id": "x" }))).is_err());
         for pasted in ["#412", "Sidenote #412 · Fix #9 later · https://sn.example/entries/412", "https://sn.example/entries/412"] {
             let (_, p, _) = request("get_entry", &args(json!({ "id": pasted }))).unwrap();

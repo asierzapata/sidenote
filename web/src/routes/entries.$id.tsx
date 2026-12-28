@@ -42,12 +42,13 @@ import {
   changeSummary,
   describe,
   due,
-  fieldName,
+  changedFields,
   formatCount,
   listOf,
   revertable,
 
   when,
+  shortDate,
 } from '../lib/format'
 import { PHONE } from '../lib/breakpoints'
 import { hasOpenOverlay, useKeys } from '../lib/keyboard'
@@ -137,6 +138,7 @@ function stateBadge(entry: EntryDetail): { label: string; level?: 'normal' | 'ur
   if (entry.asking) {
     return { label: askingLabel(entry), level: entry.attention === 'urgent' ? 'urgent' : 'normal' }
   }
+  if (entry.later_at) return { label: 'Later' }
   if (entry.snoozed_until) return { label: `Snoozed until ${when(entry.snoozed_until)}` }
   if (entry.dismissed_at) return { label: 'Dismissed' }
   return null
@@ -321,12 +323,16 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
     action.mutate(
       { kind: 'patch', id: entry.id, patch },
       {
-        onSuccess: () => {
+        onSuccess: (updated) => {
           onDone?.()
           if (refetch) client.invalidateQueries({ queryKey: keys.entry(entry.id) })
           toast({
             message,
             undo: () => {
+              if (entry.later_at && !updated.later_at) {
+                undoLast(client, entry.id).catch((e: Error) => toast({ message: e.message }))
+                return
+              }
               if ('body' in undo || 'title' in undo || 'summary' in undo) selfEditRef.current = true
               action.mutate(
                 { kind: 'patch', id: entry.id, patch: undo },
@@ -860,7 +866,12 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
   }
 
   const badge = stateBadge(entry)
-  const dueInfo = entry.due_on ? due(entry.due_on) : null
+  // Later ignores the date, so it shows as a plain day and is never late.
+  const dueInfo = entry.due_on
+    ? entry.later_at
+      ? { label: shortDate(entry.due_on), late: false }
+      : due(entry.due_on)
+    : null
   // The end of the page asks only when something is left to decide.
   const decide = entry.deleted_at
     ? null
@@ -869,7 +880,8 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
       : entry.asking && !entry.done_at
         ? 'asking'
         : null
-  const latest = events[0]
+  const openTask = decide === 'task'
+  const latest = events.at(-1)
 
   return (
     <main className="en-root">
@@ -946,6 +958,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 if (val === 'delete') handleDelete()
                 if (val === 'edit') startEditing()
                 if (val === 'flag') toggleFlag()
+                if (val === 'later') attention.setLater(entry, !entry.later_at)
                 if (val === 'copy-link') copyLink()
                 if (val === 'copy-md') copyMarkdown()
                 if (val === 'note' || val === 'task' || val === 'report') setKind(val)
@@ -966,6 +979,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                 {!entry.done_at && (
                   <MenuItem value="flag">
                     <span>{flagged ? 'Remove my flag' : 'Flag: needs you'}</span>
+                  </MenuItem>
+                )}
+                {openTask && (
+                  <MenuItem value="later">
+                    <span>{entry.later_at ? 'Bring back' : 'Later'}</span>
                   </MenuItem>
                 )}
                 {editable &&
@@ -1127,7 +1145,13 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               {badge && <Badge tone={badge.level ? BADGE_TONE[badge.level] : 'neutral'}>{badge.label}</Badge>}
 
               {editable ? (
-                <DuePopover title={entry.title} value={entry.due_on} onPick={setDue} triggerClassName="en-meta-edit en-due">
+                <DuePopover
+                  title={entry.title}
+                  value={entry.due_on}
+                  onPick={setDue}
+                  onLater={openTask && !entry.later_at ? () => attention.setLater(entry, true) : undefined}
+                  triggerClassName="en-meta-edit en-due"
+                >
                   <Calendar size={12} />
                   {dueInfo ? (
                     <span data-late={dueInfo.late || undefined}>{dueInfo.label}</span>
@@ -1212,7 +1236,7 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
               />
             ) : liveUpdate ? (
               <LiveUpdateStrip
-                actor={events[0] ? authorName(events[0].actor) : authorName(entry.author)}
+                actor={latest ? authorName(latest.actor) : authorName(entry.author)}
                 showing={viewing === 'live'}
                 hunks={shown.hunks}
                 hunk={hunk}
@@ -1390,6 +1414,11 @@ function DossierReader({ entry, onBack }: { entry: EntryDetail; onBack: () => vo
                     align="start"
                     onPick={(until) => attention.snooze(entry, until)}
                   />
+                  {openTask && (
+                    <Button variant="quiet" onClick={() => attention.setLater(entry, !entry.later_at)}>
+                      {entry.later_at ? 'Bring back' : 'Later'}
+                    </Button>
+                  )}
                   {decide === 'asking' && entry.read_at && (
                     <Button variant="quiet" onClick={() => setRead(false)}>
                       Keep unread
@@ -1864,10 +1893,10 @@ function ChangesStrip({
     labels: entry.labels,
     due_on: entry.due_on,
     done_at: entry.done_at,
+    later_at: entry.later_at,
     attention: entry.agent_attention,
     owner_attention: entry.owner_attention,
   }
-  const fields = Object.keys(before)
   const viewable = 'body' in before || 'title' in before || 'summary' in before
   const summary = changeSummary(before, now, { title: false })
   const actors = actorsOf(events)
@@ -1880,7 +1909,7 @@ function ChangesStrip({
         <Pencil size={13} />
         <span className="en-edited-text">
           <span className="en-edited-who">{listOf(actors.map(authorName)) || 'An agent'}</span>{' '}
-          {fields.length ? `changed ${listOf(fields.map(fieldName))}` : 'edited this'}
+          {changedFields(Object.keys(before), entry.later_at)}
           <span className="en-edited-meta">
             {' · '}
             {formatCount(count)} {count === 1 ? 'edit' : 'edits'} since you read it

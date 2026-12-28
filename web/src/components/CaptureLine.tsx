@@ -25,6 +25,8 @@ function chipLabel(token: Token, parsed: Parsed) {
       return parsed.due_on ? `Due ${relativeDay(dayDate(parsed.due_on))}` : 'Due'
     case 'remind':
       return parsed.remind_at ? `Remind ${when(parsed.remind_at)}` : 'Remind'
+    case 'later':
+      return 'Later'
   }
 }
 
@@ -39,7 +41,7 @@ function removeToken(text: string, token: Token) {
     // It counts at the start, or as a word of its own at the end, before or after a date.
     const start = /^(\s*(?:\[\]\s*)?)!\s*/
     line = start.test(line) ? line.replace(start, '$1') : line.replace(/\s+!(?=\s|$)(?!.*\s!(?:\s|$))/, '')
-  } else if (token.kind === 'due' || token.kind === 'remind') {
+  } else if (token.kind === 'due' || token.kind === 'remind' || token.kind === 'later') {
     line = line.replace(new RegExp(`(?:^|\\s+)${escapeRe(token.text)}(\\s+!)?\\s*$`), '$1').trimStart()
   } else {
     line = line.replace(new RegExp(`(^|\\s)${escapeRe(token.text)}(?=\\s|$)`), '$1').replace(/\s{2,}/g, ' ')
@@ -129,7 +131,9 @@ export const CaptureLine = forwardRef<HTMLTextAreaElement, Props>(
           onSuccess: (entry) => {
             setDraft('')
             setParsed(null)
-            toast({ message: entry.kind === 'task' ? 'Added to your tasks' : 'Added to the desk' })
+            toast({
+              message: entry.later_at ? 'Added to Later' : entry.kind === 'task' ? 'Added to your tasks' : 'Added to the desk',
+            })
             onSaved?.()
           },
           onError: (e) => toast({ message: e.message }),

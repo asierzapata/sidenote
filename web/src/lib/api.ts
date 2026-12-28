@@ -25,6 +25,8 @@ export interface Entry {
   labels: string[]
   due_on: string | null
   done_at: string | null
+  /** When the task was put aside, while it's in Later. */
+  later_at: string | null
   /** The level it asks at: the higher of the agents' and mine. */
   attention: Level
   agent_attention: Level
@@ -57,7 +59,7 @@ export interface UnseenChanges {
   before_body_html: string | null
 }
 
-export type ChangeField = 'kind' | 'title' | 'summary' | 'body' | 'labels' | 'due_on' | 'done_at' | 'attention' | 'owner_attention'
+export type ChangeField = 'kind' | 'title' | 'summary' | 'body' | 'labels' | 'due_on' | 'done_at' | 'later_at' | 'attention' | 'owner_attention'
 
 export interface EntryRef {
   id: number
@@ -73,7 +75,7 @@ export interface EntryDetail extends Rendered {
   mentioned_in?: EntryRef[]
 }
 
-export type SearchScope = 'all' | 'asking' | 'open' | 'unread' | 'deleted'
+export type SearchScope = 'all' | 'asking' | 'open' | 'later' | 'unread' | 'deleted'
 
 export interface SearchPage {
   entries: Entry[]
@@ -243,7 +245,7 @@ export interface Home {
 }
 
 export interface Token {
-  kind: 'task' | 'attention' | 'label' | 'due' | 'remind'
+  kind: 'task' | 'attention' | 'label' | 'due' | 'remind' | 'later'
   text: string
 }
 
@@ -253,6 +255,7 @@ export interface Parsed {
   labels: string[]
   due_on: string | null
   remind_at: string | null
+  later: boolean
   attention: Level
   tokens: Token[]
 }

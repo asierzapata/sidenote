@@ -126,6 +126,9 @@ struct State {
     dismissed_at: Option<String>,
     snoozed_until: Option<String>,
     quiet_level: Option<Level>,
+    /// When the task was put aside, while it's in Later. Its day and level are kept but ignored.
+    #[serde(default)]
+    later_at: Option<String>,
     key: Option<String>,
     deleted_at: Option<String>,
     #[serde(skip)]
@@ -152,6 +155,7 @@ impl State {
             dismissed_at: None,
             snoozed_until: None,
             quiet_level: None,
+            later_at: None,
             key,
             deleted_at: None,
             // What I write myself I have read.
@@ -172,12 +176,13 @@ impl State {
             && self.done_at.is_none()
             && self.dismissed_at.is_none()
             && self.snoozed_until.as_deref().is_none_or(|until| until <= now)
+            && self.later_at.is_none()
             && self.deleted_at.is_none()
     }
 
     /// When a due date starts an entry asking: my morning hour on the due day.
     fn due_from(&self, clock: Clock) -> Option<String> {
-        if self.done_at.is_some() || self.deleted_at.is_some() {
+        if self.done_at.is_some() || self.later_at.is_some() || self.deleted_at.is_some() {
             return None;
         }
         let date = NaiveDate::parse_from_str(self.due_on.as_deref()?, "%Y-%m-%d").ok()?;
@@ -198,6 +203,15 @@ impl State {
 
     fn quieted(&self) -> bool {
         self.dismissed_at.is_some() || self.snoozed_until.is_some()
+    }
+
+    /// Whether a write to a task in Later is a sign that it matters again: a new day, a rise to
+    /// urgent, a re-raise, or a snooze. The same day or level posted again isn't, so an agent
+    /// that refiles its task can't undo my putting it aside.
+    fn leaves_later(&self, old: &State, reraise: bool) -> bool {
+        let new_day = self.due_on.is_some() && self.due_on != old.due_on;
+        let now_urgent = self.level() == Level::Urgent && old.level() != Level::Urgent;
+        reraise || new_day || now_urgent || self.quieted()
     }
 
     /// A snooze that has ended is no longer a snooze: the entry surfaced when it ended.
@@ -250,6 +264,8 @@ pub struct Entry {
     pub due_asking: bool,
     pub dismissed_at: Option<String>,
     pub snoozed_until: Option<String>,
+    /// When the task was put aside, while it's in Later.
+    pub later_at: Option<String>,
     pub read_at: Option<String>,
     pub edited_since_read: bool,
     pub surfaced_at: String,
@@ -305,6 +321,7 @@ impl Stored {
             owner_attention: s.owner_attention,
             dismissed_at: s.dismissed_at,
             snoozed_until: s.snoozed_until,
+            later_at: s.later_at,
             read_at: s.read_at,
             edited_since_read: self.edited_since_read,
             surfaced_at: s.surfaced_at,
@@ -331,7 +348,7 @@ pub(crate) const SELECT: &str = "SELECT e.id, e.author_kind, e.agent_id, a.name,
         (SELECT group_concat(l.name, ' ') FROM entry_labels el JOIN labels l ON l.id = el.label_id
          WHERE el.entry_id = e.id),
         e.due_on, e.done_at, e.attention, e.dismissed_at, e.snoozed_until, e.quiet_level, e.key,
-        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at, e.summary
+        e.deleted_at, e.read_at, e.surfaced_at, e.owner_attention, e.changes_seen_at, e.summary, e.later_at
     FROM entries e LEFT JOIN agents a ON a.id = e.agent_id";
 
 pub(crate) fn author_from(
@@ -376,6 +393,7 @@ pub(crate) fn stored_from_row(row: &Row) -> rusqlite::Result<Stored> {
             dismissed_at: row.get(17)?,
             snoozed_until: row.get(18)?,
             quiet_level: row.get::<_, Option<String>>(19)?.map(|l| Level::parse(&l)).transpose()?,
+            later_at: row.get(27)?,
             key: row.get(20)?,
             deleted_at: row.get(21)?,
             read_at: row.get(22)?,
@@ -413,6 +431,8 @@ fn load_live(conn: &Connection, id: i64) -> Result<Stored, ApiError> {
 ///   level I quieted, or the write sends `reraise`.
 /// - An entry that starts asking, or asks for more, is raised: it surfaces now and, when
 ///   an agent raised it, becomes unread.
+/// - A task that goes into Later stops being dismissed or snoozed. It comes back when it's done
+///   (and later reopened) or on `State::leaves_later`.
 ///
 /// A write that changes nothing writes nothing. One that changes only my reading writes
 /// the row without an event or a new `updated_at`.
@@ -432,6 +452,19 @@ fn write(
     let mut new = change(&old)?;
     if new.kind != Kind::Task {
         new.done_at = None;
+        new.later_at = None;
+    }
+    if new.done_at.is_some() {
+        new.later_at = None;
+    }
+    if old.later_at.is_some() {
+        if new.later_at == old.later_at && new.leaves_later(&old, reraise) {
+            new.later_at = None;
+        }
+    } else if new.later_at.is_some() {
+        new.dismissed_at = None;
+        new.snoozed_until = None;
+        new.quiet_level = None;
     }
     let quiet_level = new.quiet_level.unwrap_or(Level::None);
     if new.quieted() && new.level() != Level::None && (reraise || new.level() > quiet_level) {
@@ -466,8 +499,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
     let (author_kind, agent_id) = writer.columns();
     let id: i64 = tx.query_row(
         "INSERT INTO entries (kind, title, body, author_kind, agent_id, key, parent_id, due_on, attention,
-                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at, summary)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17)
+                              owner_attention, snoozed_until, quiet_level, read_at, surfaced_at, created_at, updated_at, changes_seen_at, summary, later_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15, ?16, ?17, ?18)
          RETURNING id",
         params![
             state.kind.as_str(),
@@ -486,7 +519,8 @@ fn insert(tx: &Transaction, writer: Writer, now: &str, state: State, parent_id: 
             state.surfaced_at,
             now,
             state.changes_seen_at,
-            state.summary
+            state.summary,
+            state.later_at
         ],
         |row| row.get(0),
     )?;
@@ -551,7 +585,7 @@ fn save_row(
                 read_at = ?13, surfaced_at = ?14, updated_at = COALESCE(?15, updated_at),
                 owner_attention = ?16,
                 routed_surfaced_at = CASE WHEN ?17 THEN NULL ELSE routed_surfaced_at END,
-                changes_seen_at = ?18, summary = ?19
+                changes_seen_at = ?18, summary = ?19, later_at = ?20
          WHERE id = ?1",
         params![
             id,
@@ -572,7 +606,8 @@ fn save_row(
             s.owner_attention.as_str(),
             clear_routed,
             s.changes_seen_at,
-            s.summary
+            s.summary,
+            s.later_at
         ],
     )?;
     Ok(())
@@ -640,22 +675,24 @@ pub fn create(
     key: Option<String>,
     reraise: bool,
 ) -> Result<(Entry, bool), ApiError> {
-    create_with(conn, actor, now, content, key, reraise, false, None)
+    create_with(conn, actor, now, content, key, reraise, false, None, false)
 }
 
 /// What I asked an agent to jot down: born read unless it asks for attention, so Today
 /// doesn't show my own dictation as something new. If `remind_at` is in the future, the
-/// entry is snoozed until that time and will surface as a reminder then.
+/// entry is snoozed until that time and will surface as a reminder then. With `later`, the task
+/// goes straight into Later.
 pub fn create_captured(
     conn: &mut Connection,
     actor: Actor,
     now: &str,
     content: Content,
     remind_at: Option<String>,
+    later: bool,
 ) -> Result<Entry, ApiError> {
     let remind_at = remind_at.filter(|until| until.as_str() > now);
     let born_read = content.attention == Level::None && remind_at.is_none();
-    Ok(create_with(conn, actor, now, content, None, false, born_read, remind_at)?.0)
+    Ok(create_with(conn, actor, now, content, None, false, born_read, remind_at, later)?.0)
 }
 
 fn create_with(
@@ -667,6 +704,7 @@ fn create_with(
     reraise: bool,
     born_read: bool,
     remind_at: Option<String>,
+    later: bool,
 ) -> Result<(Entry, bool), ApiError> {
     let tx = immediate(conn)?;
     let existing: Option<i64> = match (&key, actor) {
@@ -712,6 +750,7 @@ fn create_with(
                 state.snoozed_until = Some(until);
                 state.quiet_level = Some(state.level().max(Level::Normal));
             }
+            state.later_at = later.then(|| now.to_string());
             (insert(&tx, actor.into(), now, state, None)?, true)
         }
     };
@@ -729,6 +768,8 @@ pub struct Patch {
     pub due_on: Option<Option<String>>,
     pub attention: Option<Level>,
     pub done: Option<bool>,
+    /// Puts an open task aside in Later, or brings it back.
+    pub later: Option<bool>,
     pub reraise: bool,
 }
 
@@ -745,13 +786,22 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
             && p.labels.is_none()
             && p.due_on.is_none()
             && p.attention.is_none()
-            && p.done.is_none();
+            && p.done.is_none()
+            && p.later.is_none();
         if !only_body {
             return Err(ApiError::BadRequest("a margin note only has a body".into()));
         }
     }
-    // When I flag something myself, I mean it, even if I dismissed it earlier.
-    let i_raise = actor == Actor::Owner && p.attention.is_some_and(|level| level > current.state.level());
+    if p.later == Some(true) {
+        let brings_back = matches!(p.due_on, Some(Some(_))) || p.attention.is_some_and(|l| l != Level::None) || p.reraise;
+        if brings_back || p.done == Some(true) {
+            return Err(ApiError::BadRequest("later can't be combined with a day, attention, reraise or done".into()));
+        }
+    }
+    // When I flag something myself, I mean it, even if I dismissed it or put it aside earlier.
+    let put_aside = current.state.later_at.is_some();
+    let i_raise = actor == Actor::Owner
+        && p.attention.is_some_and(|level| level > current.state.level() || (put_aside && level != Level::None));
     write(&tx, id, actor.into(), now, p.reraise || i_raise, None, |old| {
         let mut s = old.clone();
         if let Some(kind) = p.kind {
@@ -786,6 +836,22 @@ pub fn patch(conn: &mut Connection, actor: Actor, now: &str, id: i64, p: Patch) 
                 (true, None) => Some(now.to_string()),
                 (false, _) => None,
             };
+        }
+        if let Some(later) = p.later {
+            if s.kind != Kind::Task {
+                return Err(ApiError::BadRequest("only tasks go in Later".into()));
+            }
+            if later && s.done_at.is_some() {
+                return Err(ApiError::BadRequest("a done task can't go in Later".into()));
+            }
+            // A day, a snooze or my flag each say I want it back, so only I can overrule them.
+            let wanted_back = old.due_on.is_some() || old.snoozed_until.is_some() || old.owner_attention != Level::None;
+            if later && old.later_at.is_none() && wanted_back && matches!(actor, Actor::Agent(_)) {
+                return Err(ApiError::BadRequest(
+                    "this task has a day, a snooze or your owner's flag, so only they can put it in Later".into(),
+                ));
+            }
+            s.later_at = later.then(|| s.later_at.take().unwrap_or_else(|| now.to_string()));
         }
         Ok(s)
     })?;
@@ -826,7 +892,8 @@ pub fn dismiss(conn: &mut Connection, now: &str, id: i64) -> Result<Entry, ApiEr
     write(&tx, id, Writer::Owner, now, false, None, |old| {
         let mut s = State { read_at: Some(now.to_string()), changes_seen_at: seen, ..old.clone() };
         let due = s.due_asking(now, clock).is_some();
-        if (s.level() != Level::None && s.dismissed_at.is_none()) || due {
+        // A task in Later is already quiet.
+        if (s.level() != Level::None && s.dismissed_at.is_none() && s.later_at.is_none()) || due {
             s.dismissed_at = Some(now.to_string());
             s.snoozed_until = None;
             // A due task asks at least at normal, so that's the level it was quieted at.
@@ -1120,7 +1187,9 @@ pub enum SearchScope {
     #[default]
     All,
     Asking,
+    /// Open tasks, those in Later included.
     Open,
+    Later,
     Unread,
     Deleted,
 }
@@ -1200,6 +1269,7 @@ pub fn search(conn: &Connection, now: &str, query: &SearchQuery) -> Result<Page,
 
     let scope_sql = match scope {
         SearchScope::Open => "AND e.kind = 'task' AND e.done_at IS NULL",
+        SearchScope::Later => "AND e.later_at IS NOT NULL",
         SearchScope::Unread => "AND e.read_at IS NULL",
         SearchScope::All | SearchScope::Asking | SearchScope::Deleted => "",
     };
@@ -1395,7 +1465,7 @@ pub fn unseen(conn: &Connection, id: i64) -> Result<Option<Unseen>, ApiError> {
             then.extend(fields);
         }
     }
-    let shown = ["kind", "title", "summary", "body", "labels", "due_on", "done_at", "attention", "owner_attention"];
+    let shown = ["kind", "title", "summary", "body", "labels", "due_on", "done_at", "later_at", "attention", "owner_attention"];
     let before = then.into_iter().filter(|(field, was)| shown.contains(&field.as_str()) && now.get(field) != Some(was)).collect();
     Ok(Some(Unseen { since, events, before }))
 }
@@ -1510,13 +1580,13 @@ pub struct Home {
     pub upcoming: Vec<Entry>,
 }
 
-/// Everything on Home, or only what carries `label`.
+/// Everything on Home, or only what carries `label`. Tasks in Later aren't on it.
 pub fn home(conn: &Connection, now: &str, today: &Today, label: Option<&str>) -> Result<Home, ApiError> {
     let clock = settings::clock(conn)?;
     // A loose filter in SQL; the rules themselves are State::asking, applied in Rust.
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
-         WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
+         WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.later_at IS NULL
            AND (e.surfaced_at >= ?1 OR e.snoozed_until >= ?1 OR e.due_on IS NOT NULL
                 OR (e.kind = 'task' AND (e.done_at IS NULL OR e.done_at >= ?1))
                 OR (e.dismissed_at IS NULL AND (e.attention != 'none' OR e.owner_attention != 'none')))
@@ -1595,6 +1665,7 @@ fn is_up(entry: &Entry) -> bool {
     let put_away = entry.done_at.is_some()
         || entry.dismissed_at.is_some()
         || entry.snoozed_until.is_some()
+        || entry.later_at.is_some()
         || entry.deleted_at.is_some();
     entry.asking || (entry.attention == Level::None && !put_away)
 }

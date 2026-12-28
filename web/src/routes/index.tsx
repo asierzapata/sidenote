@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CaptureLine } from '../components/CaptureLine'
 import { DuePopover } from '../components/DuePopover'
+import { LaterMenu } from '../components/LaterMenu'
 import { ArrowDown, Calendar, Check, Clock, Search, Sliders } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { PageLabelFilter } from '../components/LabelFilterMenu'
@@ -309,6 +310,15 @@ function HomeScreen() {
                 </CollapsiblePanel>
               </Collapsible>
             )}
+            <Button
+              variant="quiet"
+              size="sm"
+              tone="muted"
+              className="lg-later-link"
+              render={<Link to="/search" search={{ scope: 'later', label }} />}
+            >
+              Later
+            </Button>
           </Section>
 
           {upcoming.length > 0 && (
@@ -563,9 +573,9 @@ function QuickTask({ label }: { label?: string }) {
     capture.mutate(
       { text: payload, label },
       {
-        onSuccess: () => {
+        onSuccess: (entry) => {
           setText('')
-          toast({ message: 'Added to your tasks' })
+          toast({ message: entry.later_at ? 'Added to Later' : 'Added to your tasks' })
         },
         onError: (err) => toast({ message: err.message }),
       },
@@ -671,11 +681,15 @@ function TaskRow({
               </span>
             )}
           </Link>
+          {!done && t.key && (
+            <LaterMenu title={t.title} onLater={() => attention.setLater(t, true)} triggerClassName="lg-task-due-btn" />
+          )}
           {!done && !t.key && (
             <DuePopover
               title={t.title}
               value={t.due_on}
               onPick={(day) => attention.setDue(t, day)}
+              onLater={() => attention.setLater(t, true)}
               triggerClassName="lg-task-due-btn"
               triggerRender={<Button variant="quiet" iconOnly />}
               align="end"

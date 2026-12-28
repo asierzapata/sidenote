@@ -9,6 +9,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react
 import { useEffect, useState } from 'react'
 
 import { DuePopover } from '../components/DuePopover'
+import { LaterMenu } from '../components/LaterMenu'
 import { Calendar, Chevron, Clock } from '../design-system/icons/Icons'
 import { labelSearch, MobileLabelFilter } from '../components/LabelFilter'
 import { PageLabelFilter } from '../components/LabelFilterMenu'
@@ -311,11 +312,15 @@ function DueList({ tasks, onOpen }: { tasks: Entry[]; onOpen: () => void }) {
               <span className="lg-task-title dy-clamp" title={t.title}>{t.title}</span>
               {t.author.kind === 'agent' && !done && <span className="lg-task-due">{authorName(t.author)}</span>}
             </Link>
+            {t.kind === 'task' && !done && t.key && (
+              <LaterMenu title={t.title} onLater={() => attention.setLater(t, true)} triggerClassName="lg-task-due-btn" />
+            )}
             {!done && !t.key && (
               <DuePopover
                 title={t.title}
                 value={t.due_on}
                 onPick={(day) => attention.setDue(t, day)}
+                onLater={t.kind === 'task' ? () => attention.setLater(t, true) : undefined}
                 triggerClassName="lg-task-due-btn"
                 triggerRender={<Button variant="quiet" iconOnly />}
                 align="end"

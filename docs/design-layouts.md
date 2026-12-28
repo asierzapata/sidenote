@@ -40,7 +40,7 @@ Connections is two of these under one header: a switch picks Agents (who writes 
 
 ## Search and archive
 
-A single column: a query and inline filter bar (Kind, Author, Label `Select` controls and an `All | Needs you | Open tasks` scope switch) over aligned columns (Date, Author, Entry, Kind and state). No facet rail and no preview pane. On phones the rows stack compactly and the filters become one horizontally scrolling strip.
+A single column: a query and inline filter bar (Kind, Author, Label `Select` controls and an `All | Needs you | Open tasks | Later | Unread | Deleted` scope switch) over aligned columns (Date, Author, Entry, Kind and state). No facet rail and no preview pane. On phones the rows stack compactly and the filters become one horizontally scrolling strip.
 
 ## Attention
 

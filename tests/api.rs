@@ -3242,3 +3242,279 @@ async fn a_summary_is_kept_shown_searched_and_never_cut() {
     assert!(error["error"]["message"].as_str().unwrap().contains("this one has 1001"), "{error}");
     h.ok(Method::PATCH, &path, &agent, Some(json!({ "summary": "é".repeat(1000) }))).await;
 }
+
+// ---------------------------------------------------------------------------------------
+// Later: tasks put aside
+// ---------------------------------------------------------------------------------------
+
+impl Harness {
+    async fn patch(&self, token: &str, entry: i64, change: Value) -> Value {
+        self.ok(Method::PATCH, &format!("/entries/{entry}"), token, Some(change)).await
+    }
+
+    /// An open task in Later.
+    async fn put_aside(&self, token: &str, task: Value) -> i64 {
+        let (_, task) = self.post(token, task).await;
+        let entry = self.patch(&self.owner, id(&task), json!({ "later": true })).await;
+        assert!(entry["later_at"].is_string(), "{entry}");
+        id(&entry)
+    }
+
+    async fn in_later(&self, entry: i64) -> bool {
+        self.get(entry).await["later_at"].is_string()
+    }
+}
+
+fn ids(entries: &Value) -> Vec<i64> {
+    entries.as_array().unwrap().iter().map(id).collect()
+}
+
+#[tokio::test]
+async fn a_task_in_later_leaves_today_and_days_but_is_still_open() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let task = json!({ "kind": "task", "title": "Learning harness", "due_on": "2026-12-05", "attention": "normal" });
+    let (_, kept) = h.post(&ci, task.clone()).await;
+    let later = h.put_aside(&ci, task).await;
+    let kept = id(&kept);
+
+    let home = h.ok(Method::GET, "/home", &owner, None).await;
+    for list in ["feed", "tasks", "upcoming"] {
+        assert_eq!(ids(&home[list]), [kept], "{list}");
+    }
+    let entry = h.get(later).await;
+    assert_eq!((entry["asking"].clone(), entry["later_at"].clone()), (json!(false), json!("2026-12-03T09:00:00.000Z")));
+
+    let day = h.ok(Method::GET, "/days/2026-12-05", &owner, None).await;
+    assert_eq!(ids(&day["due"]), [kept]);
+    h.patch(&owner, kept, json!({ "done": true })).await;
+    let month = h.ok(Method::GET, "/calendar?month=2026-12", &owner, None).await;
+    assert_eq!(month["days"]["2026-12-05"], Value::Null, "its day isn't marked");
+
+    // Agents keep seeing it as an open task.
+    let open = h.ok(Method::GET, "/entries?kind=task&open=true", &ci, None).await;
+    assert_eq!(ids(&open["entries"]), [later]);
+    assert!(open["entries"][0]["later_at"].is_string());
+    for scope in ["open", "later"] {
+        let found = h.ok(Method::GET, &format!("/search?scope={scope}"), &owner, None).await;
+        assert_eq!(ids(&found["entries"]), [later], "{scope}");
+    }
+
+    // Its due morning passes in silence.
+    h.clock.set(at("2026-12-05T08:00:00Z"));
+    assert_eq!(h.get(later).await["asking"], false);
+    let home = h.ok(Method::GET, "/home", &owner, None).await;
+    assert_eq!((home["feed"].clone(), home["tasks"].clone()), (json!([]), json!([])));
+}
+
+#[tokio::test]
+async fn putting_a_task_aside_twice_keeps_the_first_time() {
+    let h = Harness::new();
+    let task = h.put_aside(&h.owner, json!({ "kind": "task", "title": "Learning harness" })).await;
+    h.advance(60);
+    let again = h.patch(&h.owner, task, json!({ "later": true })).await;
+    assert_eq!(again["later_at"], "2026-12-03T09:00:00.000Z");
+    assert_eq!(h.actions(task).await, ["created", "edited"], "the second says nothing new");
+
+    let back = h.patch(&h.owner, task, json!({ "later": false })).await;
+    assert_eq!(back["later_at"], Value::Null);
+    let home = h.ok(Method::GET, "/home", &h.owner, None).await;
+    assert_eq!(ids(&home["tasks"]), [task]);
+}
+
+#[tokio::test]
+async fn an_agent_refiling_its_task_only_brings_it_back_with_something_new() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let task = |due: &str, attention: &str| json!({ "kind": "task", "key": "k", "title": "Run the codemod", "due_on": due, "attention": attention });
+    let later = h.put_aside(&ci, task("2026-12-10", "none")).await;
+
+    h.post(&ci, task("2026-12-10", "none")).await;
+    assert!(h.in_later(later).await, "the same task again");
+    h.post(&ci, task("2026-12-10", "normal")).await;
+    assert!(h.in_later(later).await, "normal isn't enough");
+    h.post(&ci, json!({ "kind": "task", "key": "k", "title": "Run the codemod" })).await;
+    assert!(h.in_later(later).await, "losing its day isn't a reason to come back");
+
+    h.post(&ci, task("2026-12-11", "none")).await;
+    assert!(!h.in_later(later).await, "a new day is");
+
+    h.patch(&h.owner, later, json!({ "later": true })).await;
+    h.post(&ci, task("2026-12-11", "urgent")).await;
+    let entry = h.get(later).await;
+    assert_eq!((entry["later_at"].clone(), entry["asking"].clone()), (Value::Null, json!(true)), "so is urgent");
+
+    h.patch(&h.owner, later, json!({ "later": true })).await;
+    h.post(&ci, task("2026-12-11", "urgent")).await;
+    assert!(h.in_later(later).await, "put aside while urgent, the same urgent doesn't undo it");
+    let mut again = task("2026-12-11", "urgent");
+    again["reraise"] = json!(true);
+    h.post(&ci, again).await;
+    assert_eq!(h.get(later).await["asking"], true, "reraise always does");
+}
+
+#[tokio::test]
+async fn i_bring_a_task_back_by_dating_flagging_or_snoozing_it() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let asking = json!({ "kind": "task", "title": "Learning harness", "attention": "normal" });
+
+    let dated = h.put_aside(&ci, asking.clone()).await;
+    h.patch(&owner, dated, json!({ "due_on": "2026-12-05" })).await;
+    assert!(!h.in_later(dated).await);
+
+    let flagged = h.put_aside(&ci, asking.clone()).await;
+    let entry = h.patch(&owner, flagged, json!({ "attention": "normal" })).await;
+    assert_eq!((entry["later_at"].clone(), entry["asking"].clone()), (Value::Null, json!(true)), "even at the level the agent had set");
+
+    let snoozed = h.put_aside(&ci, asking.clone()).await;
+    let entry = h.ok(Method::POST, &format!("/entries/{snoozed}/snooze"), &owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+    assert_eq!((entry["later_at"].clone(), entry["snoozed_until"].clone()), (Value::Null, json!("2026-12-04T08:00:00.000Z")));
+
+    let quiet = h.put_aside(&ci, asking).await;
+    let entry = h.ok(Method::POST, &format!("/entries/{quiet}/dismiss"), &owner, None).await;
+    assert!(entry["later_at"].is_string(), "dismissing it leaves it where it is");
+    assert_eq!(entry["dismissed_at"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_agent_cant_put_aside_what_i_want_back() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    let owner = h.owner.clone();
+    let (_, dated) = h.post(&owner, json!({ "kind": "task", "title": "Dated", "due_on": "2026-12-05" })).await;
+    let (_, flagged) = h.post(&owner, json!({ "kind": "task", "title": "Flagged", "attention": "normal" })).await;
+    let (_, snoozed) = h.post(&ci, json!({ "kind": "task", "title": "Snoozed", "attention": "normal" })).await;
+    h.ok(Method::POST, &format!("/entries/{}/snooze", id(&snoozed)), &owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+    for task in [&dated, &flagged, &snoozed] {
+        let path = format!("/entries/{}", id(task));
+        let (status, _) = h.call(Method::PATCH, &path, Some(&ci), Some(json!({ "later": true }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{}", task["title"]);
+        // Clearing the day in the same change is no way around it.
+        let (status, _) = h.call(Method::PATCH, &path, Some(&ci), Some(json!({ "later": true, "due_on": null }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{}", task["title"]);
+        assert!(!h.in_later(id(task)).await);
+
+        h.patch(&owner, id(task), json!({ "later": true })).await;
+        assert!(h.in_later(id(task)).await, "I can");
+        h.patch(&ci, id(task), json!({ "later": true })).await;
+    }
+
+    let (_, plain) = h.post(&owner, json!({ "kind": "task", "title": "Undated" })).await;
+    h.advance(1);
+    let entry = h.patch(&ci, id(&plain), json!({ "later": true })).await;
+    assert!(entry["later_at"].is_string());
+    let unseen = &h.get(id(&plain)).await["unseen_changes"];
+    assert_eq!(unseen["before"], json!({ "later_at": null }), "I'm told an agent moved it");
+}
+
+#[tokio::test]
+async fn later_is_only_for_open_tasks_with_nothing_bringing_them_back() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    let (_, note) = h.post(&owner, json!({ "kind": "note", "title": "A thought" })).await;
+    let (_, done) = h.post(&owner, json!({ "kind": "task", "title": "Done" })).await;
+    h.patch(&owner, id(&done), json!({ "done": true })).await;
+    let (_, open) = h.post(&owner, json!({ "kind": "task", "title": "Open" })).await;
+    let (_, margin) = h.call(Method::POST, &format!("/entries/{}/notes", id(&open)), Some(&owner), Some(json!({ "body": "x" }))).await;
+    for (entry, change) in [
+        (&note, json!({ "later": true })),
+        (&done, json!({ "later": true })),
+        (&margin, json!({ "later": true })),
+        (&open, json!({ "later": true, "due_on": "2026-12-05" })),
+        (&open, json!({ "later": true, "attention": "normal" })),
+        (&open, json!({ "later": true, "reraise": true })),
+        (&open, json!({ "later": true, "done": true })),
+    ] {
+        let (status, body) = h.call(Method::PATCH, &format!("/entries/{}", id(entry)), Some(&owner), Some(change.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{change}: {body}");
+    }
+    let (status, _) = h.post(&owner, json!({ "kind": "task", "title": "x", "later": true })).await;
+    assert!(status.is_client_error(), "a post doesn't take it");
+
+    h.patch(&owner, id(&open), json!({ "later": true })).await;
+    let entry = h.patch(&owner, id(&open), json!({ "kind": "note" })).await;
+    assert_eq!(entry["later_at"], Value::Null, "a note is never in Later");
+}
+
+#[tokio::test]
+async fn completing_or_reverting_never_leaves_a_task_in_two_states() {
+    let h = Harness::new();
+    let owner = h.owner.clone();
+    let revert_last = async |entry: i64| {
+        let last = h.events(entry).await.last().unwrap()["id"].as_i64().unwrap();
+        h.ok(Method::POST, &format!("/events/{last}/revert"), &h.owner, None).await
+    };
+
+    let done = h.put_aside(&owner, json!({ "kind": "task", "title": "Learning harness" })).await;
+    let entry = h.patch(&owner, done, json!({ "done": true })).await;
+    assert_eq!(entry["later_at"], Value::Null);
+    let entry = h.patch(&owner, done, json!({ "done": false })).await;
+    assert_eq!(entry["later_at"], Value::Null, "reopened into the open list");
+
+    // Snoozed, put aside, undone: the snooze is back.
+    let (_, task) = h.post(&owner, json!({ "kind": "task", "title": "Snoozed first" })).await;
+    let task = id(&task);
+    h.ok(Method::POST, &format!("/entries/{task}/snooze"), &owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+    let entry = h.patch(&owner, task, json!({ "later": true })).await;
+    assert_eq!(entry["snoozed_until"], Value::Null);
+    let entry = revert_last(task).await;
+    assert_eq!((entry["later_at"].clone(), entry["snoozed_until"].clone()), (Value::Null, json!("2026-12-04T08:00:00.000Z")));
+
+    // Put aside, dated, undone: back in Later without the day.
+    let task = h.put_aside(&owner, json!({ "kind": "task", "title": "Dated since" })).await;
+    h.patch(&owner, task, json!({ "due_on": "2026-12-05" })).await;
+    let entry = revert_last(task).await;
+    assert!(entry["later_at"].is_string());
+    assert_eq!(entry["due_on"], Value::Null);
+
+    // Brought back, then snoozed: undoing the first puts it in Later and ends the snooze.
+    let task = h.put_aside(&owner, json!({ "kind": "task", "title": "Snoozed since" })).await;
+    h.patch(&owner, task, json!({ "later": false })).await;
+    let brought_back = h.events(task).await.last().unwrap()["id"].as_i64().unwrap();
+    h.ok(Method::POST, &format!("/entries/{task}/snooze"), &owner, Some(json!({ "until": "2026-12-04T08:00:00Z" }))).await;
+    let entry = h.ok(Method::POST, &format!("/events/{brought_back}/revert"), &owner, None).await;
+    assert!(entry["later_at"].is_string());
+    assert_eq!(entry["snoozed_until"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_task_in_later_reaches_no_device_until_it_comes_back() {
+    let h = Harness::new();
+    let ci = h.agent("ci").await;
+    subscribe_all(&h, "https://push.example/all").await;
+    let task = h.put_aside(&ci, json!({ "kind": "task", "title": "Rotate keys", "due_on": "2026-12-04", "attention": "urgent" })).await;
+    assert_eq!(h.tick().await.pushes_sent, 0, "put aside before it was sent");
+    h.clock.set(at("2026-12-04T08:00:00Z"));
+    assert_eq!(h.tick().await.pushes_sent, 0, "nor on its due morning");
+    h.patch(&h.owner, task, json!({ "later": false })).await;
+    assert_eq!(h.tick().await.pushes_sent, 1, "back, and overdue");
+}
+
+#[tokio::test]
+async fn a_quiet_task_put_aside_before_it_was_sent_isnt_printed() {
+    let (h, printer, _) = Harness::with_printer(json!([{ "min_level": "none" }])).await;
+    let agent = h.agent("brief").await;
+    h.put_aside(&agent, json!({ "kind": "task", "title": "Tidy the skills" })).await;
+    h.post(&agent, json!({ "kind": "task", "title": "Renew the passport" })).await;
+    h.tick().await;
+    let printed = printer.printed();
+    let titles: Vec<&Value> = printed.iter().map(|t| &t["title"]).collect();
+    assert_eq!(titles, ["Renew the passport"]);
+}
+
+#[tokio::test]
+async fn capture_files_a_task_straight_into_later() {
+    let h = Harness::new();
+    let preview = h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] learning harness later", "dry_run": true }))).await;
+    assert_eq!((preview["later"].clone(), preview["tokens"][1]["kind"].clone()), (json!(true), json!("later")));
+    let task = h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "[] learning harness later" }))).await;
+    assert_eq!(task["title"], "learning harness");
+    assert!(h.in_later(id(&task)).await);
+    assert_eq!(h.ok(Method::GET, "/home", &h.owner, None).await["tasks"], json!([]));
+
+    let note = h.ok(Method::POST, "/capture", &h.owner, Some(json!({ "text": "read this later" }))).await;
+    assert_eq!((note["title"].clone(), note["later_at"].clone()), (json!("read this later"), Value::Null));
+}

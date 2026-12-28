@@ -144,8 +144,7 @@ export function describe(e: EntryEvent): string {
     case 'created':
       return 'wrote this'
     case 'edited': {
-      const fields = Object.keys(after).map((f) => FIELD_NAMES[f]).filter(Boolean)
-      return fields.length ? `changed ${fields.join(', ')}` : 'edited this'
+      return changedFields(Object.keys(after), after.later_at)
     }
     case 'completed':
       return 'completed it'
@@ -201,6 +200,9 @@ export function changeSummary(
       case 'done_at':
         lines.push(is ? 'Completed' : 'Reopened')
         break
+      case 'later_at':
+        lines.push(is ? 'Moved to Later' : 'Brought back from Later')
+        break
       case 'attention':
         lines.push(`Attention ${LEVEL_NAMES[String(was)] ?? was} → ${LEVEL_NAMES[String(is)] ?? is}`)
         break
@@ -216,7 +218,13 @@ export function changeSummary(
 export const listOf = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 
-export const fieldName = (field: string) => FIELD_NAMES[field] ?? field
+/** "changed the title and moved it to Later": what an edit did, from the fields it touched. */
+export function changedFields(fields: string[], laterAt: unknown): string {
+  const names = fields.map((f) => FIELD_NAMES[f]).filter((n): n is string => !!n)
+  const parts = names.length ? [`changed ${listOf(names)}`] : []
+  if (fields.includes('later_at')) parts.push(laterAt ? 'moved it to Later' : 'brought it back')
+  return listOf(parts) || 'edited this'
+}
 
 /** Created, deleted and restored are undone by deleting or restoring, not by revert. */
 export const revertable = (e: EntryEvent) => !['created', 'deleted', 'restored'].includes(e.action)

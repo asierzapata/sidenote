@@ -35,7 +35,7 @@ import { Checkbox } from '../design-system/primitives/Checkbox/Checkbox'
 import { Kbd } from '../design-system/primitives/Kbd/Kbd'
 import { AgentDot, AuthorMark } from '../components/AuthorMark'
 
-const SCOPES: readonly SearchScope[] = ['all', 'asking', 'open', 'unread', 'deleted']
+const SCOPES: readonly SearchScope[] = ['all', 'asking', 'open', 'later', 'unread', 'deleted']
 const isScope = (v: unknown): v is SearchScope => typeof v === 'string' && (SCOPES as readonly string[]).includes(v)
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
@@ -72,6 +72,7 @@ function archiveDate(iso: string, today: string): string {
 
 function entryState(e: Entry, today: string): string | null {
   if (e.kind === 'task' && e.done_at) return 'done'
+  if (e.later_at) return 'later'
   if (e.snoozed_until && !e.asking) return `snoozed · ${when(e.snoozed_until)}`
   if (e.dismissed_at) return 'dismissed'
   if (e.due_on && e.due_on !== today) {
@@ -179,6 +180,8 @@ function SearchScreen() {
 
   const navigableIds = useMemo(() => entries.filter((e) => !e.deleted_at).map((e) => e.id), [entries])
   const filtered = !!(params.q || params.kind || params.label || params.author || params.from || params.to || scope !== 'all')
+  const emptyLater =
+    scope === 'later' && !(params.q || params.kind || params.label || params.author || params.from || params.to)
   const clampedFocus = entries.length > 0 ? Math.min(focusedIdx, entries.length - 1) : -1
 
   // Capture phase lets `/` focus the inline search box before the root shell opens CommandPalette.
@@ -274,6 +277,9 @@ function SearchScreen() {
       <SegmentedControlItem value="open">
         Open tasks
       </SegmentedControlItem>
+      <SegmentedControlItem value="later">
+        Later
+      </SegmentedControlItem>
       <SegmentedControlItem value="unread">
         Unread
       </SegmentedControlItem>
@@ -311,6 +317,7 @@ function SearchScreen() {
       <div className="sr-scope-mobile-wrap">
         <SegmentedControl
           aria-label="Quick status filter"
+          fit
           className="sr-scope-mobile"
           value={scope}
           onValueChange={(val) => {
@@ -516,9 +523,9 @@ function SearchScreen() {
           <div className="lg-loading" aria-busy="true" />
         ) : entries.length === 0 ? (
           <EmptyState
-            title={scope === 'deleted' ? 'Nothing deleted' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
+            title={scope === 'deleted' ? 'Nothing deleted' : emptyLater ? 'Nothing in Later' : filtered ? 'No archive rows match' : 'Nothing recorded yet'}
             action={
-              filtered && (
+              filtered && !emptyLater && (
                 <Button size="sm" className="sr-reset-btn" onClick={resetAll}>
                   Reset filters
                 </Button>
@@ -527,6 +534,8 @@ function SearchScreen() {
           >
             {scope === 'deleted'
               ? 'Deleted entries are kept here for good, so you can always bring one back.'
+              : emptyLater
+              ? 'Put a task aside from its date, and it waits here until you bring it back.'
               : filtered
               ? 'Broaden your query or reset active filters.'
               : 'Notes, tasks, and agent reports will accumulate here.'}
@@ -708,7 +717,7 @@ function SearchScreen() {
 
                 <div
                   className="sr-col-status"
-                  data-mobile-empty={(!entry.asking && !entry.deleted_at) || undefined}
+                  data-mobile-empty={(!entry.asking && !entry.deleted_at && !entry.later_at) || undefined}
                   data-indent={(entry.kind === 'task' && !entry.deleted_at) || undefined}
                 >
                   <div className="sr-status-line">
@@ -730,6 +739,17 @@ function SearchScreen() {
                         onClick={() => restore(entry)}
                       >
                         Restore
+                      </Button>
+                    </div>
+                  )}
+                  {entry.later_at && !entry.deleted_at && (
+                    <div className="sr-row-actions">
+                      <Button
+                        size="sm" touch
+                        aria-label={`Bring back ${entry.title}`}
+                        onClick={() => attention.setLater(entry, false)}
+                      >
+                        Bring back
                       </Button>
                     </div>
                   )}

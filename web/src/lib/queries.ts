@@ -96,6 +96,7 @@ function filterBreakSearch(list: Entry[], params: SearchParams): Entry[] {
     }
     if (scope === 'asking' && !e.asking) return false
     if (scope === 'open' && !(e.kind === 'task' && !e.done_at)) return false
+    if (scope === 'later' && !e.later_at) return false
     if (scope === 'unread' && e.read_at) return false
     if (scope === 'deleted' && !e.deleted_at) return false
     if (q && !`${e.title} ${e.summary} ${e.body}`.toLowerCase().includes(q)) return false
@@ -260,8 +261,10 @@ export const useAgents = () => {
  * next visit or focus refetches and settles the order. */
 export function applyEntry(client: QueryClient, entry: Entry) {
   const swap = (list: Entry[]) => list.map((e) => (e.id === entry.id ? { ...e, ...entry } : e))
+  // A task in Later isn't part of Home, so it goes at once.
+  const onHome = (list: Entry[]) => (entry.later_at ? list.filter((e) => e.id !== entry.id) : swap(list))
   client.setQueriesData<Home>({ queryKey: keys.home }, (old) =>
-    old ? { ...old, feed: swap(old.feed), tasks: swap(old.tasks), upcoming: swap(old.upcoming) } : old,
+    old ? { ...old, feed: onHome(old.feed), tasks: onHome(old.tasks), upcoming: onHome(old.upcoming) } : old,
   )
   client.setQueriesData<EntryDetail>({ queryKey: keys.entry(entry.id) }, (old) => (old ? { ...old, ...entry } : old))
   if (entry.parent_id) {
@@ -283,6 +286,8 @@ export function applyEntry(client: QueryClient, entry: Entry) {
     }
     return old
   })
+  // A scope such as Later may have gained or lost this entry: refetch when next opened.
+  client.invalidateQueries({ queryKey: ['search'], refetchType: 'none' })
 }
 
 export type EntryAction =
@@ -309,10 +314,10 @@ export function useEntryAction() {
   return useMutation({ mutationFn: run, onSuccess: (entry) => applyEntry(client, entry) })
 }
 
-/** Undoes my last `action` on an entry by reverting the event it recorded. */
-export async function undoLast(client: QueryClient, entryId: number, action: EntryEvent['action']) {
+/** Undoes my last `action` on an entry, or my last change of any kind, by reverting the event it recorded. */
+export async function undoLast(client: QueryClient, entryId: number, action?: EntryEvent['action']) {
   const { events } = await api<{ events: EntryEvent[] }>('GET', `/entries/${entryId}/history`)
-  const last = [...events].reverse().find((e) => e.action === action && e.actor.kind === 'owner')
+  const last = [...events].reverse().find((e) => (!action || e.action === action) && e.actor.kind === 'owner')
   if (!last) return
   applyEntry(client, await api<Entry>('POST', `/events/${last.id}/revert`))
 }

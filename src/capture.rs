@@ -7,6 +7,7 @@
 //! | `! …` at the start, or `… !` at the end | asks for attention (`normal`) |
 //! | `#work` anywhere                   | a label                          |
 //! | `… today`, `tomorrow`, `fri`, `2026-12-10` at the end | due date, in my timezone |
+//! | `[] … later` at the end           | puts the task in Later, unless it has `!` |
 //! | `… today 6pm`, `tomorrow 9am`, `fri 14:30`, `2026-12-10 09:00`, `at 18:00`, `in 2h` | reminder at that time |
 //!
 //! Lines after the first are the body.
@@ -27,6 +28,7 @@ pub enum TokenKind {
     Label,
     Due,
     Remind,
+    Later,
 }
 
 /// A piece of the text the grammar consumed, so the web app can show it as a chip and
@@ -45,6 +47,7 @@ pub struct Parsed {
     pub labels: Vec<String>,
     pub due_on: Option<String>,
     pub remind_at: Option<String>,
+    pub later: bool,
     pub attention: Level,
     pub tokens: Vec<Token>,
 }
@@ -102,6 +105,7 @@ pub fn parse(text: &str, now: DateTime<Utc>, tz: Tz, hours: DayHours) -> Parsed 
     // Never consume the entire title.
     let mut remind_at = None;
     let mut due_on = None;
+    let mut later = false;
     if let Some((at, consumed)) = parse_trailing_remind(&words, now, today, tz, hours) {
         let start = words.len() - consumed;
         let token_text = words[start..].join(" ");
@@ -112,13 +116,21 @@ pub fn parse(text: &str, now: DateTime<Utc>, tz: Tz, hours: DayHours) -> Parsed 
         if let Some(day) = due(words[words.len() - 1], today) {
             tokens.push(Token { kind: TokenKind::Due, text: words.pop().unwrap().to_string() });
             due_on = Some(day.format("%Y-%m-%d").to_string());
+        } else if kind == Kind::Task
+            && words[words.len() - 1].eq_ignore_ascii_case("later")
+            // `!` asks for me now, so with it "later" is just a word.
+            && words[words.len() - 2] != "!"
+            && !tokens.iter().any(|t| t.kind == TokenKind::Attention)
+        {
+            tokens.push(Token { kind: TokenKind::Later, text: words.pop().unwrap().to_string() });
+            later = true;
         }
     }
 
     trailing_bang(&mut words, &mut tokens);
 
     labels.sort();
-    Parsed { kind, title: words.join(" "), body: body.trim().to_string(), labels, due_on, remind_at, attention, tokens }
+    Parsed { kind, title: words.join(" "), body: body.trim().to_string(), labels, due_on, remind_at, later, attention, tokens }
 }
 
 fn label(word: &str) -> Option<String> {
@@ -351,6 +363,26 @@ mod tests {
         assert_eq!(due("call Lena 2026-12-10").as_deref(), Some("2026-12-10"));
         assert_eq!(due("friday"), None, "never the whole title");
         assert_eq!(due("fri call Lena"), None, "only at the end");
+    }
+
+    #[test]
+    fn later_as_the_last_word_puts_a_task_aside() {
+        let p = parse_utc("[] learning harness Later #learning");
+        assert_eq!((p.title.as_str(), p.later), ("learning harness", true));
+        assert!(p.tokens.contains(&Token { kind: TokenKind::Later, text: "Later".into() }));
+
+        for (text, title) in [
+            ("read this later", "read this later"),
+            ("[] later", "later"),
+            ("[] later call Lena", "later call Lena"),
+            ("[] call Lena later fri", "call Lena later"),
+            ("! [] call Lena later", "call Lena later"),
+            ("[] call Lena later !", "call Lena later"),
+            ("[] call Lena ! later", "call Lena ! later"),
+        ] {
+            let p = parse_utc(text);
+            assert_eq!((p.title.as_str(), p.later), (title, false), "{text}");
+        }
     }
 
     #[test]

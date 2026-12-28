@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../design
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 
 import { dayDate, localDay, relativeDay, shortDate } from '../lib/format'
-import { Calendar, Close } from '../design-system/icons/Icons'
+import { Calendar, Clock, Close } from '../design-system/icons/Icons'
 
 interface DueOption {
   label: string
@@ -32,12 +32,14 @@ function plus(base: Date, days: number) {
 
 export function duePresets(now = new Date()): DueOption[] {
   const monday = ((8 - now.getDay()) % 7) || 7
-  return [
+  const all = [
     { label: 'Today', day: plus(now, 0) },
     { label: 'Tomorrow', day: plus(now, 1) },
     { label: 'Next Monday', day: plus(now, monday) },
     { label: 'In a week', day: plus(now, 7) },
   ]
+  // Two names can land on one day: on a Monday, next Monday is in a week.
+  return all.filter((o, i) => all.findIndex((p) => p.day === o.day) === i)
 }
 
 /** The same words capture understands at the end of a line: today, tomorrow, a weekday, a date. */
@@ -58,10 +60,16 @@ export function parseDue(raw: string, now = new Date()): DueOption | null {
   return null
 }
 
+const laterMatches = (typed: string) => {
+  const q = typed.trim().toLowerCase()
+  return !!q && 'later'.startsWith(q)
+}
+
 export function DuePopover({
   title,
   value,
   onPick,
+  onLater,
   triggerClassName,
   triggerRender,
   children,
@@ -70,6 +78,8 @@ export function DuePopover({
   title: string
   value: string | null
   onPick: (day: string | null) => void
+  /** Offers Later below the dates, for a task that can be put aside. */
+  onLater?: () => void
   triggerClassName: string
   triggerRender?: ReactElement
   children: ReactNode
@@ -93,6 +103,8 @@ export function DuePopover({
     change(false)
   }
 
+  const typedLater = !!onLater && laterMatches(typed)
+  const showLater = !!onLater && (typedLater || !typed.trim())
   const options = useMemo(() => {
     const base = duePresets()
     const match = parseDue(typed)
@@ -100,8 +112,8 @@ export function DuePopover({
     const q = typed.trim().toLowerCase()
     if (!q) return base
     const filtered = base.filter((p) => p.label.toLowerCase().includes(q))
-    return filtered.length ? filtered : base
-  }, [typed])
+    return filtered.length || typedLater ? filtered : base
+  }, [typed, typedLater])
 
   return (
     <Popover open={open} onOpenChange={change} presentation="auto">
@@ -119,6 +131,10 @@ export function DuePopover({
           onAction={(v) => {
             if (v === '__custom__') return setPicking(true)
             if (v === '__clear__') return pick(null)
+            if (v === '__later__') {
+              onLater?.()
+              return change(false)
+            }
             pick(v)
           }}
         >
@@ -135,6 +151,14 @@ export function DuePopover({
                 <span className="menu-item-meta">{shortDate(o.day)}</span>
               </CommandItem>
             ))}
+            {showLater && (
+              <CommandItem value="__later__" className="menu-item menu-item-quiet">
+                <CommandItemIcon>
+                  <Clock size={13} />
+                </CommandItemIcon>
+                <span className="menu-item-label">Later</span>
+              </CommandItem>
+            )}
             {!picking && (
               <CommandItem value="__custom__" className="menu-item menu-item-quiet">
                 <CommandItemIcon>

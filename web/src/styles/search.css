@@ -437,7 +437,8 @@ body:has(.sr-root) {
   }
 
   .sr-scope-mobile {
-    width: 100%;
+    width: max-content;
+    min-width: 100%;
   }
 
   .sr-input-row {

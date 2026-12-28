@@ -955,6 +955,11 @@ body:has(.lg-home:not(.dy)) {
   margin-top: 2px;
 }
 
+.lg-later-link {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
 .lg-done-panel {
   margin-top: var(--space-4);
   height: var(--collapsible-panel-height);

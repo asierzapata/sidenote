@@ -5,8 +5,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useToast } from '../components/Toast'
 import type { Entry } from './api'
 import { due, when } from './format'
-import { undoLast, useEntryAction } from './queries'
+import { keys, undoLast, useEntryAction } from './queries'
 
+// Completing, dating or flagging a task takes it out of Later, so undoing any of those on a
+// task that was there reverts the event instead of patching one field back.
 export function useAttention() {
   const client = useQueryClient()
   const action = useEntryAction()
@@ -22,7 +24,10 @@ export function useAttention() {
           onSuccess: () =>
             toast({
               message: done ? 'Done' : 'Reopened',
-              undo: () => action.mutate({ kind: 'patch', id: entry.id, patch: { done: !done } }),
+              undo: () =>
+                entry.later_at
+                  ? undoLast(client, entry.id, 'completed').catch(fail)
+                  : action.mutate({ kind: 'patch', id: entry.id, patch: { done: !done } }),
             }),
           onError: fail,
         },
@@ -61,7 +66,26 @@ export function useAttention() {
           onSuccess: () =>
             toast({
               message: day ? `Due ${due(day).label}` : 'Due date removed',
-              undo: () => action.mutate({ kind: 'patch', id: entry.id, patch: { due_on: entry.due_on } }),
+              undo: () =>
+                entry.later_at
+                  ? undoLast(client, entry.id, 'edited').catch(fail)
+                  : action.mutate({ kind: 'patch', id: entry.id, patch: { due_on: entry.due_on } }),
+            }),
+          onError: fail,
+        },
+      )
+    },
+    setLater(entry: Entry, later: boolean) {
+      action.mutate(
+        { kind: 'patch', id: entry.id, patch: { later } },
+        {
+          onSuccess: () =>
+            toast({
+              message: later ? 'Moved to Later' : 'Back in your tasks',
+              undo: () =>
+                undoLast(client, entry.id, 'edited')
+                  .then(() => client.invalidateQueries({ queryKey: keys.home }))
+                  .catch(fail),
             }),
           onError: fail,
         },

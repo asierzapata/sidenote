@@ -103,7 +103,7 @@ pub fn day(conn: &Connection, now: &str, clock: Clock, date: NaiveDate, label: O
     }
 
     let mut stmt = conn.prepare(&format!(
-        "{SELECT} WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.due_on = ?1 AND {}
+        "{SELECT} WHERE e.deleted_at IS NULL AND e.parent_id IS NULL AND e.later_at IS NULL AND e.due_on = ?1 AND {}
          ORDER BY e.done_at IS NOT NULL, e.id",
         with_label("e.id", 2)
     ))?;
@@ -208,7 +208,7 @@ pub fn calendar(
 
     let mut stmt = conn.prepare(&format!(
         "SELECT e.due_on FROM entries e WHERE e.deleted_at IS NULL AND e.parent_id IS NULL
-           AND e.done_at IS NULL AND e.due_on >= ?1 AND e.due_on < ?2 AND {}",
+           AND e.done_at IS NULL AND e.later_at IS NULL AND e.due_on >= ?1 AND e.due_on < ?2 AND {}",
         with_label("e.id", 3)
     ))?;
     for due in stmt.query_map(params![key(first), key(next), label], |row| row.get::<_, String>(0))? {
